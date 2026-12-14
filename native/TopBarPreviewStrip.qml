@@ -205,6 +205,7 @@ ColumnLayout {
                     anchors.verticalCenter: parent.verticalCenter
                     width: implicitWidth; height: implicitHeight
                     row: metric.modelData
+                    reserveValueWidth: true
                     ink: root.barInk; muted: root.barMuted; fontFamily: ui.fontFamily
                 }
             }

@@ -35,7 +35,12 @@ def worker(pattern):
             if not isinstance(value, (str, bytes, os.PathLike)):
                 return False
             parts = tuple(part.casefold() for part in Path(os.path.abspath(os.fsdecode(value))).parts)
-            return "appdata" in parts and "desktopstats" in parts
+            # Fixture trees inside this worker intentionally model User/AppData.
+            # Resolve links before exempting only this particular private tree.
+            path = Path(os.fsdecode(value))
+            if "appdata" in parts and "desktopstats" in parts:
+                return not path.resolve().is_relative_to(Path(private).resolve())
+            return False
 
         def fence(event, args):
             paths = []

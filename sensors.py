@@ -8,6 +8,7 @@ import math
 import os
 import re
 import struct
+import subprocess
 import time
 import winreg
 from ctypes import wintypes as w
@@ -21,7 +22,9 @@ from cooling_sensor import FAN_ENDPOINTS, MAX_RPM, PRESENCE_BIT, AsusFans
 from cooling_sensor import SOURCE as COOLING_SOURCE
 from energy_sensor import CpuPackagePower
 from external_engine import ExternalEngine
+from memory_sensor import SwapReader, swap_memory
 from metrics import METRICS, metric_value, required_sources, variable
+from sensor_channel import SensorChannel
 from stats_config import BASE, load
 from storage_sensor import StorageHealth
 
@@ -31,6 +34,8 @@ ASUS_RETRY_SECONDS = 60.0
 NVML_RETRY_SECONDS = 5.0
 MAX_LOGICAL_PROCESSORS = 4096
 CPU_LOGICAL_API = "psutil.cpu_percent(percpu=True)"
+CHANNEL_SAMPLE_BUDGET_SECONDS = 0.65
+CHANNEL_NAMES = ("external", "asus", "cpu_power", "nvml", "battery", "storage", "activity")
 
 
 def logical_processor_values(values):
@@ -460,7 +465,23 @@ def hwinfo_registry(cache=None):
                         ):
                             hive_readings["adapter_input_watts"] = raw
                             matched = True
-                        if label in ("total system power", "system power consumption"):
+                        if raw > 0 and label in (
+                            "dc power in", "dc-in power", "dc input power", "dc in power",
+                            "dc-in input power", "直流输入功率", "直流电源输入功率",
+                        ):
+                            hive_readings["dc_input_watts"] = raw
+                            matched = True
+                        if raw > 0 and label in (
+                            "ac adapter output power", "adapter output power", "charger output power",
+                            "适配器输出功率", "充电器输出功率",
+                        ):
+                            hive_readings["adapter_output_watts"] = raw
+                            matched = True
+                        if label in (
+                            "total system power", "system power consumption", "系统总功率",
+                        ) and raw > 0:
+                            # A running computer cannot draw exactly zero; HWiNFO uses
+                            # zero for an unsupported system-power telemetry channel.
                             hive_readings["system_power"] = raw
                             matched = True
                     if (
@@ -589,6 +610,14 @@ def view(data):
     return "\n".join(k + "=" + v for k, v in result.items()) + "\n"
 
 
+def next_sample_at(previous, interval, now):
+    # Absolute schedule. A delayed reader skips expired slots, never catches up in a burst.
+    target = previous + interval
+    if target < now:
+        target += (math.floor((now - target) / interval) + 1) * interval
+    return target
+
+
 class Sampler:
     def __init__(self):
         self.cpu = cpu_name()
@@ -610,6 +639,20 @@ class Sampler:
         self.first = True
         self._hwinfo_cache = {}
         self._closed = False
+        self._process = psutil.Process(os.getpid())
+        self._process.cpu_percent()  # Prime the process-local, nonblocking counter.
+        self._started_monotonic = time.monotonic()
+        self._sample_successes = 0
+        self._sample_failures = 0
+        self._last_sample_ms = 0.0
+        self._max_sample_ms = 0.0
+        self._resume_recoveries = 0
+        self._last_resume_at = None
+        self._last_loop_at = None
+        self._last_loop_wall_at = None
+        self._cpu_power_reset_pending = False
+        self._sample_deadline = float("inf")
+        self._channels = {name: SensorChannel(name) for name in CHANNEL_NAMES}
         try:
             self.asus = AsusTemperature()
             self.asus_status = dict(state="connected", reason="", error={})
@@ -744,39 +787,21 @@ class Sampler:
                 0.0, self._nvml_cleanup_retry - time.monotonic())
         return status
 
-    def sample(self):
-        if self._closed:
-            return {}
-        provider = getattr(self, "config_provider", None)
-        config = provider() if callable(provider) else load()
-        usage = psutil.cpu_percent(interval=0.2 if self.first else None)
-        self.first = False
-        data = dict(
-            time=time.time(),
-            cpu_usage=usage,
-            cpu_temp=None,
-            cpu_name=self.cpu,
-            cpu_cores=self.cores,
-            cpu_threads=self.threads,
-            cpu_per_core=[], cpu_per_core_timestamp=None,
-            cpu_per_core_status=dict(state="not_requested", api=CPU_LOGICAL_API, error={}),
-        )
-        inspecting = time.monotonic() < INSPECT_UNTIL
-        needed = required_sources(config)
-        extended = self.external.read("external" in needed or inspecting, EXTERNAL_RESCAN)
-        catalog = extended.pop("external_sensors")
-        data.update(extended)
-        data["external_catalog"] = catalog
-        bound_ids = {
-            binding["sensor_id"] for prefs in config["widgets"].values()
-            for binding in prefs.get("sensor_bindings", {}).values()
-        }
-        top_bar = config.get("top_bar", {})
-        if top_bar.get("enabled"):
-            bound_ids.update(
-                binding["sensor_id"] for item in top_bar.get("items", [])
-                for binding in item.get("prefs", {}).get("sensor_bindings", {}).values())
-        data["external_sensors"] = {key: catalog[key] for key in bound_ids if key in catalog}
+    def _call_channel(self, name, callback, default):
+        slots = max(1, getattr(self, "_sample_channels_left", 1))
+        self._sample_channels_left = slots - 1
+        remaining = min(
+            CHANNEL_SAMPLE_BUDGET_SECONDS,
+            max(0.0, self._sample_deadline - time.monotonic()),
+        ) / slots
+        channel = getattr(self, "_channels", {}).get(name)
+        if channel is None:
+            # Small embedders and legacy synthetic samplers may intentionally
+            # bypass __init__; the production sampler always owns channels.
+            return callback()
+        return channel.call(callback, remaining, default)
+
+    def _read_asus_channels(self, needed, inspecting):
         cooling, asus_readings = {}, {}
         if "cpu" in needed or "cooling" in needed or inspecting:
             self._ensure_asus()
@@ -791,35 +816,49 @@ class Sampler:
             if self.asus and getattr(self.asus, "needs_reconnect", False) is True:
                 cooling, asus_readings = {}, {}
                 self._release_asus("handle_lost", dict(self.asus.last_error))
-        data.update(cooling)
+        sample_times = {
+            key: timestamp for key, timestamp in self.cooling.sample_times.items() if key in cooling
+        }
+        return cooling, asus_readings, sample_times
+
+    def _read_cpu_channels(self, config, needed, inspecting):
+        if getattr(self, "_cpu_power_reset_pending", False):
+            self._cpu_power_reset_pending = False
+            if self.cpu_power is not None and self.cpu_power.reset():
+                self._resume_recoveries += 1
+                self._last_resume_at = time.time()
+                logging.info("Rebuilt CPU package power query after a sampling gap")
+        updates = {}
         power_timestamp, power_source = None, None
         if "cpu" in needed or inspecting:
             power_reading = self.cpu_power.read(allow_cached=config["refresh"] < 0.05)
-            data.update(power_reading)
+            updates.update(power_reading)
             if power_reading.get("cpu_power") is not None:
                 timestamp = getattr(self.cpu_power, "sample_time", None)
                 if type(timestamp) in (int, float) and math.isfinite(timestamp):
                     power_timestamp = timestamp
                     power_source = power_reading.get("cpu_power_source")
-            data["cpu_power_state"] = self.cpu_power.state
+            updates["cpu_power_state"] = self.cpu_power.state
             error = getattr(self.cpu_power, "last_error", "")
-            data["cpu_power_error"] = error if isinstance(error, str) else ""
-            data.update(self._read_logical_processors())
-            if data["cpu_per_core"]:
-                # This list is the current OS logical-processor enumeration;
-                # keep the ordinary scalar and detail topology consistent.
-                data["cpu_threads"] = len(data["cpu_per_core"])
+            updates["cpu_power_error"] = error if isinstance(error, str) else ""
+            updates.update(self._read_logical_processors())
+            if updates["cpu_per_core"]:
+                # Keep the scalar and detail topology consistent with the
+                # current OS logical-processor enumeration.
+                updates["cpu_threads"] = len(updates["cpu_per_core"])
             try:
                 frequency = psutil.cpu_freq()
-                data["cpu_frequency"] = (
+                updates["cpu_frequency"] = (
                     frequency.current / 1000 if frequency and frequency.current > 0 else None
                 )
             except (OSError, RuntimeError, psutil.Error):
                 pass
         else:
             self._cpu_per_core_primed = False
-        data.update(asus_readings)
-        needs_gpu = "gpu" in needed or inspecting
+        return updates, power_timestamp, power_source
+
+    def _read_nvidia_channel(self, needs_gpu):
+        reading = {}
         self._retry_nvidia_cleanup()
         if (needs_gpu and self.nvidia is None and getattr(self, "_nvml_cleanup", None) is None
                 and time.monotonic() >= self.nvml_retry):
@@ -850,7 +889,6 @@ class Sampler:
             except (OSError, RuntimeError, AttributeError) as error:
                 self._release_nvidia("read_failed", provider_error(error, "Nvidia.read"))
             else:
-                data.update(reading)
                 if not any(
                     device.get(key) is not None
                     for device in [reading, *reading.get("gpus", {}).values()]
@@ -858,6 +896,114 @@ class Sampler:
                     if meta["source"] == "gpu"
                 ):
                     self._release_nvidia("no_values")
+        return reading
+
+    def _read_activity_channel(self, needed, inspecting):
+        activity = self.activity.read(needed, inspecting)
+        try:
+            battery = psutil.sensors_battery()
+            activity["battery_percent"] = battery.percent if battery else None
+        except (OSError, RuntimeError, psutil.Error):
+            activity["battery_percent"] = None
+        activity.update(
+            ram_percent=None, ram_used_gb=None, ram_total_gb=None, ram_available_gb=None,
+            swap_percent=None, swap_used_gb=None,
+        )
+        try:
+            ram = psutil.virtual_memory()
+            activity.update(
+                ram_percent=ram.percent,
+                ram_used_gb=ram.used / 1024**3,
+                ram_total_gb=ram.total / 1024**3,
+                ram_available_gb=ram.available / 1024**3,
+            )
+        except (OSError, RuntimeError, psutil.Error):
+            pass
+        try:
+            reader = getattr(self, "_continuous_swap", None)
+            swap = reader.read() if reader is not None else swap_memory()
+            activity.update(swap_percent=swap.percent, swap_used_gb=swap.used / 1024**3)
+        except (OSError, RuntimeError, psutil.Error):
+            pass
+        return activity
+
+    def _reset_cpu_power(self):
+        channel = getattr(self, "_channels", {}).get("cpu_power")
+        if channel is not None:
+            return channel.call(self.cpu_power.reset, 5.0, False)
+        if self.cpu_power is not None:
+            return self.cpu_power.reset()
+        return False
+
+    def sample(self):
+        if self._closed:
+            return {}
+        # Use the same active-time clock as the scheduler budget. On Windows,
+        # perf_counter may include time spent asleep while monotonic does not;
+        # charging that suspend interval to one sensor sample hides the real
+        # active-time peak and makes recovery diagnostics misleading.
+        sample_started = time.monotonic()
+        provider = getattr(self, "config_provider", None)
+        config = provider() if callable(provider) else load()
+        usage = psutil.cpu_percent(interval=0.2 if self.first else None)
+        self.first = False
+        data = dict(
+            time=time.time(),
+            cpu_usage=usage,
+            cpu_temp=None,
+            cpu_name=self.cpu,
+            cpu_cores=self.cores,
+            cpu_threads=self.threads,
+            cpu_per_core=[], cpu_per_core_timestamp=None,
+            cpu_per_core_status=dict(state="not_requested", api=CPU_LOGICAL_API, error={}),
+        )
+        inspecting = time.monotonic() < INSPECT_UNTIL
+        needed = required_sources(config)
+        self._sample_deadline = time.monotonic() + CHANNEL_SAMPLE_BUDGET_SECONDS
+        self._sample_channels_left = len(CHANNEL_NAMES)
+        extended = {"external_sensors": {}}
+        if "external" in needed or inspecting or self.external is not None:
+            extended = self._call_channel(
+                "external",
+                lambda: self.external.read("external" in needed or inspecting, EXTERNAL_RESCAN),
+                {"external_sensors": {}},
+            )
+        catalog = extended.pop("external_sensors", {}) or {}
+        data.update(extended)
+        data["external_catalog"] = catalog
+        bound_ids = {
+            binding["sensor_id"] for prefs in config["widgets"].values()
+            for binding in prefs.get("sensor_bindings", {}).values()
+        }
+        top_bar = config.get("top_bar", {})
+        if top_bar.get("enabled"):
+            bound_ids.update(
+                binding["sensor_id"] for item in top_bar.get("items", [])
+                for binding in item.get("prefs", {}).get("sensor_bindings", {}).values())
+        data["external_sensors"] = {key: catalog[key] for key in bound_ids if key in catalog}
+        cooling, asus_readings, cooling_times = {}, {}, {}
+        if "cpu" in needed or "cooling" in needed or inspecting:
+            cooling, asus_readings, cooling_times = self._call_channel(
+                "asus",
+                lambda: self._read_asus_channels(needed, inspecting),
+                ({}, {}, {}),
+            )
+        data.update(cooling)
+        cpu_readings, power_timestamp, power_source = {}, None, None
+        if "cpu" in needed or inspecting:
+            cpu_readings, power_timestamp, power_source = self._call_channel(
+                "cpu_power",
+                lambda: self._read_cpu_channels(config, needed, inspecting),
+                ({}, None, None),
+            )
+        else:
+            self._cpu_per_core_primed = False
+        data.update(cpu_readings)
+        data.update(asus_readings)
+        needs_gpu = "gpu" in needed or inspecting
+        if needs_gpu or self.nvidia is not None or getattr(self, "_nvml_cleanup", None) is not None:
+            data.update(self._call_channel(
+                "nvml", lambda: self._read_nvidia_channel(needs_gpu), {}))
         data["provider_status"] = dict(
             asus=self._provider_status("asus", "cpu" in needed or "cooling" in needed or inspecting),
             nvml=self._provider_status("nvml", needs_gpu),
@@ -867,9 +1013,7 @@ class Sampler:
         if isinstance(diagnostics, dict):
             data["provider_status"]["hwinfo"] = diagnostics
         data["metric_sources"] = {}
-        data["metric_timestamps"] = {
-            key: timestamp for key, timestamp in self.cooling.sample_times.items() if key in cooling
-        }
+        data["metric_timestamps"] = dict(cooling_times)
         if data["cpu_per_core_timestamp"] is not None:
             data["metric_timestamps"]["cpu_per_core"] = data["cpu_per_core_timestamp"]
         if (power_timestamp is not None and "cpu_power" not in asus_readings
@@ -890,46 +1034,64 @@ class Sampler:
                 timestamp = getattr(extra, "sample_times", {}).get(key)
                 if type(timestamp) in (int, float) and math.isfinite(timestamp):
                     data["metric_timestamps"][key] = timestamp
-        data.update(self.battery.read())
+        data.update(self._call_channel("battery", self.battery.read, {}))
+        volts = data.pop("_battery_voltage", None)
+        if volts and data.get("voltage") is None:
+            data["voltage"], data["metric_timestamps"]["voltage"] = volts
+            data["metric_sources"]["voltage"] = "Windows battery status"
         if isinstance(data.get("battery_status"), dict):
             data["provider_status"]["battery"] = data["battery_status"]
-        data.update(self.storage.read("storage" in needed or inspecting))
+        data.update(self._call_channel(
+            "storage", lambda: self.storage.read("storage" in needed or inspecting), {}))
         for metric in ("storage_temp", "storage_spare_percent", "storage_wear_percent"):
             if data.get("storages", {}).get("0", {}).get(metric) is not None:
                 data[metric] = data["storages"]["0"][metric]
                 data["metric_sources"][metric] = "Windows NVMe health"
-        activity = self.activity.read(needed, inspecting)
+        activity = self._call_channel(
+            "activity", lambda: self._read_activity_channel(needed, inspecting),
+            {
+                "provider_status": {}, "battery_percent": None,
+                "ram_percent": None, "ram_used_gb": None, "ram_total_gb": None,
+                "ram_available_gb": None, "swap_percent": None, "swap_used_gb": None,
+            },
+        )
         data["provider_status"].update(activity.pop("provider_status", {}))
         data.update(activity)
+        self._sample_successes += 1
+        self._last_sample_ms = (time.monotonic() - sample_started) * 1000
+        self._max_sample_ms = max(self._max_sample_ms, self._last_sample_ms)
         try:
-            battery = psutil.sensors_battery()
-            data["battery_percent"] = battery.percent if battery else None
-        except (OSError, RuntimeError, psutil.Error):
-            data["battery_percent"] = None
-        data.update(ram_percent=None, ram_used_gb=None, ram_total_gb=None, ram_available_gb=None)
-        try:
-            ram = psutil.virtual_memory()
-            data.update(
-                ram_percent=ram.percent,
-                ram_used_gb=ram.used / 1024**3,
-                ram_total_gb=ram.total / 1024**3,
-                ram_available_gb=ram.available / 1024**3,
-            )
-        except (OSError, RuntimeError, psutil.Error):
-            pass
-        data.update(swap_percent=None, swap_used_gb=None)
-        try:
-            swap = psutil.swap_memory()
-            data.update(swap_percent=swap.percent, swap_used_gb=swap.used / 1024**3)
-        except (OSError, RuntimeError, psutil.Error):
-            pass
+            process_cpu = self._process.cpu_percent()
+            process_rss_mb = self._process.memory_info().rss / 1024**2
+            runtime_state, runtime_error = "ready", ""
+        except (OSError, RuntimeError, psutil.Error) as error:
+            process_cpu, process_rss_mb = None, None
+            runtime_state, runtime_error = "partial", type(error).__name__
+        data["runtime_status"] = dict(
+            state=runtime_state,
+            process_cpu_percent=process_cpu,
+            process_rss_mb=process_rss_mb,
+            sample_ms=self._last_sample_ms,
+            max_sample_ms=self._max_sample_ms,
+            sample_count=self._sample_successes,
+            sample_failures=self._sample_failures,
+            resume_recoveries=self._resume_recoveries,
+            last_resume_at=self._last_resume_at,
+            uptime_seconds=max(0.0, time.monotonic() - self._started_monotonic),
+            provider_budget_ms=CHANNEL_SAMPLE_BUDGET_SECONDS * 1000,
+            channel_sampling={
+                name: channel.snapshot()
+                for name, channel in getattr(self, "_channels", {}).items()
+            },
+            error=runtime_error,
+        )
         return data
 
     def write(self, data):
         # Native windows receive samples through signals. Legacy/diagnostic file
         # exports need not rewrite two files 100 times a second.
         now = time.monotonic()
-        if 0 <= now - getattr(self, "_last_write_at", float("-inf")) < 0.2:
+        if 0 <= now - getattr(self, "_last_write_at", float("-inf")) < getattr(self, "export_interval", .2):
             return
         for filename, text, encoding in [
             ("state.txt", view(data), "ascii"),
@@ -945,21 +1107,47 @@ class Sampler:
         self._last_write_at = now
 
     def run(self, stop):
+        self._continuous_swap = SwapReader()
+        due = time.perf_counter()
         try:
             while not stop.is_set():
+                config = load()
+                refresh = config["refresh"]
+                loop_at = time.monotonic()
+                loop_wall_at = time.time()
+                previous = self._last_loop_at
+                previous_wall = getattr(self, "_last_loop_wall_at", None)
+                self._last_loop_at = loop_at
+                self._last_loop_wall_at = loop_wall_at
+                gap_limit = max(10.0, refresh * 6)
+                active_gap = loop_at - previous if previous is not None else 0.0
+                wall_gap = loop_wall_at - previous_wall if previous_wall is not None else 0.0
+                if active_gap > gap_limit or wall_gap > gap_limit:
+                    # Some Windows clocks exclude suspend while perf_counter
+                    # includes it. Check both active and wall-clock intervals so
+                    # resume reliably rebuilds the PDH baseline on either kind.
+                    # Reset inside the CPU worker lane; never race an in-flight
+                    # PDH read from the scheduler thread after sleep/resume.
+                    self._cpu_power_reset_pending = True
+                    if self._reset_cpu_power():
+                        self._cpu_power_reset_pending = False
+                        self._resume_recoveries += 1
+                        self._last_resume_at = time.time()
+                        logging.info("Rebuilt CPU package power query after a sampling gap")
                 try:
                     self.write(self.sample())
                 except Exception:
+                    self._sample_failures += 1
                     logging.exception("Sensor sample failed")
-                stop.wait(load()["refresh"])
+                now = time.perf_counter()
+                due = next_sample_at(due, refresh, now)
+                stop.wait(max(0, due - now))
         finally:
             self.close()
 
-    def close(self):
-        self._closed = True
-        getattr(self, "_hwinfo_cache", {}).clear()
+    def _close_sources(self, names):
         complete = True
-        for name in ("storage", "external", "cooling", "asus", "nvidia", "_nvml_cleanup", "cpu_power"):
+        for name in names:
             source = getattr(self, name, None)
             if source is not None:
                 try:
@@ -972,4 +1160,27 @@ class Sampler:
                     logging.exception("Sensor cleanup failed: %s", name)
                     continue
                 setattr(self, name, None)
+        return complete
+
+    def close(self):
+        self._closed = True
+        getattr(self, "_hwinfo_cache", {}).clear()
+        complete = True
+        cleanup = {
+            "storage": ("storage",),
+            "external": ("external",),
+            "asus": ("cooling", "asus"),
+            "nvml": ("nvidia", "_nvml_cleanup"),
+            "cpu_power": ("cpu_power",),
+            "battery": (),
+            "activity": ("_continuous_swap",),
+        }
+        channels = getattr(self, "_channels", {})
+        for name in cleanup:
+            names = cleanup[name]
+            callback = (lambda names=names: self._close_sources(names)) if names else (lambda: True)
+            channel = channels.get(name)
+            closed = callback() if channel is None else channel.close(callback)
+            if not closed:
+                complete = False
         return complete

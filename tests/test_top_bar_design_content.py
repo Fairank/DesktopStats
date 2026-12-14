@@ -103,12 +103,13 @@ class DesignContentTests(unittest.TestCase):
             child = '''Product.''' + component + ''' {objectName:"subject";x:16;y:16;
                 width:implicitWidth;height:implicitHeight;row:stats.previewRow;design:scene.visualDesign;
                 ink:stats.ink;muted:stats.muted;fontFamily:stats.fontFamily;
-                reserveValueWidth:scene.reserveValue;motionEnabled:scene.motionAllowed}'''
+                reserveValueWidth:scene.reserveValue;motionEnabled:scene.motionAllowed;refreshRate:scene.refreshRate}'''
         code = '''import QtQuick
 import QtQuick.Controls
 import "../../native" as Product
 Window {id:scene;width:740;height:860;visible:false;color:stats.theme==="dark"?"#20242b":"#f6f8fb";
     property string visualDesign:"classic";property bool reserveValue:false;property bool motionAllowed:true;
+    property real refreshRate:60;
 ''' + child + "\n}"
         self.component = QQmlComponent(self.engine)
         self.component.setData(code.encode(), QUrl.fromLocalFile(str(ROOT / "qa-private/redesign37/content-fixture.qml")))
@@ -317,6 +318,30 @@ Window {id:scene;width:740;height:860;visible:false;color:stats.theme==="dark"?"
         self.window.hide()
         self.assertFalse(icon.property("animationRunning"))
         self.assertEqual(icon.property("phase"), 0)
+
+    def test_native_refresh_rate_reaches_group_icon_clock_and_updates_live(self):
+        self.state.row.update(metric="cpu_fan_rpm", icon="fan", icon_effect="spin")
+        self.load("group")
+        self.window.setProperty("refreshRate", 165.002)
+        QTest.qWait(80)
+        icon = self.find("topBarContentIcon")
+        clock = self.find("metricEffectClock")
+        background = self.find("metricEffectBackgroundDriver")
+        frame = self.find("metricEffectFrameDriver")
+        self.assertAlmostEqual(icon.property("screenRefreshRate"), 165.002)
+        self.assertFalse(clock.property("useFrameDriver"))
+        self.assertEqual(background.property("interval"), 50)
+        self.assertTrue(background.property("running"))
+        self.assertFalse(frame.property("running"))
+        self.window.setProperty("refreshRate", 60.0)
+        QTest.qWait(50)
+        self.assertEqual(icon.property("screenRefreshRate"), 60.0)
+        self.assertTrue(clock.property("useFrameDriver"),
+                        (icon.property("screenRefreshRate"), clock.property("refreshRate"),
+                         clock.property("frameDriven"), clock.property("enabled")))
+        self.assertEqual(background.property("interval"), 34)
+        self.assertTrue(frame.property("running"))
+        self.assertFalse(background.property("running"))
 
     def test_64_effects_have_bounded_clocks_constant_heat_paths_fixed_size_and_no_svg_churn(self):
         self.load("many")

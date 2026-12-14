@@ -15,7 +15,12 @@ def production_diagnostics():
                    and node.name == "TopBarManager")
     method = next(node for node in manager.body if isinstance(node, ast.FunctionDef)
                   and node.name == "detail_diagnostics")
-    namespace = dict(math=math, Qt=SimpleNamespace(WindowMinimized=1), OVERFLOW="__overflow__")
+    namespace = dict(math=math, Qt=SimpleNamespace(WindowMinimized=1))
+    for node in source.body:
+        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
+            name=node.targets[0].id
+            if name in ("OVERFLOW","CODEX_ROWS"):
+                namespace[name]=ast.literal_eval(node.value)
     exec(compile(ast.Module(body=[method], type_ignores=[]), str(path), "exec"), namespace)
     return namespace["detail_diagnostics"]
 
@@ -210,6 +215,11 @@ class TopBarDiagnosticsTests(unittest.TestCase):
         self.assertIs(hover["item_current"], False)
         self.manager._pending_hover = (self.host.state._host_id, "__overflow__")
         self.assertTrue(self.read()["hover"]["item_current"])
+        for item in ("__codex__","__codex_0__","__codex_1__"):
+            self.manager._pending_hover = (self.host.state._host_id, item)
+            record = self.read()
+            self.assertTrue(record["hover"]["item_current"])
+            self.assertNotIn(item, json.dumps(record))
         self.assertNotIn("private-", json.dumps(result))
 
     def test_last_attempt_is_a_small_allowlisted_record_not_raw_exception_or_paths(self):

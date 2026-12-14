@@ -417,7 +417,7 @@ ColumnLayout {
                         flickableDirection:Flickable.HorizontalFlick
                         TapHandler {onTapped:{card.forceActiveFocus();root.selectItem(card.modelData.id)}}
                         ScrollBar.horizontal:ScrollBar {policy:ScrollBar.AsNeeded;height:3}
-                        TopBarGroupContent {id:listReading;objectName:"topBarValue_"+card.modelData.id;row:card.reading;ink:ui.ink;muted:ui.muted;fontFamily:ui.fontFamily;motionEnabled:stats.motionEnabled;width:implicitWidth;height:implicitHeight;y:(parent.height-height)/2}
+                        TopBarGroupContent {id:listReading;objectName:"topBarValue_"+card.modelData.id;row:card.reading;reserveValueWidth:true;ink:ui.ink;muted:ui.muted;fontFamily:ui.fontFamily;motionEnabled:stats.motionEnabled;width:implicitWidth;height:implicitHeight;y:(parent.height-height)/2}
                     }
                     IconButton {objectName:"topBarItemAdjust_"+card.modelData.id;symbol:"sliders";label:ui.t("调整");outlined:true;implicitWidth:32;implicitHeight:32;onClicked:root.selectItem(card.modelData.id)}
                     IconButton {objectName:"topBarItemDelete_"+card.modelData.id;symbol:"trash";label:ui.t("移除");danger:true;outlined:true;implicitWidth:32;implicitHeight:32;onClicked:stats.removeTopBarMetric(card.modelData.id)}
@@ -456,7 +456,18 @@ ColumnLayout {
     }
     Text { Layout.fillWidth: true; text: ui.t("悬停查看详情，拖动调整顺序。更多指标收在 +N 中。"); textFormat: Text.PlainText; color: ui.muted; font.family: ui.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
     ActionButton { objectName:"topBarOptionsToggle"; text:(root.barOptionsOpen ? "− " : "+ ")+ui.t("栏设置")+" · "+root.config.height+" px"; quiet:true; onClicked:root.barOptionsOpen=!root.barOptionsOpen }
-    ColumnLayout { id:barOptions; objectName:"topBarSecondarySettings"; Layout.fillWidth:true; visible:root.barOptionsOpen; spacing:16 }
+    ColumnLayout {
+        id:barOptions; objectName:"topBarSecondarySettings"; Layout.fillWidth:true; visible:root.barOptionsOpen; spacing:16
+        Flow {
+            Layout.fillWidth:true; spacing:16
+            Check { objectName:"barPowerSummary"; text:stats.draft.language==="en"?"Power summary":"电源概览"; checked:!!root.config.power_summary; onToggled:stats.changeTopBar("power_summary",checked) }
+            Check { objectName:"barCodexStatus"; text:stats.draft.language==="en"?"Codex status":"Codex 运行状态"; checked:!!root.config.ai_status; onToggled:stats.changeTopBar("ai_status",checked) }
+        }
+        Text {
+            Layout.fillWidth:true; color:ui.muted; font.family:ui.fontFamily; font.pixelSize:11; wrapMode:Text.WordWrap
+            text:stats.draft.language==="en"?"Hover over a profile for activity and retry details. Click to pin. Limits update via the CLI every 30 minutes.":"悬停账号查看任务与重试详情，点击固定。通过 CLI 每 30 分钟更新额度，也可在面板中手动刷新。"
+        }
+    }
     Rectangle {
         parent: fixedHeader
         visible: root.dragging

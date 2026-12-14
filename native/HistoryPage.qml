@@ -19,6 +19,7 @@ Item {
     readonly property var options:controller?controller.historyMetricChoices:[]
     readonly property var status:controller && uiActive?controller.historyStatus:({})
     readonly property bool recording:controller && controller.historyRecording===true
+    readonly property int retentionDays:controller && controller.historyRetentionDays!==undefined?controller.historyRetentionDays:7
     readonly property var choices:options.map(row=>({id:row.id,label:row.label+(row.device_label?" · "+row.device_label:"")}))
     readonly property var lastPoint:(result.points || []).filter(point=>point && typeof point.timestamp==="number" && Number.isFinite(point.timestamp) && typeof point.value==="number" && Number.isFinite(point.value)).slice(-1)[0]
     readonly property real latestTime:typeof result.latest_time==="number" && Number.isFinite(result.latest_time)?result.latest_time:lastPoint?lastPoint.timestamp:NaN
@@ -176,6 +177,22 @@ Item {
             ColumnLayout {
                 Layout.fillWidth:true;spacing:12
                 Text {objectName:"historyStorageStatus";Layout.fillWidth:true;text:root.status.detail || ui.t("记录仅保存在这台电脑上。暂停后会保留已有记录。");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;wrapMode:Text.WordWrap}
+                RowLayout {
+                    Layout.fillWidth:true;spacing:6
+                    Text {text:ui.t("分钟历史保留");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:12;Layout.rightMargin:6}
+                    Repeater {
+                        model:[1,3,7,14,30]
+                        ActionButton {
+                            required property var modelData
+                            objectName:"historyRetention_"+modelData
+                            Layout.fillWidth:true;Layout.minimumWidth:0;implicitHeight:30;leftPadding:7;rightPadding:7
+                            text:modelData+ui.t(" 天");quiet:true;checked:root.retentionDays===modelData
+                            Accessible.name:ui.t("保留 ")+modelData+ui.t(" 天")
+                            onClicked:root.controller.setHistoryRetentionDays(modelData)
+                        }
+                    }
+                }
+                Text {objectName:"historyRetentionNote";Layout.fillWidth:true;text:ui.t("秒级细节保留 1 小时；分钟历史默认保留 7 天。缩短保留期后，后续维护会清理更早的历史。");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;wrapMode:Text.WordWrap}
                 RowLayout {
                     Layout.fillWidth:true;spacing:8
                     Icon {name:"time";ink:ui.muted;Layout.preferredWidth:14;Layout.preferredHeight:14}

@@ -17,7 +17,7 @@ PROFILES = {
     'storage': ('NVMe 健康', ('storage_temp', 'storage_spare_percent', 'storage_wear_percent')),
     'battery': ('电池', ('battery_percent', 'battery_charge_watts', 'battery_discharge_watts',
                         'battery_remaining_wh', 'battery_time_minutes', 'voltage', 'battery_watts')),
-    'power': ('电力流向', ('adapter_input_watts', 'system_power', 'cpu_power', 'gpu_power',
+    'power': ('电力流向', ('adapter_input_watts', 'dc_input_watts', 'adapter_output_watts', 'system_power', 'cpu_power', 'gpu_power',
                         'gpu_asic_power', 'battery_charge_watts', 'battery_discharge_watts')),
     'cooling': ('散热', ('cpu_fan_rpm', 'gpu_fan_rpm', 'system_fan_rpm')),
 }

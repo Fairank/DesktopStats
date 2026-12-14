@@ -8,6 +8,47 @@ Window {
     objectName: "settingsWindow"
     property int page: 0
     property string selectedKey: root.draftConfig.widget_order[0] || ""
+    Popup {
+        id:backupReview; objectName:"backupReviewDialog"; parent:Overlay.overlay
+        x:Math.round((parent.width-width)/2); y:Math.round((parent.height-height)/2)
+        width:Math.min(490,parent.width-32); height:Math.min(parent.height-24,backupView.implicitHeight+48)
+        modal:true; padding:24
+        readonly property var state:stats.backups ? stats.backups.state : ({})
+        readonly property bool en:root.draftConfig.language==="en"
+        property bool confirming:false
+        background:GlassSurface {tone:"popup"}
+        ColumnLayout {
+            id:backupView; width:parent.width; spacing:14
+            Text { text:backupReview.en?"Program backups":"管理旧版本"; font.family:ui.fontFamily; font.pixelSize:19; font.weight:Font.DemiBold; color:ui.ink }
+            Text {
+                Layout.fillWidth:true; color:ui.ink; font.family:ui.fontFamily; font.pixelSize:13
+                textFormat:Text.PlainText; wrapMode:Text.Wrap; lineHeight:1.3; maximumLineCount:12; elide:Text.ElideRight
+                text:{
+                    const s=backupReview.state, en=backupReview.en
+                    if(s.busy)return en?"Checking program files…":"正在核对安装清单…"
+                    if(s.error)return en?"Check failed. Re-scan from the installed app.":"检查未通过，请从已安装的应用重新扫描。"
+                    if(s.moved!==undefined)return en?"Moved to Recycle Bin  "+s.moved+" / "+s.requested:"已移入回收站  "+s.moved+" / "+s.requested
+                    if(s.count===undefined)return ""
+                    const summary=(en?"Protected  ":"自动保留  ")+(s.kept || "—")+"\n"+(en?"Excluded  ":"跳过含数据或无法验证的目录  ")+s.excluded
+                    if(!s.count)return summary+"\n\n"+(en?"No older copies to clean.":"没有可清理的旧版本。")
+                    return summary+"\n\n"+(en?"Older copies  ":"可清理的旧版本  ")+s.count+"   ·   "+s.gib+" GiB\n"+s.names
+                }
+            }
+            Text {
+                Layout.fillWidth:true; color:ui.muted; font.family:ui.fontFamily; font.pixelSize:12
+                wrapMode:Text.Wrap; text:backupReview.confirming?(backupReview.en?"Move the listed older versions to Recycle Bin?":"确认将上述可清理的旧版本移入回收站？"):(backupReview.en?"Protect the three most recent versions. Preferences and history are excluded.":"保护最近三个可回滚版本。清理不会改动偏好或监控历史。")
+            }
+            RowLayout {Layout.fillWidth:true
+                Item { Layout.fillWidth:true }
+                ActionButton {text:ui.t("关闭");quiet:true;onClicked:backupReview.close()}
+                ActionButton {
+                    visible:!!backupReview.state.count
+                    text:backupReview.confirming?(backupReview.en?"Confirm move":"确认移入回收站"):(backupReview.en?"Review cleanup":"清理旧版本…")
+                    onClicked:{if(backupReview.confirming){stats.backups.review(true);backupReview.confirming=false}else backupReview.confirming=true}
+                }
+            }
+        }
+    }
     property bool nativeHosted:false
     readonly property int titlebarHeight:nativeHosted?0:34
     readonly property int clientY:titlebarHeight
@@ -134,6 +175,10 @@ Window {
                     }
                     Rectangle {width:parent.width;height:1;color:ui.line}
                     ActionButton {objectName:"nav_2";text:ui.t("传感器与来源")+"  ›";quiet:true;onClicked:root.page=2}
+                    ActionButton {
+                        objectName:"backupReview"; text:root.draftConfig.language==="en"?"Review program backups  ›":"管理旧版本  ›"; quiet:true
+                        onClicked:{backupReview.confirming=false; backupReview.open(); stats.backups.review(false)}
+                    }
                     ActionButton {objectName:"preferenceScenesButton";text:ui.t("场景方案")+"  ›";quiet:true;onClicked:scenePopup.open()}
                     Flow {width:parent.width;spacing:8;ActionButton {objectName:"importSettingsButton";text:ui.t("导入设置");quiet:true;onClicked:stats.importSettings()}ActionButton {objectName:"exportSettingsButton";text:ui.t("导出设置");quiet:true;onClicked:stats.exportSettings()}ActionButton {objectName:"resetSettingsButton";text:ui.t("恢复默认");quiet:true;onClicked:stats.reset()}}
                 }

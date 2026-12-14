@@ -883,11 +883,16 @@ class ApplicationLifecycleAuditTests(unittest.TestCase):
         self.server = SimpleNamespace(start=Mock(return_value=True), close=Mock(), runtime=None)
         modules = {}
         for name in (
-            "stats_config", "PySide6", "PySide6.QtGui", "PySide6.QtQuick",
+            "stats_config", "PySide6", "PySide6.QtCore", "PySide6.QtGui", "PySide6.QtQuick",
             "PySide6.QtWidgets", "native_card", "native_ipc", "native_runtime", "legacy_migration",
         ):
             modules[name] = types.ModuleType(name)
         modules["PySide6"].__path__ = []
+        self.pool = Mock(spec=["maxThreadCount", "setMaxThreadCount", "setExpiryTimeout"])
+        self.pool.maxThreadCount.return_value = 8
+        modules["PySide6.QtCore"].QThreadPool = SimpleNamespace(
+            globalInstance=Mock(return_value=self.pool)
+        )
         modules["stats_config"].BASE = modules["stats_config"].ASSETS = self.profile
         modules["stats_config"].load = lambda: {"language": "zh-CN"}
         modules["PySide6.QtGui"].QFont = modules["PySide6.QtGui"].QIcon = Mock()
@@ -904,6 +909,15 @@ class ApplicationLifecycleAuditTests(unittest.TestCase):
         self.enterContext(patch.object(app, "RotatingFileHandler", return_value=Mock()))
         self.enterContext(patch.object(app.logging, "basicConfig"))
         self.enterContext(patch.object(app.c, "windll", Mock(side_effect=AssertionError("No native"))))
+
+    def test_startup_limits_background_pool_without_raising_a_lower_limit(self):
+        for available, expected in ((8, 4), (2, 2)):
+            with self.subTest(available=available):
+                self.pool.reset_mock()
+                self.pool.maxThreadCount.return_value = available
+                app.main()
+                self.pool.setMaxThreadCount.assert_called_once_with(expected)
+                self.pool.setExpiryTimeout.assert_called_once_with(10000)
 
     def test_failed_migration_or_runtime_constructor_always_closes_its_server(self):
         for name, attribute in (("legacy_migration", "migrate"), ("native_runtime", "Runtime")):

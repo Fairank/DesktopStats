@@ -111,6 +111,7 @@ class SensorSourceIsolationTests(unittest.TestCase):
         self.now = 100.0
         self.cpu_usage = 25
         self.power = PowerLibrary()
+        self.stack.enter_context(patch("battery_sensor.read_voltage", return_value=16.21))
         self.nvml = NvmlLibrary()
         self.loader = self.stack.enter_context(
             patch("battery_sensor.c.WinDLL", return_value=self.power)
@@ -118,9 +119,6 @@ class SensorSourceIsolationTests(unittest.TestCase):
         self.gpu_loader = self.stack.enter_context(patch("sensors.c.CDLL", return_value=self.nvml))
         self.process = self.stack.enter_context(
             patch("subprocess.Popen", side_effect=AssertionError("No process"))
-        )
-        self.thread = self.stack.enter_context(
-            patch("threading.Thread.start", side_effect=AssertionError("No worker"))
         )
         self.stack.enter_context(patch("time.monotonic", side_effect=lambda: self.now))
         replacements = dict(
@@ -146,9 +144,11 @@ class SensorSourceIsolationTests(unittest.TestCase):
             virtual_memory=SimpleNamespace(
                 percent=50, used=8 * 2**30, total=16 * 2**30, available=8 * 2**30
             ),
-            swap_memory=SimpleNamespace(percent=0, used=0),
         ).items():
             self.stack.enter_context(patch("sensors.psutil." + name, return_value=value))
+        self.stack.enter_context(
+            patch("sensors.swap_memory", return_value=SimpleNamespace(percent=0, used=0))
+        )
         self.stack.enter_context(
             patch("sensors.psutil.cpu_percent", side_effect=lambda **_: self.cpu_usage)
         )
@@ -183,7 +183,6 @@ class SensorSourceIsolationTests(unittest.TestCase):
         self.sampler.close()
         self.app.processEvents()
         self.process.assert_not_called()
-        self.thread.assert_not_called()
 
     def sample(self):
         self.now = round(self.now + 0.1, 6)

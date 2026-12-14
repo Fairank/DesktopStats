@@ -31,12 +31,17 @@ def main():
         from native_selfcheck import run
 
         return run(args.self_check)
+    from profile_paths import recover_installed_profile
+
+    recovered_profile = recover_installed_profile()
     from stats_config import ASSETS, BASE
 
     handler = RotatingFileHandler(
         BASE / "app.log", maxBytes=512000, backupCount=2, encoding="utf-8"
     )
     logging.basicConfig(handlers=[handler], level=logging.WARNING)
+    if recovered_profile:
+        logging.warning("Recovered installed profile pointer from the identity-matched stable directory")
     os.environ["QT_QUICK_CONTROLS_STYLE"] = "Basic"
     # Python-painted cards share the GUI thread. Retain D3D composition without
     # a render-thread/GIL lock inversion when Windows exposes a new window.
@@ -49,6 +54,11 @@ def main():
 
     QQuickWindow.setDefaultAlphaBuffer(True)
     application = QApplication(sys.argv[:1])
+    # Bound Qt's generic background pool independently of the sensor channels.
+    from PySide6.QtCore import QThreadPool
+    pool = QThreadPool.globalInstance()
+    pool.setMaxThreadCount(min(4, pool.maxThreadCount()))
+    pool.setExpiryTimeout(10000)
     application.setApplicationName("Desktop Stats")
     application.setOrganizationName("Fairank")
     application.setQuitOnLastWindowClosed(False)
@@ -118,6 +128,17 @@ if __name__ == "__main__":
     try:
         sys.exit(main() or 0)
     except Exception:
+        if not logging.getLogger().handlers:
+            try:
+                from pathlib import Path
+
+                fallback = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "DesktopStats"
+                fallback.mkdir(parents=True, exist_ok=True)
+                fallback_handler = RotatingFileHandler(
+                    fallback / "app.log", maxBytes=512000, backupCount=2, encoding="utf-8")
+                logging.basicConfig(handlers=[fallback_handler], level=logging.WARNING)
+            except Exception:
+                pass
         logging.exception("Application failed")
         if any(
             arg in ("--self-check", "--storage-read")

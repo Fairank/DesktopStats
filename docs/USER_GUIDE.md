@@ -1,5 +1,17 @@
 # Desktop Stats for Windows
 
+## 0.26.0-preview.24
+
+Download the [Windows x64 package](https://github.com/Fairank/DesktopStats/releases/tag/v0.26.0-preview.24), verify it against the accompanying SHA256SUMS file and extract the entire archive. Save pending edits, exit the previous instance from the tray and run DesktopStats/Install.cmd.
+
+- Open the top bar options to enable **Codex status**. Hover over the icon or a profile to inspect activity. Click to pin the panel and switch between profiles or concurrent tasks. Press Escape to close it.
+- The optional view reads local task metadata and asks the installed Codex CLI for account details and available limits. Quota refresh runs about every 30 minutes or on demand. A quiet task may still be running. The panel only reports an overload retry when the local log records it.
+- Copying a diagnostic summary places the account email and conversation and turn identifiers on the clipboard. Review these details before sharing. The app does not send the summary automatically.
+- The independent power overview uses the sensors available on the device. Battery flow and adapter readings have separate labels. Missing adapter readings stay unavailable.
+- The desktop app batches history writes every five seconds and flushes pending samples on normal exit. Review older program backups in preferences. The three most recent recoverable versions are protected.
+
+## Desktop widgets and appearance
+
 Small, configurable **native Windows desktop widgets**, with configurable materials and real hardware readings. Original application source under PolyForm Noncommercial 1.0.0; see ../LICENSING.md for scope and exceptions. Development candidate **0.25.0-preview.2** adds colored, smoothly state-driven local icon feedback while retaining detail inspection, device-scoped histories and saved-layout checks across fresh processes. Local history, previewable workspace scenes and guided source diagnostics remain available. The skin chooser retains complete miniature desktop scenes; menu-bar details are organized by hardware module. Network transfer, disk I/O and battery-side input/output offer paired inline or stacked readouts. Detail charts show real amplitude scales, peaks and available sample timing; paired channels share their scale. Quantity-specific vector icons distinguish fans, temperature, power, frequency and transfer direction. Desktop widgets, menu bar and preferences save independently; existing styles and precision layout remain available. The vector icon preserves the approved Niangao face. This is a preview, not a stable public release; successful native requests are not visual proof of blur.
 
 Windows settings and menu-bar details share an alpha-zero native raster host and transparent Qt Quick foreground. They now use the WUJI Workbench material sequence: DWM transient-window backdrop (type 3), full client-frame extension, verified type readback, black native background and transparent foreground. No accent-blur fallback is substituted for these two hosts. Their foreground remains Qt Quick rather than WUJI's WebView2. Windows 11 detail corners request the system's smooth rounded clipping; unsupported or failed requests retain the rounded-mask fallback. UI symbols use one pinned Lucide set, while the original Niangao brand artwork remains unchanged. Failed native setup or background painting selects a readable solid fallback.

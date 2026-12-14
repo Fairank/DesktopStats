@@ -22,7 +22,7 @@ if str(ROOT) not in sys.path:
 from tools import build as BUILD  # noqa: E402 - direct tools/ CLI needs the project import root
 
 _NATIVE = """
-ActionButton.qml Appearance.qml Check.qml Choice.qml ContentCanvas.qml
+ActionButton.qml Appearance.qml Check.qml Choice.qml ContentCanvas.qml CodexStrip.qml CodexPanel.qml
 ContentLayoutEditor.qml DesktopWidget.qml Details.qml FormField.qml
 FrostedBackdrop.qml Gallery.qml GlassControl.qml GlassControls.qml GlassSurface.qml
 HistoryPage.qml TrendChart.qml ScenarioPicker.qml DiagnosticsPanel.qml ScenePreview.qml MetricEffectClock.js

@@ -159,6 +159,21 @@ class WorkspaceToolsTests(unittest.TestCase):
         self.assertFalse(self.ui._draft["history_enabled"])
         self.assertFalse(self.ui.historyRecording)
 
+    def test_history_retention_saves_single_field_and_updates_live_store(self):
+        self.ui._draft.update(language="en", refresh=.25)
+        self.ui._undo_drafts = [copy.deepcopy(self.saved)]
+        self.assertTrue(self.ui.setHistoryRetentionDays(14))
+        expected = copy.deepcopy(self.saved)
+        expected["history_retention_days"] = 14
+        self.assertEqual(self.save.call_args.args[0], expected)
+        self.assertEqual(self.ui.historyRetentionDays, 14)
+        self.assertEqual(self.ui._draft["language"], "en")
+        self.assertEqual(self.ui._draft["refresh"], .25)
+        self.backend.set_retention_days.assert_called_once_with(14)
+        self.assertEqual(self.ui._undo_drafts[0]["history_retention_days"], 14)
+        for invalid in (0, 2, 31, True):
+            self.assertFalse(self.ui.setHistoryRetentionDays(invalid))
+
     def test_failed_history_setting_save_preserves_saved_draft_and_history_stacks(self):
         self.ui._draft["language"] = "en"
         self.ui._undo_drafts = [copy.deepcopy(self.saved)]

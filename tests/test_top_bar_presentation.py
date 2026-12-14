@@ -69,7 +69,7 @@ class TopBarPresentationTests(unittest.TestCase):
             "frequency": ("cpu_frequency", "gpu_clock", "gpu_memory_clock"),
             "power": ("cpu_power", "gpu_power", "gpu_asic_power", "battery_watts",
                       "battery_charge_watts", "battery_discharge_watts", "adapter_input_watts",
-                      "system_power"),
+                      "dc_input_watts", "adapter_output_watts", "system_power"),
             "fan": ("gpu_fan_percent", "cpu_fan_rpm", "gpu_fan_rpm", "system_fan_rpm"),
             "memory": ("ram_percent", "ram_used_gb", "ram_available_gb", "ram_total_gb",
                        "swap_percent", "swap_used_gb", "vram_gb", "vram_total_gb", "vram_percent"),

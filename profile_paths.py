@@ -1,10 +1,11 @@
-"""Read-only profile selection and identity; no creation, migration or fallback on errors."""
+"""Strict profile selection, identity and narrowly scoped installed-pointer recovery."""
 
 import hashlib
 import json
 import os
 import stat
 import sys
+import tempfile
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -180,3 +181,78 @@ def resolve_profile_paths(*, environ=None, frozen=None, executable=None, home=No
             return ProfilePaths(directory, "installed_pointer", profile_id, _fingerprint(final), ipc_key)
     directory = Path(env.get("LOCALAPPDATA", home if home is not None else Path.home())) / "DesktopStats"
     return ProfilePaths(directory, "legacy_default", None, _observed_fingerprint(directory), ipc_key)
+
+
+def recover_installed_profile(*, environ=None, frozen=None, executable=None, home=None):
+    """Repair only a missing installed target with an identity-matched stable copy.
+
+    No configuration is reset or migrated. Corrupt pointers, mismatched identities,
+    explicit environment overrides and existing target directories remain strict
+    errors. The original pointer is preserved in a uniquely named recovery backup.
+    """
+    env = os.environ if environ is None else environ
+    packaged = bool(getattr(sys, "frozen", False)) if frozen is None else frozen
+    if not packaged or "DESKTOP_STATS_DATA" in env:
+        return False
+    try:
+        resolve_profile_paths(environ=env, frozen=packaged, executable=executable, home=home)
+        return False
+    except ProfilePathError:
+        pass
+    if "USERPROFILE" not in env or "LOCALAPPDATA" not in env:
+        return False
+    user = Path(env["USERPROFILE"])
+    pointer = Path(sys.executable if executable is None else executable).absolute().parent / POINTER_NAME
+    stable = Path(env["LOCALAPPDATA"]) / "DesktopStats"
+    temporary = None
+    try:
+        selected = _sidecar(pointer, "Installed profile pointer")
+        if set(selected) != {"schema", "profile_id", "directory"}:
+            return False
+        profile_id = _profile_id(selected["profile_id"], "Installed profile pointer")
+        if not isinstance(selected["directory"], str):
+            return False
+        missing = Path(selected["directory"])
+        if (not missing.is_absolute() or missing == stable or not missing.is_relative_to(user)
+                or missing.name.casefold() not in ("desktopstats", ".desktopstats")):
+            return False
+        try:
+            missing.lstat()
+            return False  # Only genuine absence is recoverable; never hide other errors.
+        except FileNotFoundError:
+            pass
+        directory, _ = _directory(str(stable), user)
+        marker = _sidecar(directory / MARKER_NAME, "Profile identity marker")
+        if (set(marker) != {"schema", "profile_id"}
+                or _profile_id(marker.get("profile_id"), "Profile identity marker") != profile_id):
+            return False
+        preferences = _no_links(directory / "preferences.json", "Stable profile preferences")
+        if not stat.S_ISREG(preferences.st_mode):
+            return False
+        _no_links(pointer.parent, "Installed application directory")
+        replacement = dict(schema=1, profile_id=profile_id, directory=str(directory))
+        backup = pointer.with_name(pointer.name + ".recovery-" + uuid.uuid4().hex[:12] + ".bak")
+        with backup.open("x", encoding="utf-8") as stream:
+            json.dump(selected, stream, ensure_ascii=False, indent=2)
+            stream.write("\n")
+        with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=pointer.parent,
+                prefix=POINTER_NAME + ".", suffix=".tmp", delete=False) as stream:
+            temporary = Path(stream.name)
+            json.dump(replacement, stream, ensure_ascii=False, indent=2)
+            stream.write("\n")
+        os.replace(temporary, pointer)
+        temporary = None
+        resolved = resolve_profile_paths(
+            environ=env, frozen=packaged, executable=executable, home=home)
+        if resolved.directory != directory or resolved.profile_id != profile_id:
+            raise ProfilePathError("Recovered profile identity did not verify")
+        return True
+    except (OSError, ValueError, ProfilePathError):
+        return False
+    finally:
+        if temporary is not None:
+            try:
+                temporary.unlink()
+            except OSError:
+                pass

@@ -39,6 +39,12 @@ Item {
     property double previousTick: 0
     property var clockSubscription: null
     readonly property var clockHost: root.Window.window ? root.Window.window.contentItem : null
+    // QML Window.screen.refreshRate is zero on some Windows/Qt builds. The
+    // native host supplies the matching QScreen value instead of silently
+    // selecting the 60 Hz path on a high-refresh display.
+    property real screenRefreshRate: 60
+    readonly property bool quietBar: !!root.Window.window && root.Window.window.quietBar === true
+    onQuietBarChanged: EffectClock.setQuiet(clockSubscription, quietBar)
     readonly property bool effectControlsValid: Number.isFinite(intensity) && intensity >= 0 && intensity <= 1
         && Number.isFinite(speed) && speed >= 0.5 && speed <= 2
     readonly property bool levelValid: typeof level === "number" && Number.isFinite(level) && level >= 0 && level <= 1
@@ -137,7 +143,9 @@ Item {
     }
     readonly property bool windowVisible: root.Window.window !== null
         && root.Window.window.visible && root.Window.window.visibility !== Window.Minimized
+    property bool activeSurface: true
     readonly property bool exposed: {
+        if (!activeSurface) return false
         if(!(root.width>0 && root.height>0))return false
         for (let item = root; item; item = item.parent)
             if (!item.visible || item.opacity <= 0) return false
@@ -217,7 +225,7 @@ Item {
     readonly property color outboundColor: paletteColor(outboundColors,displayedOutbound)
     readonly property color spinColor: paletteColor(spinColors,displayedSpin)
     // Immutable upstream fragments are parsed on glyph changes, never on a frame.
-    readonly property var glyphParts: IconData.fragment(name).match(/<(?:path|rect|circle|line|polyline|polygon)\b[^>]*\/>/g) || []
+    readonly property var glyphParts: EffectClock.glyphParts(IconData.fragment(name))
     readonly property string pulsePaths: glyphParts.map(part => {
         const match = part.match(/\bd="([^"]*)"/)
         return match ? "M0 0 " + match[1] : ""
@@ -324,6 +332,8 @@ Item {
             previousTick = EffectClock.timestamp(clockSubscription)
         }
         EffectClock.setCadence(clockSubscription, name === "fan")
+        EffectClock.setRefreshRate(clockSubscription, screenRefreshRate)
+        EffectClock.setQuiet(clockSubscription, quietBar)
     }
     onAnimationRunningChanged: {
         resetFeedback()
@@ -341,6 +351,7 @@ Item {
     onOutboundTargetChanged: {if(!(outboundTarget>0)){displayedOutbound=0;outboundPhase=0}}
     onSpinTargetChanged: {if(!(spinTarget>0)){displayedSpin=0;spinPhase=0}}
     onClockHostChanged: syncClock()
+    onScreenRefreshRateChanged: syncClock()
     onNameChanged: syncClock()
     Component.onCompleted: syncClock()
     Component.onDestruction: EffectClock.unsubscribe(clockSubscription)

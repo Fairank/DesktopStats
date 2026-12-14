@@ -164,8 +164,21 @@ def safe_report(data, version):
     for field in ("external_status", "storage_status", "battery_status", "sample_status"):
         if isinstance(data.get(field), dict):
             sources[field] = source_facts(field, data[field])
+    runtime = data.get("runtime_status", {})
+    runtime_result = {}
+    if isinstance(runtime, dict):
+        if runtime.get("state") in STATES:
+            runtime_result["state"] = runtime["state"]
+        for key, limit in (
+                ("process_cpu_percent", 1_000_000), ("process_rss_mb", 10_000_000),
+                ("sample_ms", 1_000_000_000), ("max_sample_ms", 1_000_000_000),
+                ("sample_count", 1_000_000_000), ("sample_failures", 1_000_000_000),
+                ("resume_recoveries", 1_000_000_000), ("uptime_seconds", 10_000_000_000)):
+            value = runtime.get(key)
+            if type(value) in (int, float) and math.isfinite(value) and 0 <= value <= limit:
+                runtime_result[key] = value
     timestamp = data.get("time")
     return dict(format=1, application="Desktop Stats", version=version,
                 sample_time=timestamp if type(timestamp) in (int, float) and math.isfinite(timestamp) else None,
-                sources=sources,
+                sources=sources, runtime=runtime_result,
                 privacy="No raw readings, device identifiers, local paths or exception messages.")

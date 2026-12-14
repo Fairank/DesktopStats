@@ -8,6 +8,7 @@ seven days; rollups retain raw observation counts, sums and extrema.
 """
 
 import hashlib
+import struct
 import math
 import sqlite3
 import threading
@@ -25,7 +26,7 @@ DEFAULT_METRICS = (
     "cpu_usage", "cpu_temp", "cpu_power", "cpu_frequency", "ram_percent",
     "ram_used_gb", "battery_percent", "battery_watts", "battery_charge_watts",
     "battery_discharge_watts", "cpu_fan_rpm", "gpu_fan_rpm", "system_fan_rpm",
-    "adapter_input_watts", "system_power",
+    "adapter_input_watts", "dc_input_watts", "adapter_output_watts", "system_power", "voltage",
 )
 DEFAULT_SCOPES = ("gpus", "networks")
 SCOPES = ("gpus", "networks", "disks", "volumes", "storages")
@@ -49,6 +50,53 @@ ON CONFLICT (resolution,metric,scope,device,unit,second) DO UPDATE SET
  last=CASE WHEN excluded.last_at >= coalesce(last_at,-1) THEN excluded.last ELSE last END,
  last_at=CASE WHEN excluded.last_at IS NULL THEN last_at WHEN last_at IS NULL THEN excluded.last_at
               ELSE max(last_at,excluded.last_at) END"""
+
+
+# Identical, single-observation network readings share their metadata within
+# a flush. Retain each actual timestamp (including jitter) and never interpolate.
+_PACKED = """CREATE TABLE IF NOT EXISTS network_samples (
+    device TEXT NOT NULL, metric TEXT NOT NULL, unit TEXT NOT NULL,
+    first INTEGER NOT NULL, final INTEGER NOT NULL, value REAL NOT NULL, stamps BLOB NOT NULL
+)"""
+_PACK_INDEX = ("CREATE INDEX IF NOT EXISTS network_lookup ON "
+               "network_samples(device,metric,unit,final)")
+
+
+def _split_rows(pending):
+    plain, repeated, packed = [], {}, []
+    for key, bucket in pending.items():
+        if (key[0] == 1 and key[3] == "networks" and bucket.count == 1
+                and not bucket.missing and bucket.last_at is not None):
+            repeated.setdefault((key[4], key[2], key[5], bucket.last), []).append((key, bucket))
+        else:
+            plain.append(key + bucket.values())
+    for (device, metric, unit, value), group in repeated.items():
+        if len(group) < 3:
+            plain.extend(key + bucket.values() for key, bucket in group)
+            continue
+        stamps = [bucket.last_at for _, bucket in group]
+        packed.append((device, metric, unit, math.floor(min(stamps)), math.floor(max(stamps)),
+                       value, struct.pack(f"<{len(stamps)}d", *stamps)))
+    return plain, packed
+
+
+def _unpack_network(conn, metric, device, unit, start, until):
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                        "AND name='network_samples'").fetchone():
+        return []
+    rows = []
+    for value, stamps in conn.execute(
+            "SELECT value,stamps FROM network_samples WHERE device=? AND metric=? "
+            "AND unit=? AND final>=? AND first<?", (device, metric, unit, start, until)):
+        if not isinstance(stamps, bytes) or len(stamps) % 8 or len(stamps) > 65536 * 8:
+            raise sqlite3.DatabaseError("Malformed network samples")
+        for (timestamp,) in struct.iter_unpack("<d", stamps):
+            if not math.isfinite(timestamp):
+                raise sqlite3.DatabaseError("Malformed network timestamp")
+            second = math.floor(timestamp)
+            if start <= second < until:
+                rows.append((second, value, 1, value, value, 0, value, timestamp))
+    return rows
 
 
 def device_key(scope, identifier):
@@ -111,12 +159,19 @@ class HistoryStore:
     """
 
     def __init__(self, path, *, metrics=DEFAULT_METRICS, scopes=DEFAULT_SCOPES,
-                 clock=time.monotonic, wall_clock=time.time, max_pending=8192):
+                 clock=time.monotonic, wall_clock=time.time, max_pending=8192,
+                 retention_days=7, flush_interval=1):
+        if not 1 <= flush_interval <= 10:
+            raise ValueError("Invalid history flush interval")
+        self._flush_interval = flush_interval
         self.path = Path(path)
         if str(self.path).startswith(("\\\\", "//")):
             raise ValueError("History must use a local file")
         if not 32 <= max_pending <= 65536:
             raise ValueError("Invalid history buffer size")
+        if type(retention_days) is not int or not 1 <= retention_days <= 30:
+            raise ValueError("Invalid history retention")
+        self.retention_seconds = retention_days * 86400
         self.metrics = tuple(dict.fromkeys(metrics))
         self.scopes = tuple(dict.fromkeys(scopes))
         if any(key not in METRICS or METRICS[key].get("scope") or key.startswith("external_")
@@ -144,10 +199,18 @@ class HistoryStore:
                             error="", api="", errorcode=None, write_transactions=0,
                             failure_count=0, dropped_buckets=0)
 
+    def set_retention_days(self, days):
+        if type(days) is not int or not 1 <= days <= 30:
+            raise ValueError("Invalid history retention")
+        with self._lock:
+            self.retention_seconds = days * 86400
+        return True
+
     @property
     def status(self):
         with self._lock:
-            return dict(self._status, pending_buckets=len(self._pending), closed=self._closed)
+            return dict(self._status, pending_buckets=len(self._pending), closed=self._closed,
+                        retention_days=self.retention_seconds // 86400)
 
     def _connect(self):
         if self._connection is None:
@@ -231,7 +294,7 @@ class HistoryStore:
     def _add(self, metric, value, timestamp, scope="", identifier=""):
         unit = METRICS[metric]["unit"]
         token = device_key(scope, identifier) if scope else ""
-        for resolution, retention in ((1, SECOND_RETENTION), (60, RETENTION)):
+        for resolution, retention in ((1, SECOND_RETENTION), (60, self.retention_seconds)):
             if timestamp < self._wall() - retention:
                 continue
             second = math.floor(timestamp / resolution) * resolution
@@ -252,7 +315,7 @@ class HistoryStore:
         if numeric(source_time) and numeric(row.get(metric)):
             # A cached provider reading is one observation, at its source time.
             # Repeated 100 Hz deliveries cannot turn it into 100 fresh samples.
-            if source_time > sample_time + 1 or source_time < self._wall() - RETENTION:
+            if source_time > sample_time + 1 or source_time < self._wall() - self.retention_seconds:
                 self._add(metric, None, sample_time, scope, identifier)
                 return
             identity = (metric, scope, str(identifier))
@@ -275,7 +338,7 @@ class HistoryStore:
             return False
         timestamp = sample["time"]
         wall = self._wall()
-        if timestamp < wall - RETENTION or timestamp > wall + 5:
+        if timestamp < wall - self.retention_seconds or timestamp > wall + 5:
             return False
         with self._lock:
             if self._closed:
@@ -305,10 +368,10 @@ class HistoryStore:
             now = self._clock()
             if self._closed or not self._pending or (not _final and now < self._next_write):
                 return False
-            self._next_write = now + 1
+            self._next_write = now + self._flush_interval
             wall = self._wall()
             for key in list(self._pending):
-                retention = SECOND_RETENTION if key[0] == 1 else RETENTION
+                retention = SECOND_RETENTION if key[0] == 1 else self.retention_seconds
                 if key[1] + key[0] <= wall - retention:
                     del self._pending[key]
             if not self._pending:
@@ -321,13 +384,19 @@ class HistoryStore:
                         connection.execute(_CREATE)
                         connection.execute("CREATE INDEX IF NOT EXISTS sensor_history_expiry "
                                            "ON sensor_history(resolution,second)")
-                    connection.executemany(_UPSERT, [key + bucket.values()
-                                                    for key, bucket in self._pending.items()])
+                        connection.execute(_PACKED)
+                        connection.execute(_PACK_INDEX)
+                    plain, packed = _split_rows(self._pending)
+                    connection.executemany(_UPSERT, plain)
+                    if packed:
+                        connection.executemany("INSERT INTO network_samples VALUES (?,?,?,?,?,?,?)", packed)
                     if now - self._last_cleanup >= 3600:
+                        connection.execute("DELETE FROM network_samples WHERE final<?",
+                                           (math.floor(wall - SECOND_RETENTION),))
                         connection.execute("DELETE FROM sensor_history WHERE resolution=1 AND second<?",
                                            (math.floor(wall - SECOND_RETENTION),))
                         connection.execute("DELETE FROM sensor_history WHERE resolution=60 AND second<?",
-                                           (math.floor((wall - RETENTION) / 60) * 60,))
+                                           (math.floor((wall - self.retention_seconds) / 60) * 60,))
                 self._schema_ready = True
                 self._last_cleanup = now if now - self._last_cleanup >= 3600 else self._last_cleanup
                 self._pending.clear()
@@ -401,7 +470,7 @@ class HistoryStore:
                             "WHERE resolution=? AND metric=? AND scope=? AND device=? AND unit=? "
                             "AND second>=? AND second<? ORDER BY second",
                             (resolution, metric, scope, token, canonical,
-                             max(start, self._wall() - (RETENTION if resolution == 60
+                             max(start, self._wall() - (self.retention_seconds if resolution == 60
                                                        else SECOND_RETENTION)), until))
                 except (OSError, sqlite3.Error) as error:
                     read_ok = False
@@ -412,12 +481,15 @@ class HistoryStore:
                     cursor = None
                 tail = [(key[1], *bucket.values()) for key, bucket in self._pending.items()
                         if key[0] == resolution and key[2:] == (metric, scope, token, canonical)
-                        and max(start, self._wall() - (RETENTION if resolution == 60
+                        and max(start, self._wall() - (self.retention_seconds if resolution == 60
                                                       else SECOND_RETENTION)) <= key[1] < until]
             if cursor is not None:
                 read_error = None
                 try:
                     rows = cursor.fetchall()
+                    if resolution == 1 and scope == "networks":
+                        rows.extend(_unpack_network(self._read_connection, metric, token, canonical,
+                                                    max(start, self._wall() - SECOND_RETENTION), until))
                 except (OSError, sqlite3.Error) as error:
                     read_error = error
                 with self._lock:
@@ -457,13 +529,16 @@ class HistoryStore:
                     connection.execute(_CREATE)
                     connection.execute("CREATE INDEX IF NOT EXISTS sensor_history_expiry "
                                        "ON sensor_history(resolution,second)")
+                    connection.execute(_PACKED)
+                    connection.execute(_PACK_INDEX)
+                    connection.execute("DELETE FROM network_samples")
                     connection.execute("DELETE FROM sensor_history")
                 self._pending.clear()
                 self._source_times.clear()
                 self._source_clock = None
                 self._schema_ready = True
                 self._last_cleanup = self._clock()
-                self._next_write = self._clock() + 1
+                self._next_write = self._clock() + self._flush_interval
                 self._status["write_transactions"] += 1
                 # This committed transaction proves the writer is usable,
                 # while leaving independent reader failures visible.

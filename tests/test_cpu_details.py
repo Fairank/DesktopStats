@@ -25,17 +25,19 @@ class CpuDetailsTests(unittest.TestCase):
         self.logical_calls = 0
         self.other = dict(cpu_temp=50, cpu_temp_source="Synthetic thermal provider")
         for target in ("ctypes.WinDLL", "ctypes.CDLL", "sensors.winreg.OpenKey",
-                       "subprocess.Popen", "threading.Thread.start"):
-            operation = self.stack.enter_context(patch(target, side_effect=AssertionError("No real hardware/window/worker")))
+                       "subprocess.Popen"):
+            operation = self.stack.enter_context(patch(target, side_effect=AssertionError("No real hardware/window")))
             self.stack.callback(operation.assert_not_called)
         self.stack.enter_context(patch("sensors.time.time", side_effect=lambda: self.wall))
         self.stack.enter_context(patch("sensors.time.monotonic", side_effect=lambda: self.wall - 1_699_999_900))
         self.stack.enter_context(patch("sensors.psutil.cpu_percent", side_effect=self.cpu_percent))
         self.stack.enter_context(patch("sensors.psutil.cpu_count", side_effect=lambda logical=True: 8 if logical else 4))
         for name, value in dict(cpu_freq=SimpleNamespace(current=3800), sensors_battery=None,
-            virtual_memory=SimpleNamespace(percent=40, used=4 * 2**30, total=10 * 2**30, available=6 * 2**30),
-            swap_memory=SimpleNamespace(percent=0, used=0)).items():
+            virtual_memory=SimpleNamespace(percent=40, used=4 * 2**30, total=10 * 2**30, available=6 * 2**30)).items():
             self.stack.enter_context(patch("sensors.psutil." + name, return_value=value))
+        self.stack.enter_context(
+            patch("sensors.swap_memory", return_value=SimpleNamespace(percent=0, used=0))
+        )
 
         def empty():
             return SimpleNamespace(read=lambda *_: {}, close=Mock())

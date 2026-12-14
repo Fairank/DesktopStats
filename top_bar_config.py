@@ -38,6 +38,8 @@ def top_bar_style(config):
 def default_top_bar():
     return dict(
         enabled=False,
+        ai_status=False,
+        power_summary=False,
         monitor_mode="primary",
         screens=[],
         height=32,
@@ -73,7 +75,7 @@ def _target(value):
 
 def validate_top_bar(value):
     if not isinstance(value, dict) or set(value) - {
-        "enabled",
+        "enabled", "ai_status", "power_summary",
         "monitor_mode",
         "screens",
         "height",
@@ -98,10 +100,11 @@ def validate_top_bar(value):
         if type(level) not in (int, float) or not 0 <= level <= 100 or not math.isfinite(level):
             raise ValueError("顶部栏透明度应为 0–100%")
         out["appearance"] = appearance
-    if "enabled" in value:
-        if type(value["enabled"]) is not bool:
-            raise ValueError("顶部栏开关不正确")
-        out["enabled"] = value["enabled"]
+    for flag in ("enabled", "ai_status", "power_summary"):
+        if flag in value:
+            if type(value[flag]) is not bool:
+                raise ValueError("顶部栏开关不正确")
+            out[flag] = value[flag]
     if "monitor_mode" in value:
         if value["monitor_mode"] not in ("primary", "all", "selected"):
             raise ValueError("顶部栏显示器设置不正确")

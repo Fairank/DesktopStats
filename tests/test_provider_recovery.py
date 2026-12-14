@@ -35,7 +35,7 @@ class RecoveryTests(unittest.TestCase):
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
         for target in ("sensors.c.WinDLL", "sensors.c.CDLL", "sensors.winreg.OpenKey",
-                       "subprocess.Popen", "threading.Thread.start"):
+                       "subprocess.Popen"):
             self.stack.enter_context(patch(target, side_effect=fail_io))
         self.now = 100.0
         self.stack.enter_context(patch("sensors.time.monotonic", side_effect=lambda: self.now))
@@ -62,9 +62,11 @@ class RecoveryTests(unittest.TestCase):
             self.stack.enter_context(patch("sensors." + key, value))
         for key, value in dict(cpu_count=8, cpu_percent=12,
             cpu_freq=SimpleNamespace(current=4000), sensors_battery=None,
-            virtual_memory=SimpleNamespace(percent=20, used=20, total=100, available=80),
-            swap_memory=SimpleNamespace(percent=0, used=0)).items():
+            virtual_memory=SimpleNamespace(percent=20, used=20, total=100, available=80)).items():
             self.stack.enter_context(patch("sensors.psutil." + key, return_value=value))
+        self.stack.enter_context(
+            patch("sensors.swap_memory", return_value=SimpleNamespace(percent=0, used=0))
+        )
         self.log = self.stack.enter_context(patch("sensors.logging.exception"))
         self.sampler = sensors.Sampler()
         self.addCleanup(self.sampler.close)

@@ -3,27 +3,68 @@
 // One nonvisual clock per window, owned by that window's content item.
 // Lists are replaced on subscription changes; notification itself allocates no snapshot.
 var windows = [];
+var glyphCache = new Map();
+function glyphParts(source) {
+    if (glyphCache.has(source)) return glyphCache.get(source);
+    var paths = source.match(/<(?:path|rect|circle|line|polyline|polygon)\b[^>]*\/>/g) || [];
+    if (glyphCache.size >= 128) glyphCache.clear();
+    glyphCache.set(source, paths);
+    return paths;
+}
 var source = 'import QtQuick; QtObject { id: clock; objectName: "metricEffectClock";'
     + ' property int subscriberCount: 0; property bool frameDriven: false; property bool enabled: false;'
+    + ' property real refreshRate: 60; property bool quiet: false; property bool leader: false;'
+    + ' readonly property bool useFrameDriver: !clock.quiet && clock.frameDriven && clock.refreshRate <= 60.5;'
+    + ' readonly property int backgroundInterval: clock.quiet ? 83 : clock.refreshRate > 60.5 ? 50 : 34;'
     + ' property double currentTime: Date.now(); property double lastWallTime: Date.now();'
-    + ' signal tick(double now); signal retiring();'
+    + ' signal tick(double now); signal retiring(); signal quietTick(double wall);'
     + ' property QtObject beat: QtObject { objectName: "metricIconAnimation"; signal triggered();'
-    + ' readonly property int interval: clock.frameDriven ? 0 : 34;'
+    + ' readonly property int interval: clock.useFrameDriver ? 0 : clock.backgroundInterval;'
     + ' function start() { clock.enabled = true } function stop() { clock.enabled = false } }'
     + ' property FrameAnimation frameDriver: FrameAnimation { objectName: "metricEffectFrameDriver";'
-    + ' running: clock.enabled && clock.frameDriven; onTriggered: clock.step(frameTime * 1000) }'
-    + ' property Timer backgroundDriver: Timer { objectName: "metricEffectBackgroundDriver"; interval: 34; repeat: true;'
-    + ' running: clock.enabled && !clock.frameDriven;'
-    + ' onTriggered: { const now = Date.now(); clock.step(Math.min(136, Math.max(0, now - clock.lastWallTime))); clock.lastWallTime = now } }'
+    + ' running: clock.enabled && clock.useFrameDriver; onTriggered: clock.step(frameTime * 1000) }'
+    + ' property Timer backgroundDriver: Timer { objectName: "metricEffectBackgroundDriver"; interval: clock.backgroundInterval; repeat: true;'
+    + ' running: clock.enabled && !clock.useFrameDriver && (!clock.quiet || clock.leader);'
+    + ' onTriggered: { const now = Date.now(); if(clock.quiet) clock.quietTick(now); else clock.advance(now) } }'
+    + ' function advance(now) { step(Math.min(136, Math.max(0, now-lastWallTime))); lastWallTime=now }'
     + ' function step(elapsed) { clock.currentTime += Math.max(0, elapsed); clock.tick(clock.currentTime); beat.triggered() }'
     + ' function start() { if (!enabled) lastWallTime = Date.now(); beat.start() } function stop() { beat.stop() }'
     + ' onFrameDrivenChanged: { lastWallTime = Date.now() }'
+    + ' onUseFrameDriverChanged: { lastWallTime = Date.now() }'
     + ' Component.onDestruction: retiring() }';
+
+// Inactive bars in the same engine share one 12 Hz timer. A clock never
+// outlives its original QQuickWindow, even when the leader is destroyed.
+function elect() {
+    var found = false;
+    windows.forEach(function(entry) {
+        var selected = !found && entry.clock.quiet && entry.clock.enabled;
+        entry.clock.leader = selected;
+        if (selected) found = true;
+    });
+}
+
+function quietTick(now) {
+    windows.forEach(function(entry) {
+        if (!entry.retired && entry.clock.enabled && entry.clock.quiet) entry.clock.advance(now);
+    });
+}
+
+function setQuiet(listener, quiet) {
+    if (!listener || !listener.active || !listener.entry || listener.entry.retired) return;
+    var clock = listener.entry.clock;
+    if (clock.quiet !== quiet) {
+        clock.quiet = quiet;
+        clock.lastWallTime = Date.now();
+        elect();
+    }
+}
 
 function retire(entry, destroy) {
     if (!entry || entry.retired) return;
     entry.retired = true;
     windows = windows.filter(value => value !== entry);
+    elect();
     var listeners = entry.listeners;
     entry.listeners = [];
     for (var index = 0; index < listeners.length; index++) {
@@ -70,6 +111,8 @@ function subscribe(host, callback, everyFrame) {
         entry = {host: host, clock: clock, listeners: [], retired: false, lastBackground: clock.currentTime};
         windows = windows.concat([entry]);
         clock.tick.connect(function(now) { notify(entry, now); });
+        clock.quietTick.connect(quietTick);
+        clock.enabledChanged.connect(elect);
         clock.retiring.connect(function() { retire(entry, false); });
     }
     var listener = {entry: entry, callback: callback, active: true, everyFrame: everyFrame === true};
@@ -87,6 +130,13 @@ function setCadence(listener, everyFrame) {
         listener.everyFrame = everyFrame === true;
         updateCadence(listener.entry);
     }
+}
+
+function setRefreshRate(listener, rate) {
+    if (!listener || !listener.active || !listener.entry || listener.entry.retired || !listener.entry.clock) return;
+    var value = Number(rate);
+    if (Number.isFinite(value) && value > 0 && value <= 1000)
+        listener.entry.clock.refreshRate = value;
 }
 
 function updateCadence(entry) {

@@ -43,7 +43,7 @@ from native_platform import (
 )
 from native_surface import MaterialSurface
 from native_widget_material import WidgetBlurBackend
-from raster_blur_material import ThinRasterAcrylicMaterial
+from raster_blur_material import DesktopRasterAcrylicMaterial
 from responsive_layout import ResponsiveLayoutError, is_responsive
 from settings_backdrop_host import SettingsBackdropHost
 from settings_blur_material import SettingsBlurMaterial
@@ -84,6 +84,7 @@ class Runtime(QObject):
         self.position_timer.setInterval(450)
         self.position_timer.timeout.connect(self.save_positions)
         self.controller = Controller()
+        self.controller._headless = headless
         self.controller.set_motion_enabled(not headless and animations_enabled())
         self.frame_bridge = (
             None
@@ -110,13 +111,14 @@ class Runtime(QObject):
         self.settings.setPersistentSceneGraph(True)
         self.settings_host = (SettingsBackdropHost(self.settings)
                               if not headless and application.platformName() == "windows" else None)
-        self.settings_blur = (ThinRasterAcrylicMaterial(paint_background=self.settings_host.paint_background)
+        self.settings_blur = (DesktopRasterAcrylicMaterial(
+                                  paint_background=self.settings_host.paint_background)
                               if self.settings_host is not None
                               else SettingsBlurMaterial()
                               if not headless and application.platformName() == "windows" else None)
         self.settings_material = None if headless else SettingsMaterialBridge(
             Runtime._settings_window(self), self,
-            backend="system-blur",
+            backend="desktop-acrylic",
             frame_source=self.settings if self.settings_host is not None else None,
             allow_hidden_prepare=self.settings_host is not None,
             wait_for_first_frame=True, activation_requests=self.settings_host is not None,
@@ -1306,6 +1308,8 @@ class LocalServer(QLocalServer):
                     "native": True,
                     "profile": PROFILE_PATHS.status(),
                     "motion_enabled": bool(self.runtime.controller.motionEnabled),
+                    "readouts": self.runtime.controller.insights.health()
+                    if hasattr(self.runtime.controller, "insights") else {},
                     "top_bar_configuration": [
                         {key: item[key] for key in ("id", "metric")} | {
                             "style": item["prefs"]["style"],

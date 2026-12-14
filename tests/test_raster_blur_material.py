@@ -6,7 +6,11 @@ import threading
 import unittest
 from unittest.mock import Mock, patch
 
-from raster_blur_material import RasterBlurMaterial, ThinRasterAcrylicMaterial
+from raster_blur_material import (
+    DesktopRasterAcrylicMaterial,
+    RasterBlurMaterial,
+    ThinRasterAcrylicMaterial,
+)
 
 
 class FakeDwm:
@@ -569,6 +573,44 @@ class ThinRasterFactoryTests(unittest.TestCase):
             legacy.assert_not_called()
             self.assertTrue(material.close()["complete"])
             self.assertEqual(events[-4:], RasterBlurTests.clear_sequence())
+
+
+class DesktopRasterAcrylicTests(unittest.TestCase):
+    def test_dwm_acrylic_preserves_raster_paint_and_skips_wca(self):
+        events = []
+        dwm, accent = FakeDwm(events), FakeAccent(events)
+        paint = Mock(side_effect=lambda: events.append(("paint",)) or True)
+        material = DesktopRasterAcrylicMaterial(dwm, accent, paint_background=paint)
+        report = material.apply(123, {"state": "allowed"}, surface_id=1, valid=lambda: True)
+        self.assertTrue(report["ok"])
+        self.assertEqual(report["material"], "desktop-acrylic")
+        self.assertEqual(report["backdrop_type"], 3)
+        self.assertEqual(events, [
+            ("dwm", 123, 3), ("frame", 123, (-1, -1, -1, -1)),
+            ("readback", 123), ("paint",),
+        ])
+        events.clear()
+        self.assertTrue(material.clear(123, surface_id=1, valid=lambda: True)["cleanup_complete"])
+        self.assertEqual(events, [
+            ("dwm", 123, 1), ("frame", 123, (0, 0, 0, 0)), ("readback", 123),
+        ])
+
+    def test_dwm_acrylic_keeps_the_native_light_caption(self):
+        events = []
+        dwm, accent = CaptionDwm(events), FakeAccent(events)
+        paint = Mock(side_effect=lambda: events.append(("paint",)) or True)
+        material = DesktopRasterAcrylicMaterial(dwm, accent, paint_background=paint)
+        report = material.apply(123, {"state": "allowed"}, surface_id=1,
+                                valid=lambda: True, caption_theme="light")
+        self.assertTrue(report["ok"] and report["caption_configured"])
+        self.assertEqual(report["backdrop_type"], 3)
+        self.assertEqual(events, [
+            ("dwm", 123, 3), ("frame", 123, (-1, -1, -1, -1)),
+            ("readback", 123), ("paint",), ("caption_get", 123),
+            ("caption_dark", 123, 0), ("caption_fill", 123, 0x00FBF8F6),
+            ("caption_text", 123, 0x002B241F),
+        ])
+        self.assertFalse(any(row[0] == "accent" for row in events))
 
 
 if __name__ == "__main__":

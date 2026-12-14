@@ -50,6 +50,7 @@ from top_bar_config import top_bar_style
 from top_bar_layout import MetricItem, PixelRect, plan_top_bar, present_metric
 
 OVERFLOW = "__overflow__"
+CODEX_ROWS = ("__codex__", "__codex_0__", "__codex_1__")
 WM_ACTIVATE, WM_WINDOWPOSCHANGED, WM_DISPLAYCHANGE = 0x0006, 0x0047, 0x007E
 WM_DPICHANGED, WM_NCDESTROY = 0x02E0, 0x0082
 ABN_POSCHANGED, ABN_FULLSCREENAPP = 1, 2
@@ -488,6 +489,14 @@ class MetricRows(QAbstractListModel):
         return len(self._values)
 
 
+def _screen_refresh_rate(screen):
+    try:
+        value = float(screen.refreshRate()) if screen is not None else 60.0
+    except (AttributeError, TypeError, ValueError, RuntimeError):
+        return 60.0
+    return value if math.isfinite(value) and 0 < value <= 1000 else 60.0
+
+
 class BarViewState(QObject):
     changed = Signal()
     motionChanged = Signal()
@@ -495,10 +504,12 @@ class BarViewState(QObject):
     materialChanged = Signal()
     operationChanged = Signal()
 
-    def __init__(self, manager, host_id):
+    def __init__(self, manager, host_id, screen=None):
         super().__init__(manager)
         self.manager, self._host_id = manager, host_id
+        self._refresh_rate = _screen_refresh_rate(screen)
         self._rows, self._config, self._menu, self._overflow = [], {}, {}, None
+        self._codex_x = {}
         self._row_model = MetricRows(self)
         self._overflow_model = MetricRows(self)
         self._colors = {}
@@ -513,6 +524,7 @@ class BarViewState(QObject):
         self._operation_timer.timeout.connect(self._clear_operation)
 
     hostId = Property(str, lambda self: self._host_id, constant=True)
+    refreshRate = Property(float, lambda self: self._refresh_rate, notify=changed)
     motionEnabled = Property(
         bool, lambda self: getattr(getattr(self.manager, 'controller', None), 'motionEnabled', False) is True,
         notify=motionChanged,
@@ -520,6 +532,7 @@ class BarViewState(QObject):
     rows = Property(QObject, lambda self: self._row_model, constant=True)
     overflowRows = Property(QObject, lambda self: self._overflow_model, constant=True)
     config = Property("QVariantMap", lambda self: self._config, notify=changed)
+    insights = Property(QObject, lambda self: getattr(getattr(self.manager, "controller", None), "insights", None), constant=True)
     menuRect = Property("QVariantMap", lambda self: self._menu, notify=changed)
     overflowRect = Property("QVariant", lambda self: self._overflow, notify=changed)
     overflowCount = Property(int, lambda self: self._overflow_count, notify=changed)
@@ -549,6 +562,17 @@ class BarViewState(QObject):
         if self._operation_message:
             self._operation_message = ""
             self.operationChanged.emit()
+
+    @Slot(int, float, bool)
+    def codexAction(self, index, x, pin):
+        if not -1<=index<=1 or not math.isfinite(x):
+            return
+        item=CODEX_ROWS[index+1]
+        self._codex_x[item]=x
+        if pin:
+            self.manager.click(self._host_id,item)
+        else:
+            self.manager.hover(self._host_id,item)
 
     @Slot(str)
     def hoverMetric(self, item):
@@ -662,6 +686,7 @@ class TopBarManager(QObject):
         self._preview_style = None
         self._pending_appearance = None
         self._reported_status = ("disabled", "", ())
+        self._content_widths = OrderedDict()
         self._font_metrics, self._text_widths, self._short_labels = (
             OrderedDict(), OrderedDict(), OrderedDict()
         )
@@ -771,7 +796,7 @@ class TopBarManager(QObject):
         target = self._pending_hover
         if isinstance(target, tuple) and len(target) == 2:
             hover["host_current"] = target[0] in hosts
-            hover["item_current"] = target[1] == OVERFLOW or any(row.get("id") == target[1] for row in self._rows[:64])
+            hover["item_current"] = target[1] == OVERFLOW or target[1] in CODEX_ROWS or any(row.get("id") == target[1] for row in self._rows[:64])
 
         record = self._panel
         panel = dict(record_present=record is not None, current_host=None, host_closing=None,
@@ -1014,7 +1039,7 @@ class TopBarManager(QObject):
     def _new_host(self, screen, native_id):
         if self.closed or self.paused:
             raise AppBarError("Top bar stopped before preparing its own window")
-        state = BarViewState(self, native_id)
+        state = BarViewState(self, native_id, screen)
         state._config = self._style
         state._coating = self._coating
         window = self._make_window("bar", state, screen, False)
@@ -1364,6 +1389,14 @@ class TopBarManager(QObject):
         )
 
     def _content_width(self, row, family, dpi):
+        channels = tuple((str(child.get("number_text", "—")), str(child.get("unit_text", "")))
+                         for child in row.get("paired_rows", [])[:2])
+        key = (dpi, family, row["style"], row.get("bar_label") or row["label"],
+               row.get("number_text"), row.get("unit_text"), row.get("number_reserve"),
+               row.get("unit"), str(row.get("value")) if row.get("number_text") is None else "", channels)
+        return self._cached(self._content_widths, key, lambda: self._measure_content(row, family, dpi), 768)
+
+    def _measure_content(self, row, family, dpi):
         """Measure one unchanged single-reading renderer in logical pixels."""
         style = row['style']
         short = row.get('bar_label') or row['label']
@@ -1457,9 +1490,24 @@ class TopBarManager(QObject):
             value["group_start"] = value["placement"] not in groups
             groups.add(value["placement"])
             visible.append(value)
+        refresh_rate = _screen_refresh_rate(host.screen)
+        refresh_changed = state._refresh_rate != refresh_rate
+        state._refresh_rate = refresh_rate
         prior_view = (state._menu, state._overflow, state._overflow_count,
                       state._panel_maximum, state._config, state._coating, state._spacing)
         state._rows, state._menu = visible, relative(plan.menu_hit)
+        # The extra readouts only occupy free space, including after reorder/overflow.
+        occupied = [state._menu, *(relative(item.rect) for item in plan.items)]
+        if plan.overflow_hit:
+            occupied.append(relative(plan.overflow_hit))
+        edge, gap = 0, (0, 0)
+        for region in sorted(occupied, key=lambda r: r["x"]):
+            if region["x"] - edge > gap[1]:
+                gap = (edge, region["x"] - edge)
+            edge = max(edge, region["x"] + region["width"])
+        if rect.width / scale - edge > gap[1]:
+            gap = (edge, rect.width / scale - edge)
+        state._menu.update(freeX=gap[0]+12, freeWidth=max(0, gap[1]-24))
         state._row_model.update(visible)
         if not current():
             return  # Model notifications can synchronously close/reconfigure a host.
@@ -1472,7 +1520,7 @@ class TopBarManager(QObject):
         host.overflow_ids = plan.overflow_ids
         current_view = (state._menu, state._overflow, state._overflow_count,
                         state._panel_maximum, state._config, state._coating, state._spacing)
-        if current_view != prior_view or not state._colors:
+        if current_view != prior_view or not state._colors or refresh_changed:
             state._colors = palette(effective_skin(self._style), self._style.get("theme") == "dark",
                                     self._style.get("opacity", 94), frosted=state._coating,
                                     **glass_options(self._style))
@@ -1564,6 +1612,8 @@ class TopBarManager(QObject):
         self._rows = rows
         if changed:
             valid = {row["id"] for row in rows} | {OVERFLOW}
+            if self._config.get("top_bar",{}).get("ai_status"):
+                valid.update(CODEX_ROWS)
             if self._pending_hover and self._pending_hover[1] not in valid:
                 self._pending_hover = None
                 self._hover_timer.stop()
@@ -1605,13 +1655,19 @@ class TopBarManager(QObject):
                 or any(getattr(host.session, "_fullscreen", False) for host in self.hosts.values())
                 or any(flags.get("fullscreen") is True for flags in self._notifications.values()))
 
+    def _valid_target(self,item):
+        if item in CODEX_ROWS:
+            return bool(self._config.get("top_bar",{}).get("ai_status")
+                        and getattr(self.controller,"insights",None))
+        return item == OVERFLOW or any(row["id"] == item for row in self._rows)
+
     def hover(self, host_id, item):
         host = self.hosts.get(host_id)
         if (not self._details_allowed(host)
                 or self._detail_wait is not None and self._detail_wait['pinned']
                 or self._panel and self._panel["pinned"] and self._panel_visible(self._panel)):
             return
-        if item != OVERFLOW and not any(row["id"] == item for row in self._rows):
+        if not self._valid_target(item):
             return
         sequence = self._new_detail_attempt("hover", host_id)
         self._trace_detail(sequence, "hover_wait")
@@ -1696,7 +1752,13 @@ class TopBarManager(QObject):
             return False
 
     def _detail_data(self, host, item, pinned, *, request=None):
-        if item == OVERFLOW:
+        if item in CODEX_ROWS:
+            if not self._valid_target(item):
+                self.close_panel()
+                return False
+            selected = dict(id=item, label="Codex", value="", codex=True,
+                            account=CODEX_ROWS.index(item)-1, overflow=False)
+        elif item == OVERFLOW:
             items = [dict(row) for row in self._rows if row["id"] in host.overflow_ids]
             selected = dict(
                 id=OVERFLOW,
@@ -1760,7 +1822,7 @@ class TopBarManager(QObject):
         if not self._details_allowed(host):
             self._trace_detail(sequence, "request", "blocked", self._detail_block_reason(host))
             return
-        if item != OVERFLOW and not any(row["id"] == item for row in self._rows):
+        if not self._valid_target(item):
             self._trace_detail(sequence, "request", "blocked", "unknown_row")
             return
         if self._await_detail_component(host, item, pinned, sequence):
@@ -1909,6 +1971,14 @@ class TopBarManager(QObject):
             if item == OVERFLOW
             else next((row for row in host.state._rows if row["id"] == item), None)
         )
+        if item in CODEX_ROWS:
+            left=host.state._menu.get("freeX",0)
+            available=host.state._menu.get("freeWidth",0)
+            if available<28 or not self._valid_target(item):
+                self.close_panel()
+                return
+            center=max(left,min(left+available,host.state._codex_x.get(item,left+72)))
+            local=dict(x=center-1,width=2)
         if local is None:
             local = host.state._overflow
         if local is None:

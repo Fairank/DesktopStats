@@ -1,6 +1,7 @@
 """Explain only observed source failures; absence alone never proves unsupported hardware."""
 
 from itertools import islice
+import math
 
 from external_sensor import sensor_binding
 from metrics import SCOPE_FIELDS, metric_info, numeric
@@ -241,6 +242,35 @@ def unavailable_reason(data, metric, prefs=None):
 
 def source_rows(data):
     rows = []
+    runtime = data.get("runtime_status", {})
+    if isinstance(runtime, dict) and runtime:
+        def finite_number(key):
+            value = runtime.get(key)
+            return float(value) if type(value) in (int, float) and math.isfinite(value) else None
+
+        cpu = finite_number("process_cpu_percent")
+        memory = finite_number("process_rss_mb")
+        sample_ms = finite_number("sample_ms")
+        maximum_ms = finite_number("max_sample_ms")
+        samples = runtime.get("sample_count", 0)
+        failures = runtime.get("sample_failures", 0)
+        recoveries = runtime.get("resume_recoveries", 0)
+        samples = samples if type(samples) is int and samples >= 0 else 0
+        failures = failures if type(failures) is int and failures >= 0 else 0
+        recoveries = recoveries if type(recoveries) is int and recoveries >= 0 else 0
+        detail = (
+            f"CPU {cpu:.1f}% · 内存 {memory:.0f} MB · 本次采样 {sample_ms:.1f} ms"
+            if cpu is not None and memory is not None and sample_ms is not None
+            else "本轮未能读取进程资源；传感器继续独立更新。"
+        )
+        detail += f" · 峰值 {maximum_ms:.1f} ms" if maximum_ms is not None else ""
+        detail += f" · {samples} 次采样 · {failures} 次失败 · {recoveries} 次间隔恢复"
+        errors = []
+        if runtime.get("error"):
+            errors.append("Process status · " + str(runtime["error"])[:80])
+        rows.append(dict(id="runtime", label="Desktop Stats 运行状态",
+                         state=runtime.get("state", "ready"), detail=detail,
+                         errors="\n".join(errors)))
     sample = data.get("sample_status", {})
     if sample.get("state") == "stale":
         rows.append(

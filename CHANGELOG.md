@@ -1,5 +1,108 @@
 # Changes
 
+## 0.26.0-preview.24
+
+- Hover the Codex mark or either profile to inspect local task activity. Click to pin, switch accounts or concurrent tasks, and close with the close button or Escape.
+- Show independent status dots, client, model, reasoning effort, elapsed time, recent events, tool and reply counts, recent outcomes and median completed-turn duration. Interrupted and failed turns stay distinct. Long-running or quiet tasks are not labeled as server overload without a matching retry event.
+- Add reset times, manual quota refresh, and explicit clipboard actions for the conversation ID or a diagnostic summary. No message text, command contents, files or credentials are included.
+- Keep the existing power setting and hardware configuration. Use the local Codex icon when available and a built-in fallback otherwise.
+
+## 0.26.0-preview.23
+
+- Use fixed sensor deadlines and a reusable paging-file counter. Batch the desktop history writer for five seconds, preserve real network timestamps and flush on normal exit. Readouts still update at the configured rate.
+- Cache icon paths and text measurements across displays and share a slower idle animation timer after six seconds away from the bar.
+- Add independent switches for a power overview and Codex activity. The optional Codex view reads recent turn metadata and overload retry timing for the two local profiles. It uses the CLI for account and weekly limits every 30 minutes and keeps the results in memory.
+- Read single-pack battery voltage on Windows. Separate DC Power In, adapter output, charger input, battery flow and whole-system power. Unsupported meters remain blank.
+- Protect the latest three rollback versions and offer manual review of verified program copies. Never scan the contents of legacy profile backups for removal.
+
+## 0.26.0-preview.22
+
+- Supply every native top bar with its own `QScreen.refreshRate()` value. Some
+  Windows/Qt builds report zero through QML `Window.screen.refreshRate`, which
+  previously made high-refresh screens silently select the 60 Hz fallback.
+- Activate the shared 20 fps decoration cadence on the real 119/165 Hz paths,
+  propagate live display-mode changes and restore native fan frame driving at
+  60 Hz. Keep every effect, material, monitor and one-second sensor update.
+
+## 0.26.0-preview.21
+
+- Share one 20 fps decoration cadence on displays faster than 60 Hz. Fan,
+  discharge, flow and pulse effects advance by the same real elapsed time;
+  no effect or sensor reading is disabled and the data cadence remains 1 second.
+- Avoid interleaved fan and background repaint schedules on high-refresh screens.
+  Keep native frame-driven fan motion and the original background cadence on
+  displays up to 60 Hz.
+
+## 0.26.0-preview.20
+
+- Cap fan decoration updates at 60 fps on displays faster than 60 Hz instead of
+  driving every top-bar window at 119/165 Hz. The rotor, its motion continuity,
+  all other effects and the one-second sensor cadence remain enabled.
+- Keep native frame-driven fan motion on displays up to 60 Hz, follow screen
+  refresh-rate changes, and preserve the shared per-window clock and slower
+  background cadence for unrelated effects.
+
+## 0.26.0-preview.19
+
+- Detect suspend/resume with both active and wall-clock gaps. Measure sample
+  duration with the scheduler's active-time clock so Windows sleep is not
+  misreported as a multi-minute sensor stall.
+- Preserve preview.18's one-second cadence, visual effects, acrylic materials,
+  background autostart and bounded fair sensor scheduling.
+
+## 0.26.0-preview.18
+
+- Isolate external, ASUS, CPU-power, NVML, battery, storage and activity sampling
+  in persistent daemon worker lanes. A slow driver no longer blocks every other
+  channel or the one-second UI cadence.
+- Use a shared 650 ms provider budget per pass, fairly divided across the
+  remaining lanes so one permanently slow first channel cannot starve the rest.
+  Pending lanes return their own last valid values with explicit cache age and
+  state; they never masquerade as fresh samples or launch duplicate workers.
+- Read paging-file usage through native Win32/PDH calls instead of psutil's
+  GIL-holding Windows wrapper. Preserve the original swap-total and percentage
+  semantics while allowing the caller's timeout to run during a cold PDH query.
+- Queue provider cleanup behind in-flight calls and perform CPU PDH resume reset
+  inside its worker lane, preventing handle races during shutdown and wake.
+- Keep Windows battery-percentage, RAM and swap queries inside the activity lane;
+  a cold swap-counter call must not bypass the shared timeout on the caller.
+- Start external, ASUS, CPU-power and NVML lanes only on demand (or for owned
+  cleanup), so unused hardware providers do not gain idle background work.
+- Keep refresh preferences, visual effects, acrylic materials and background
+  autostart unchanged.
+
+## 0.26.0-preview.17
+
+- Remove HWiNFO process inspection, recovery timers and scheduled-task launches
+  from the sampler. Stats never starts or restarts HWiNFO.
+- Keep passive VSB parsing for backward compatibility without requiring HWiNFO.
+  Existing CPU/GPU providers, battery readings and unavailable-power semantics
+  are unchanged, as are the one-second cadence, effects and materials.
+
+## 0.26.0-preview.16
+
+- Recognize the localized HWiNFO VSB label for system total power. Accept only
+  fresh, positive raw readings; a running PC's zero-watt invalid placeholder must
+  remain unavailable instead of being displayed as measured power.
+- Recover a stopped HWiNFO sensor host through the existing official logon task,
+  without another resident script or a visible launcher window. Do not relaunch
+  a live host just because a static VSB value has an old registry timestamp.
+  Check at most every 15 seconds, limit recovery attempts to one per minute and
+  retain diagnostic states.
+- Preserve the existing power semantics: battery charging rate is not AC input,
+  and CPU/GPU power is never added together to invent system consumption.
+- Keep the existing sampling cadence, top-bar effects and materials unchanged.
+  Native background launch remains a user preference, not a new remote service.
+
+## 0.26.0-preview.13
+
+- Use the documented DWM Acrylic backdrop for the settings Raster host on
+  Windows builds where the legacy WCA blur request no longer produces a visible
+  effect. Preserve guarded cleanup, black surface paint, native caption colors,
+  foreground opacity, rounded geometry and the solid material fallback.
+- Keep desktop widget and top-bar material behavior unchanged. Verified with
+  isolated fake-API regression tests and a separate virtual-desktop instance.
+
 ## 0.26.0-preview.12
 
 - Read Windows network counters and operating state through a joined native

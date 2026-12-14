@@ -12,6 +12,8 @@ Window {
     readonly property color secondary: barState.muted
     readonly property string barDesign:["classic","capsule","instrument"].includes(barState.config.bar_design)?barState.config.bar_design:"classic"
     readonly property color barAccent:foreground.r>.5?"#67a8ff":"#006fe6"
+    property bool quietBar: false
+    Timer { id: rest; interval: 6000; running: root.visible && !barHover.hovered; onTriggered: root.quietBar = true }
     property bool dragHeld: false
     property bool dragging: false
     property string draggedId: ""
@@ -112,7 +114,11 @@ Window {
         onClicked: root.barState.menu()
     }
     HoverHandler {
-        onHoveredChanged: if (!hovered) root.barState.leaveBar()
+        id: barHover
+        onHoveredChanged: {
+            if (hovered) root.quietBar = false
+            else root.barState.leaveBar()
+        }
     }
 
     ToolButton {
@@ -145,6 +151,66 @@ Window {
         }
     }
 
+    Item {
+        id: extras
+        objectName: "barReadouts"
+        x: root.barState.menuRect.freeX || 0
+        width: root.barState.menuRect.freeWidth || 0
+        height: root.height
+        visible: width >= 32 && !root.dragHeld
+        readonly property var service: root.barState.insights || null
+        readonly property var content: service ? service.content : ({})
+        readonly property var power: content.power || ({})
+        readonly property var ai: content.ai || ({})
+        readonly property real split: power.text && ai.enabled ? 16 : 0
+        component Reading: Text {
+            id: line
+            property string hint: ""
+            property bool clickable: false
+            font.family: root.barState.fontFamily
+            font.pixelSize: 12
+            font.weight: Font.Medium
+            color: root.foreground
+            height: extras.height
+            verticalAlignment: Text.AlignVCenter
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            maximumLineCount: 1
+            MouseArea {
+                id: hover
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: line.clickable ? Qt.LeftButton : Qt.NoButton
+                cursorShape: line.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: if (line.clickable && extras.service) extras.service.refresh()
+            }
+            PlainTip {
+                visible: hover.containsMouse && root.visible && !!line.hint
+                text: line.hint
+            }
+        }
+        Reading {
+            id: powerLine
+            objectName: "barPower"
+            text: extras.power.text || ""
+            width: Math.min(extras.width, implicitWidth)
+            hint: extras.power.tip || ""
+        }
+        Rectangle {
+            x: powerLine.width + 7; y: Math.round((parent.height-height)/2)
+            height: 13; width: 1; color: root.secondary; opacity: 0.4
+            visible: extras.split && codex.visible
+        }
+        CodexStrip {
+            id: codex
+            x: powerLine.width + extras.split
+            width: Math.max(0, extras.width-x)
+            height: parent.height
+            barState: root.barState
+            info: extras.ai
+            visible: !!extras.ai.enabled && width >= 28
+        }
+    }
     Repeater {
         id:metrics
         model: root.barState.rows
@@ -155,7 +221,7 @@ Window {
             readonly property var frozenSlot:root.dragHeld?root.dragSlots.find(slot=>slot.id===modelData.id):null
             objectName: "topBarMetric_" + modelData.id
             Accessible.role:Accessible.Button
-            Accessible.name:((modelData.grouped?modelData.group_label:modelData.label) || "")+" "+((modelData.grouped?modelData.group_value:modelData.value) || "—")
+            Accessible.name:(((modelData.grouped?modelData.group_label:modelData.label) || "")+" "+((modelData.grouped?modelData.group_value:modelData.value) || "—")+" "+(modelData.reason || "")).trim()
             Accessible.onPressAction:root.barState.clickMetric(modelData.id)
             x: frozenSlot?frozenSlot.x:modelData.x
             y: modelData.y
@@ -176,6 +242,7 @@ Window {
             TopBarGroupContent {
                 design:root.barDesign
                 motionEnabled:root.barState.motionEnabled
+                refreshRate:root.barState.refreshRate || 60
                 id: metricContent
                 opacity:root.dragging && root.draggedId===metric.modelData.id?0:1
                 anchors.left: parent.left
@@ -184,6 +251,7 @@ Window {
                 width: implicitWidth
                 height: implicitHeight
                 row: metric.modelData
+                reserveValueWidth: true
                 ink: root.foreground
                 muted: root.secondary
                 fontFamily: root.barState.fontFamily
@@ -212,8 +280,13 @@ Window {
                 onCanceled:root.cancelDrag()
             }
             PlainTip {
-                visible: metricMouse.containsMouse && metricContent.labelTruncated && !root.dragHeld && !root.barState.detail.id && !root.barState.operationMessage
-                text: ((metric.modelData.grouped?metric.modelData.group_label:metric.modelData.label) || "") + "  " + ((metric.modelData.grouped?metric.modelData.group_value:metric.modelData.value) || "—")
+                visible: metricMouse.containsMouse && !root.dragHeld && !root.barState.detail.id && !root.barState.operationMessage
+                text: [
+                    ((metric.modelData.grouped?metric.modelData.group_label:metric.modelData.label) || "") + "  " + ((metric.modelData.grouped?metric.modelData.group_value:metric.modelData.value) || "—"),
+                    metric.modelData.hardware_name,
+                    metric.modelData.source,
+                    metric.modelData.reason
+                ].filter(value=>!!value).join("\n")
             }
         }
     }
@@ -298,7 +371,7 @@ Window {
             anchors.left:parent.left;anchors.leftMargin:6;anchors.verticalCenter:parent.verticalCenter
             width:implicitWidth;height:implicitHeight
             row:root.draggedRow;design:root.barDesign;ink:root.foreground;muted:root.secondary
-            fontFamily:root.barState.fontFamily;motionEnabled:false
+            reserveValueWidth:true;fontFamily:root.barState.fontFamily;motionEnabled:false
         }
     }
 }

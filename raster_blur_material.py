@@ -19,6 +19,7 @@ class RasterBlurMaterial(SettingsAcrylicMaterial):
     """
 
     _accent_state = 3
+    _backdrop_type = 1
 
     def __init__(self, dwm_api=None, accent_api=None, *, paint_background=None):
         super().__init__(api=dwm_api)
@@ -122,15 +123,16 @@ class RasterBlurMaterial(SettingsAcrylicMaterial):
         try:
             # Keep this order even if a request fails. Ownership/generation
             # rejection aborts immediately; an API failure permits best effort.
-            try:
-                value, last_error = self._accent_call(identity, valid, False, releasing=True)
-                report.update(bool_result=value, last_error=last_error)
-                if value == 0:
-                    errors.append("accent-clear-failed")
-            except _Rejected:
-                raise
-            except Exception as error:
-                errors.append(f"{type(error).__name__}: {error}")
+            if self._backdrop_type == 1:
+                try:
+                    value, last_error = self._accent_call(identity, valid, False, releasing=True)
+                    report.update(bool_result=value, last_error=last_error)
+                    if value == 0:
+                        errors.append("accent-clear-failed")
+                except _Rejected:
+                    raise
+                except Exception as error:
+                    errors.append(f"{type(error).__name__}: {error}")
             for name, args, field in (
                 ("set_backdrop", (1,), "backdrop_result"),
                 ("extend_frame", ((0, 0, 0, 0),), "frame_result"),
@@ -199,21 +201,27 @@ class RasterBlurMaterial(SettingsAcrylicMaterial):
                             blur_may_remain=cleanup["blur_may_remain"],
                             fallback_reason=(report["policy"]["reason"]
                                 if cleanup["cleanup_complete"] else cleanup["fallback_reason"]))
-            report["backdrop_result"] = self._hr(self._call(identity, valid, "set_backdrop", 1))
+            backdrop = self._backdrop_type
+            if backdrop not in (1, 3):
+                raise ValueError("Unsupported DWM backdrop type")
+            report["backdrop_result"] = self._hr(
+                self._call(identity, valid, "set_backdrop", backdrop))
             if report["backdrop_result"] != 0:
-                raise RuntimeError("DWM backdrop removal failed")
+                raise RuntimeError("DWM backdrop request failed")
             report["frame_result"] = self._hr(
                 self._call(identity, valid, "extend_frame", (-1, -1, -1, -1)))
             if report["frame_result"] != 0:
                 raise RuntimeError("Raster frame request failed")
             read_hr, actual = self._call(identity, valid, "get_backdrop")
             report.update(readback_result=self._hr(read_hr), backdrop_type=actual)
-            if read_hr != 0 or type(actual) is not int or actual != 1:
+            if read_hr != 0 or type(actual) is not int or actual != backdrop:
                 raise RuntimeError("DWM backdrop readback mismatch")
-            value, last_error = self._accent_call(identity, valid, True)
-            report.update(bool_result=value, last_error=last_error, accent_state=self._accent_state)
-            if value == 0:
-                raise RuntimeError("Raster blur request failed")
+            if backdrop == 1:
+                value, last_error = self._accent_call(identity, valid, True)
+                report.update(bool_result=value, last_error=last_error,
+                              accent_state=self._accent_state)
+                if value == 0:
+                    raise RuntimeError("Raster blur request failed")
             if self._paint_background is not None:
                 self._guard(identity, valid)
                 if self._paint_background() is not True:
@@ -225,7 +233,9 @@ class RasterBlurMaterial(SettingsAcrylicMaterial):
             if caption_theme is not None:
                 self._apply_caption(identity, valid, caption_theme, report)
             self.prepared = True
-            report.update(ok=True, material="system-blur", status="configured-unverified",
+            report.update(ok=True,
+                          material="desktop-acrylic" if backdrop == 3 else "system-blur",
+                          status="configured-unverified",
                           coating_allowed=True, coating_translucent=True,
                           blur_configured=True, blur_may_remain=False, fallback_reason="")
         except Exception as error:
@@ -255,3 +265,13 @@ class ThinRasterAcrylicMaterial(RasterBlurMaterial):
         return dict(super()._report(hwnd, policy, reason),
             mechanism="raster-frame-thin-acrylic", enabled_accent_state=4,
             tint_alpha_when_enabled=1, enabled_tint_abgr=0x01FFFFFF)
+
+
+class DesktopRasterAcrylicMaterial(RasterBlurMaterial):
+    """DWM Acrylic with the Raster host's guarded paint and caption transaction."""
+
+    _backdrop_type = 3
+
+    def _report(self, hwnd=None, policy=None, reason=""):
+        return dict(super()._report(hwnd, policy, reason),
+                    mechanism="raster-frame-desktop-acrylic")

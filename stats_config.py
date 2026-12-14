@@ -49,6 +49,7 @@ DEFAULT = dict(
     autostart=False,
     refresh=2,
     history_enabled=True,
+    history_retention_days=7,
     top_bar=default_top_bar(),
     magnet_enabled=False,
     magnet_gap=12,
@@ -110,6 +111,7 @@ def validate(value):
         ("size", 76, 180),
         ("group_columns", 1, 3),
         ("magnet_gap", 0, 64),
+        ("history_retention_days", 1, 30),
     ]:
         if key in value:
             number = value[key]

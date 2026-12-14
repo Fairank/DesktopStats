@@ -52,7 +52,6 @@ class HistorySamplingTests(unittest.TestCase):
         self.native = self.stack.enter_context(patch("ctypes.WinDLL", side_effect=AssertionError("No native DLL")))
         self.library = self.stack.enter_context(patch("ctypes.CDLL", side_effect=AssertionError("No native library")))
         self.process = self.stack.enter_context(patch("subprocess.Popen", side_effect=AssertionError("No process")))
-        self.worker = self.stack.enter_context(patch("threading.Thread.start", side_effect=AssertionError("No worker")))
         def empty():
             return SimpleNamespace(read=lambda *_: {}, close=lambda: None)
         replacements = dict(
@@ -65,9 +64,11 @@ class HistorySamplingTests(unittest.TestCase):
         for name, value in replacements.items():
             self.stack.enter_context(patch.object(sensors, name, value))
         for name, value in dict(cpu_count=8, cpu_percent=25, cpu_freq=None, sensors_battery=None,
-            virtual_memory=SimpleNamespace(percent=50, used=8 * 2**30, total=16 * 2**30, available=8 * 2**30),
-            swap_memory=SimpleNamespace(percent=0, used=0)).items():
+            virtual_memory=SimpleNamespace(percent=50, used=8 * 2**30, total=16 * 2**30, available=8 * 2**30)).items():
             self.stack.enter_context(patch("sensors.psutil." + name, return_value=value))
+        self.stack.enter_context(
+            patch("sensors.swap_memory", return_value=SimpleNamespace(percent=0, used=0))
+        )
         config = copy.deepcopy(DEFAULT)
         config.update(refresh=.01, widget_order=["cpu"], widgets={"cpu": config["widgets"]["cpu"]})
         config["widgets"]["cpu"]["content"] = ["cpu_power"]
@@ -99,7 +100,6 @@ class HistorySamplingTests(unittest.TestCase):
         self.native.assert_not_called()
         self.library.assert_not_called()
         self.process.assert_not_called()
-        self.worker.assert_not_called()
 
     def test_power_timestamp_clears_on_failure_sleep_clock_reset_and_close(self):
         self.sample(0)

@@ -9,6 +9,7 @@ Item {
     property string fontFamily: "Segoe UI Variable"
     property bool reserveValueWidth: false
     property bool motionEnabled: false
+    property real refreshRate: 60
     property string design: "classic"
     readonly property string effectiveDesign: ["capsule", "instrument"].includes(design) ? design : "classic"
     readonly property bool instrument: effectiveDesign === "instrument"
@@ -89,6 +90,7 @@ Item {
                     level: pairLine.pairData.effect_level === undefined ? null : pairLine.pairData.effect_level
                     available: pairLine.pairData.available === true && Number.isFinite(pairLine.pairData.numeric_value)
                     motionEnabled: root.motionEnabled
+                    screenRefreshRate: root.refreshRate
                     intensity: root.row.effect_intensity === undefined ? 0.5 : root.row.effect_intensity
                     speed: root.row.effect_speed === undefined ? 1 : root.row.effect_speed
                 }
@@ -169,6 +171,7 @@ Item {
         level: root.row.effect_level === undefined ? null : root.row.effect_level
         available: root.row.available === true && Number.isFinite(root.row.numeric_value)
         motionEnabled: root.motionEnabled
+        screenRefreshRate: root.refreshRate
         intensity: root.row.effect_intensity === undefined ? 0.5 : root.row.effect_intensity
         speed: root.row.effect_speed === undefined ? 1 : root.row.effect_speed
     }
@@ -303,7 +306,7 @@ Item {
         y: root.twoRows ? parent.height - height : (parent.height - height) / 2
         text: valueMeasure.text
         textFormat: Text.PlainText
-        color: root.row.available === true ? root.ink : root.muted
+        color: root.row.available === true && root.row.display_stale !== true ? root.ink : root.muted
         font: valueMeasure.font
     }
     Text {

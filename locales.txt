@@ -275,6 +275,8 @@ GPU 风扇|GPU 風扇|GPU fan|GPUファン|GPU 팬|GPU-Lüfter|Ventilateur GPU|V
 电池放电输出|電池放電輸出|Battery discharge output|バッテリー放電出力|배터리 방전 출력|Batterie-Entladeleistung|Sortie de décharge batterie|Salida de descarga de batería
 剩余能量|剩餘能量|Remaining energy|残りの電力量|남은 에너지|Verbleibende Energie|Énergie restante|Energía restante
 预计剩余时间|預估剩餘時間|Estimated time remaining|推定残り時間|예상 남은 시간|Geschätzte Restlaufzeit|Autonomie estimée|Autonomía estimada
+直流输入功率 · DC Power In|直流輸入功率 · DC Power In|DC Power In|DC入力電力|DC 입력 전력|DC-Eingangsleistung|Puissance d’entrée CC|Potencia de entrada CC
+适配器输出功率|變壓器輸出功率|Adapter output power|アダプター出力電力|어댑터 출력 전력|Netzteilausgangsleistung|Puissance de sortie de l’adaptateur|Potencia de salida del adaptador
 充电器输入|充電器輸入|Charger input|充電器の入力|충전기 입력|Ladegerät-Eingang|Entrée du chargeur|Entrada del cargador
 整机功耗|整機功耗|Total system power|システム全体の電力|전체 시스템 전력|Systemgesamtleistung|Puissance totale du système|Potencia total del sistema
 下载速度|下載速度|Download speed|ダウンロード速度|다운로드 속도|Downloadrate|Débit descendant|Velocidad de descarga

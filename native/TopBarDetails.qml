@@ -103,8 +103,9 @@ Window {
 
     visible: false
     color: "transparent"
-    width: 336
-    height: Math.min(barState.panelMaximumHeight, panelContent.implicitHeight + 32)
+    readonly property bool codexMode: detail.codex === true
+    width: codexMode ? 432 : 336
+    height: Math.min(barState.panelMaximumHeight, codexMode ? 426 : panelContent.implicitHeight + 32)
     // The manager decides focus flags before retaining this window's HWND.
     flags: nativeHosted ? Qt.Widget : Qt.Tool | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
     title: "Desktop Stats"
@@ -309,8 +310,21 @@ Window {
         sequence: "Escape"; context: Qt.WindowShortcut; enabled: root.active
         onActivated: root.barState.closePanel()
     }
+    Loader {
+        id: codexLoader
+        objectName: "codexPanelLoader"
+        active: root.codexMode
+        anchors.fill: parent
+        sourceComponent: Component {
+            CodexPanel {
+                barState: root.barState
+                requestedAccount: root.detail.account === undefined ? -1 : root.detail.account
+            }
+        }
+    }
     ColumnLayout {
         id: panelContent
+        visible: !root.codexMode
         anchors.fill: parent; anchors.margins: 16
         spacing: 10
         RowLayout {
@@ -318,6 +332,7 @@ Window {
             Layout.minimumHeight: 28; Layout.preferredHeight: 28; Layout.maximumHeight: 28
             spacing: 6
             MetricIcon {
+                activeSurface: !root.codexMode
                 visible: !root.overflowMode
                 name: ({network:"network",disk_io:"disk",volume:"disk",storage:"disk",cooling:"fan",memory:"memory",cpu:"cpu",gpu:"gpu",battery:"battery",power:"power"})[root.detail.family] || root.detail.icon || "sensors"; ink: root.secondary
                 Layout.preferredWidth: 16; Layout.preferredHeight: 16
@@ -330,6 +345,7 @@ Window {
                 speed: root.detail.effect_speed === undefined ? 1 : root.detail.effect_speed
                 available: root.detail.available === true && Number.isFinite(root.detail.numeric_value)
                 motionEnabled: root.barState.motionEnabled === true
+                screenRefreshRate: root.barState.refreshRate || 60
             }
             Text {
                 id: detailTitle

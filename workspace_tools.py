@@ -62,8 +62,13 @@ class WorkspaceTools(QObject):
     def _store(self):
         with self._history_backend_lock:
             if self._history_backend is None:
-                self._history_backend = HistoryStore(BASE / "sensor-history.sqlite3")
+                self._history_backend = HistoryStore(
+                    BASE / "sensor-history.sqlite3", flush_interval=5,
+                    retention_days=self._saved.get("history_retention_days", 7))
             return self._history_backend
+
+    historyRetentionDays = Property(int, lambda self: self._saved.get("history_retention_days", 7),
+                                    notify=historyRecordingChanged)
 
     historyRecording = Property(bool, lambda self: self._saved.get("history_enabled", True),
                                 notify=historyRecordingChanged)
@@ -213,6 +218,32 @@ class WorkspaceTools(QObject):
         for stack in (self._undo_drafts, self._redo_drafts):
             for snapshot in stack:
                 snapshot["history_enabled"] = enabled
+        self._last_edit_key = None
+        self._last_edit_time = 0
+        self.savedChanged.emit()
+        self.draftChanged.emit()
+        self.historyRecordingChanged.emit()
+        self.historyChanged.emit()
+        return True
+
+    @Slot(int, result=bool)
+    def setHistoryRetentionDays(self, days):
+        if type(days) is not int or days not in (1, 3, 7, 14, 30):
+            return False
+        value = copy.deepcopy(self._saved)
+        value["history_retention_days"] = days
+        try:
+            value = validate(value)
+            save(value)
+            self._store().set_retention_days(days)
+        except (OSError, ValueError):
+            self.set_status("未能保存，请重试", error=True)
+            return False
+        self._saved = value
+        self._draft["history_retention_days"] = days
+        for stack in (self._undo_drafts, self._redo_drafts):
+            for snapshot in stack:
+                snapshot["history_retention_days"] = days
         self._last_edit_key = None
         self._last_edit_time = 0
         self.savedChanged.emit()

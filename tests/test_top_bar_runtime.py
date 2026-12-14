@@ -84,6 +84,15 @@ class BarStateInitializationTests(unittest.TestCase):
         self.assertEqual(state.spacing, 12.0)
         self.assertEqual(state.config, {})
 
+    def test_refresh_rate_comes_from_native_screen_with_a_safe_fallback(self):
+        parent = QObject()
+        high = BarViewState(parent, "high-refresh", SimpleNamespace(refreshRate=lambda: 165.002))
+        invalid = BarViewState(parent, "invalid-refresh", SimpleNamespace(refreshRate=lambda: 0.0))
+        missing = BarViewState(parent, "missing-refresh", SimpleNamespace())
+        self.assertAlmostEqual(high.refreshRate, 165.002)
+        self.assertEqual(invalid.refreshRate, 60.0)
+        self.assertEqual(missing.refreshRate, 60.0)
+
 
 class BarMaterialTests(unittest.TestCase):
     """No native execution: backend, sealed generation and Qt bridge are fake."""

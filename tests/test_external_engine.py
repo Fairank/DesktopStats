@@ -452,6 +452,11 @@ class ExternalIntegrationTests(unittest.TestCase):
         sampler = object.__new__(self.sensors.Sampler)
         sampler.__dict__.update(cpu="Synthetic", cores=4, threads=8, first=False, _closed=False,
                                 asus=None, nvidia=None, nvml_retry=float("inf"),
+                                _process=SimpleNamespace(cpu_percent=lambda: 0,
+                                    memory_info=lambda: SimpleNamespace(rss=0)),
+                                _started_monotonic=0, _sample_successes=0, _sample_failures=0,
+                                _last_sample_ms=0, _max_sample_ms=0, _resume_recoveries=0,
+                                _last_resume_at=None,
                                 battery=Mock(read=Mock(return_value={})),
                                 storage=Mock(read=Mock(return_value={"storages": {}, "storage_status": {"state": "idle"}})),
                                 activity=Mock(read=Mock(return_value={})),
@@ -464,7 +469,7 @@ class ExternalIntegrationTests(unittest.TestCase):
         with ExitStack() as stack:
             for target, value in (("load", config), ("hwinfo_registry", {}),
                                   ("psutil.cpu_percent", 1), ("psutil.sensors_battery", None),
-                                  ("psutil.virtual_memory", ram), ("psutil.swap_memory", swap)):
+                                  ("psutil.virtual_memory", ram), ("swap_memory", swap)):
                 stack.enter_context(patch(f"sensors.{target}", return_value=value))
             stack.enter_context(patch.object(self.sensors, "INSPECT_UNTIL", 0))
             for _ in range(100):

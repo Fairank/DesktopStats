@@ -4,7 +4,7 @@ import math
 import unittest
 from unittest.mock import patch
 
-from energy_sensor import COUNTER_PATH, SOURCE, CpuPackagePower, _Pdh
+from energy_sensor import COUNTER_PATH, SOURCE, CpuPackagePower, PdhCounterError, _Pdh
 
 
 class FakePdh:
@@ -66,16 +66,31 @@ class EnergySensorTests(unittest.TestCase):
         self.assertEqual(self.sensor.read(), {})
         self.assertEqual(self.api.collections, collections)
 
-    def test_sleep_resume_requires_a_new_baseline(self):
+    def test_sleep_resume_rebuilds_query_and_requires_a_new_baseline(self):
         self.sensor.read()
         self.advance()
         self.assertEqual(self.advance(31), {})
         self.assertEqual(self.sensor.state, "warming_up")
+        self.assertEqual(self.api.closes, [1])
+        self.assertEqual(self.advance(), {})
+        self.assertEqual(self.api.opens, 2)
         self.assertEqual(self.advance()["cpu_power"], 43.2)
 
-    def test_clock_reset_requires_a_new_baseline(self):
+    def test_clock_reset_rebuilds_query_and_requires_a_new_baseline(self):
         self.sensor.read()
         self.assertEqual(self.advance(-1), {})
+        self.assertEqual(self.advance(), {})
+        self.assertEqual(self.advance()["cpu_power"], 43.2)
+
+    def test_explicit_resume_reset_clears_retry_and_reopens_once(self):
+        self.sensor.read()
+        self.advance()
+        self.sensor._retry_at = self.now + 60
+        self.assertTrue(self.sensor.reset())
+        self.assertEqual(self.sensor.state, "warming_up")
+        self.assertEqual(self.sensor.last_error, "")
+        self.assertEqual(self.advance(), {})
+        self.assertEqual(self.api.opens, 2)
         self.assertEqual(self.advance()["cpu_power"], 43.2)
 
     def test_missing_channel_retries_after_backoff(self):
@@ -110,6 +125,55 @@ class EnergySensorTests(unittest.TestCase):
         self.sensor.read()
         self.api.milliwatts = 0.0
         self.assertEqual(self.advance()["cpu_power"], 0.0)
+
+    def test_temporary_no_data_retries_on_next_tick_and_keeps_the_reason_until_recovered(self):
+        self.sensor.read()
+        self.advance(1)
+        error = PdhCounterError("PdhCollectQueryData", 0x800007D5)
+        with patch.object(self.api, "collect", side_effect=error), self.assertLogs("energy_sensor"):
+            self.assertEqual(self.advance(1), {})
+        self.assertEqual(self.sensor.state, "retrying")
+        self.assertIn("0x800007d5", self.sensor.last_error)
+        self.assertIsNone(self.sensor.sample_time)
+        self.assertEqual(self.api.closes, [1])
+        self.assertEqual(self.advance(.9), {})
+        self.assertEqual(self.api.opens, 1)
+        self.assertEqual(self.advance(.1), {})
+        self.assertEqual(self.api.opens, 2)
+        self.assertIn("0x800007d5", self.sensor.last_error)
+        self.assertEqual(self.advance(1)["cpu_power"], 43.2)
+        self.assertEqual(self.sensor.last_error, "")
+
+    def test_repeated_temporary_errors_back_off_and_log_once_until_recovery(self):
+        self.sensor.read()
+        self.advance(1)
+        error = PdhCounterError("PdhGetFormattedCounterValue.CStatus", 0xC0000BBA)
+        with patch.object(self.api, "value", side_effect=error), self.assertLogs("energy_sensor") as logs:
+            self.assertEqual(self.advance(1), {})
+            self.assertEqual(self.advance(1), {})  # Rebuild and prime.
+            self.assertEqual(self.advance(1), {})  # Fail again and wait 2 s.
+            self.assertEqual(self.advance(1), {})
+            self.assertEqual(self.api.opens, 2)
+            self.assertEqual(self.advance(1), {})
+            self.assertEqual(self.api.opens, 3)
+        self.assertEqual(len(logs.output), 1)
+        self.assertEqual(self.advance(1)["cpu_power"], 43.2)
+        with patch.object(self.api, "value", side_effect=error), self.assertLogs("energy_sensor"):
+            self.assertEqual(self.advance(1), {})
+        self.assertEqual(self.advance(1), {})
+        self.assertEqual(self.api.opens, 4)
+
+    def test_access_denied_stays_on_slow_retry(self):
+        error = PdhCounterError("PdhAddEnglishCounterW", 0xC0000BDB)
+        with patch.object(self.api, "open", side_effect=error) as open_query, self.assertLogs("energy_sensor"):
+            self.assertEqual(self.sensor.read(), {})
+            self.assertEqual(self.sensor.state, "unavailable")
+            self.assertIn("PDH_ACCESS_DENIED", self.sensor.last_error)
+            self.assertEqual(self.advance(59), {})
+            self.assertEqual(open_query.call_count, 1)
+        self.assertEqual(self.advance(1), {})
+        self.assertEqual(self.api.opens, 1)
+        self.assertEqual(self.advance(1)["cpu_power"], 43.2)
 
     def test_invalid_values_do_not_escape(self):
         for value in (math.nan, math.inf, -1, 2_000_001, None, "43W"):
@@ -210,11 +274,15 @@ class NativePdhWrapperTests(unittest.TestCase):
             lib.sample_status = sample_status
             self.assertEqual(api.value(counter), 43200.5)
         lib.sample_status = 0xC0000BC6
-        with self.assertRaises(OSError):
+        with self.assertRaises(PdhCounterError) as status_error:
             api.value(counter)
+        self.assertEqual(status_error.exception.api, "PdhGetFormattedCounterValue.CStatus")
+        self.assertEqual(status_error.exception.code, 0xC0000BC6)
         lib.call_status = -1073738824
-        with self.assertRaises(OSError):
+        with self.assertRaises(PdhCounterError) as call_error:
             api.collect(query)
+        self.assertEqual(call_error.exception.api, "PdhCollectQueryData")
+        self.assertEqual(call_error.exception.code, 0xC0000BB8)
         with self.assertRaises(OSError):
             api.value(counter)
         api.close(query)

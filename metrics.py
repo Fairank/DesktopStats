@@ -71,7 +71,7 @@ METRICS = {
         category="power",
         note="电池侧输出，不等于整机功耗。",
     ),
-    "voltage": reading("电池电压", "hwinfo", "V", 2, 25, category="battery"),
+    "voltage": reading("电池电压", "battery", "V", 2, 25, category="battery"),
     "battery_remaining_wh": reading("剩余能量", "battery", "Wh", 1, 120),
     "battery_time_minutes": reading(
         "预计剩余时间",
@@ -83,6 +83,8 @@ METRICS = {
     "adapter_input_watts": reading(
         "充电器输入", "hwinfo", "W", 1, 400, category="power", note="需要独立的输入功率传感器。"
     ),
+    "dc_input_watts": reading("直流输入功率 · DC Power In", "hwinfo", "W", 1, 400, category="power"),
+    "adapter_output_watts": reading("适配器输出功率", "hwinfo", "W", 1, 400, category="power"),
     "system_power": reading(
         "整机功耗",
         "hwinfo",
@@ -204,6 +206,8 @@ def required_sources(config):
     needed = set()
     if config.get("top_bar", {}).get("enabled"):
         needed.update(METRICS[item["metric"]]["source"] for item in config["top_bar"]["items"])
+        if config["top_bar"].get("power_summary"):
+            needed.update(("cpu", "gpu", "battery"))
     if not config.get("visible", True):
         return needed
     for key in config.get("widget_order", config["widgets"]):

@@ -99,7 +99,7 @@ class ActivityFailureTests(unittest.TestCase):
             )
         )
         self.stack.enter_context(
-            patch("sensors.psutil.swap_memory", return_value=SimpleNamespace(percent=0, used=0))
+            patch("sensors.swap_memory", return_value=SimpleNamespace(percent=0, used=0))
         )
         self.stack.enter_context(
             patch("activity_sensors.psutil.net_io_counters", side_effect=self.net_counters)

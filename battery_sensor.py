@@ -3,6 +3,8 @@
 import ctypes as c
 import time
 
+from battery_voltage import read_voltage
+
 BATTERY_API = "CallNtPowerInformation(SystemBatteryState)"
 BATTERY_RETRY_SECONDS = 60.0
 
@@ -60,6 +62,8 @@ class Battery:
         # One optional source must not prevent the sampler from starting.
         self.lib = None
         self._retry_at = 0.0
+        self._volts = None
+        self._volts_due = 0.0
         self._status = dict(api=BATTERY_API, state="idle", ntstatus=None)
 
     @staticmethod
@@ -120,6 +124,17 @@ class Battery:
             api=BATTERY_API, state="ready" if state.present else "no_battery", ntstatus=0
         )
         result = decode(state)
+        if not state.present:
+            self._volts, self._volts_due = None, 0.0
+        elif now >= self._volts_due:
+            try:
+                self._volts = read_voltage()
+            except (OSError, AttributeError):
+                self._volts = None
+            self._volts_at = time.time()
+            self._volts_due = now + (5 if self._volts is not None else 60)
+        if self._volts is not None:
+            result["_battery_voltage"] = (self._volts, self._volts_at)
         result["battery_status"] = dict(self._status, retry_in_seconds=0.0)
         return result
 

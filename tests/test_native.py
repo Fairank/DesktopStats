@@ -123,6 +123,10 @@ class NativeEditTests(unittest.TestCase):
         phases = []
 
         class FakeStop:
+            # The deadline scheduler measures elapsed time. Simulate a completed
+            # wait and a zero-duration sample on the same monotonic clock.
+            now = 0.0
+
             def __init__(self):
                 self.stopped = False
                 self.intervals = []
@@ -135,7 +139,8 @@ class NativeEditTests(unittest.TestCase):
                 self.stopped = True
 
             def wait(self, interval):
-                self.intervals.append(interval)
+                self.intervals.append(round(interval, 8))
+                self.now += interval
                 try:
                     stage = len(self.intervals)
                     if stage == 1:
@@ -159,6 +164,7 @@ class NativeEditTests(unittest.TestCase):
         provider = Mock(spec=["sample", "write", "close"])
         provider.sample.side_effect = readings
         with (
+            patch.object(controls.time, "monotonic", side_effect=lambda: stop.now),
             patch.object(controls.sensors, "Sampler", return_value=provider) as sampler,
             patch.object(controls, "save", side_effect=[None, OSError("test save failed")]) as save,
             patch.object(controls, "set_autostart") as startup,

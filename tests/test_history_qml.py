@@ -81,6 +81,7 @@ class HistoryController(QObject):
         self.mode = "light"
         self.locale = "zh-CN"
         self.recording = True
+        self.retention = 7
         self.reject_recording = False
         self.requests = []
         self.actions = []
@@ -104,6 +105,7 @@ class HistoryController(QObject):
         self.status_reads += 1
         return self.status
     historyRecording = Property(bool, lambda self: self.recording, notify=historyRecordingChanged)
+    historyRetentionDays = Property(int, lambda self: self.retention, notify=historyRecordingChanged)
 
     @Slot(str, str, result="QVariantMap")
     def historyQuery(self, identifier, period):
@@ -117,6 +119,12 @@ class HistoryController(QObject):
             return
         self.recording = value
         self.actions.append(("record", value))
+        self.historyRecordingChanged.emit()
+
+    @Slot(int)
+    def setHistoryRetentionDays(self, value):
+        self.retention = value
+        self.actions.append(("retention", value))
         self.historyRecordingChanged.emit()
 
     @Slot()
@@ -305,6 +313,15 @@ Window {id:scene;width:%d;height:%d;visible:false;color:stats.theme==="dark"?"#2
         self.click("historyRecordingToggle")
         self.assertEqual(self.controller.actions, [("record", False)])
         self.assertFalse(self.controller.recording)
+
+    def test_retention_is_changed_only_by_explicit_day_button(self):
+        self.load(height=640)
+        self.assertEqual(self.controller.actions, [])
+        self.reveal("historyRetention_14")
+        self.click("historyRetention_14")
+        self.assertEqual(self.controller.actions, [("retention", 14)])
+        self.assertEqual(self.controller.retention, 14)
+        self.assertTrue(self.find("historyRetention_14").property("checked"))
 
     def test_rejected_recording_change_restores_the_committed_switch(self):
         self.load()

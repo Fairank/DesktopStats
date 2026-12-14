@@ -12,11 +12,13 @@ from collections import deque
 from dataclasses import asdict
 from pathlib import Path
 
-from PySide6.QtCore import Property, QCoreApplication, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QObject, QCoreApplication, QTimer, Signal, Slot
 from PySide6.QtQml import QJSValue
 from PySide6.QtWidgets import QFileDialog
 
 import process_usage
+from bar_insights import Insights
+from backup_manager import BackupManager
 import sensors
 from compact_labels import label_options
 from configuration_scopes import SCOPE_FIELDS as CONFIGURATION_SCOPES
@@ -84,6 +86,7 @@ class Controller(WorkspaceTools):
     languageChanged = Signal()
     themeChanged = Signal()
     draftHistoryChanged = Signal()
+    backups = Property(QObject, lambda self: self._backups, constant=True)
     sampleReady = Signal(dict)
     processUsageChanged = Signal()
     _processUsageReady = Signal(int, object)
@@ -139,6 +142,8 @@ class Controller(WorkspaceTools):
         self._process_requests, self._process_results = {}, {}
         self._process_generation = self._process_usage_revision = 0
         self._processUsageReady.connect(self._receive_process_usage)
+        self.insights = Insights(self)
+        self._backups = BackupManager(self)
         self.sampleReady.connect(self.receive)
         self.draftChanged.connect(self._update_catalog)
         self.draftChanged.connect(self.previewChanged.emit)
@@ -207,7 +212,7 @@ class Controller(WorkspaceTools):
 
     @Slot(str, "QVariant")
     def changeTopBar(self, field, selected):
-        if field not in ("enabled", "monitor_mode", "height", "screens", "spacing"):
+        if field not in ("enabled", "monitor_mode", "height", "screens", "spacing", "ai_status", "power_summary"):
             return
         # QVariant parameters retain a JavaScript array as QJSValue. Convert
         # this explicit list boundary before validation/deepcopy, not into the
@@ -625,9 +630,39 @@ class Controller(WorkspaceTools):
             if scope == "disks" and target == "all":
                 hardware_name = translate("所有物理磁盘", language)
             source = reading_source(data, metric, prefs)
+            display_stale = False
+            last_value_age = None
+            provider_name = {
+                "cpu": "asus", "cooling": "asus", "gpu": "nvml", "battery": "battery",
+                "network": "network", "disk": "disk", "volumes": "volumes",
+            }.get(meta.get("source"))
+            provider_state = data.get("provider_status", {}).get(provider_name, {}).get("state")
+            retry_state = data.get("cpu_power_state") if metric == "cpu_power" else provider_state
+            if (not stale and value == "—"
+                    and retry_state in ("retrying", "waiting_retry", "warming_up", "query_failed")):
+                for previous in reversed(samples):
+                    candidate = history_value(previous, metric)
+                    if not numeric(candidate):
+                        continue
+                    observed = previous.get("metric_timestamps", {}).get(metric)
+                    observed = observed if numeric(observed) else previous.get("time")
+                    if not numeric(observed):
+                        continue
+                    age = max(0.0, time.time() - observed)
+                    if age > 15:
+                        break
+                    number = candidate
+                    value = f"{candidate:.{digits}f}"
+                    display_stale = True
+                    last_value_age = age
+                    source = reading_source(previous, metric, prefs)
+                    break
             reason = (
                 translate("读数已过期", language)
                 if stale
+                else (f"Temporary retry; showing the last reading from {last_value_age:.0f} s ago."
+                      if language == "en" else f"临时重试，显示 {last_value_age:.0f} 秒前的上次读数。")
+                if display_stale
                 else unavailable_reason(data, metric, prefs)
                 if value == "—"
                 else ""
@@ -718,6 +753,9 @@ class Controller(WorkspaceTools):
                                     if unit == "%" else "999.9"),
                     unit=unit,
                     available=value != "—",
+                    current_available=not stale and not display_stale and value != "—",
+                    display_stale=display_stale,
+                    last_value_age_seconds=last_value_age,
                     numeric_value=number,
                     icon_effect=icon_effect,
                     effect_level=effect_for(metric),
@@ -2657,6 +2695,8 @@ class Controller(WorkspaceTools):
         self._refresh_external_values()
         self._history.append(self._data)
         self._workspace_sample_received(data)
+        if self.thread is not None and not self.stop.is_set() and not getattr(self, "_headless", False):
+            self.insights.update(self._saved, self._data)
         self._notify_reading()
         now = time.monotonic()
         revision = data.get("external_revision")
@@ -2755,6 +2795,9 @@ class Controller(WorkspaceTools):
             try:
                 sampler = sensors.Sampler()
                 sampler.config_provider = lambda: self._saved
+                sampler._continuous_swap = sensors.SwapReader()
+                sampler.export_interval = 2.9
+                due = time.monotonic()
                 while not self.stop.is_set():
                     try:
                         data = sampler.sample()
@@ -2777,7 +2820,9 @@ class Controller(WorkspaceTools):
                                 if export_failed:
                                     logging.info("Sensor diagnostic export recovered")
                                 export_failed = False
-                    self.stop.wait(self._saved["refresh"])
+                    now = time.monotonic()
+                    due = sensors.next_sample_at(due, self._saved["refresh"], now)
+                    self.stop.wait(max(0, due - now))
             finally:
                 if sampler:
                     sampler.close()
@@ -2789,6 +2834,7 @@ class Controller(WorkspaceTools):
         self._sync_process_requests()
 
     def close(self):
+        self.insights.close()
         self._reading_notify_timer.stop()
         self._diagnostic_timer.stop()
         self.stop.set()

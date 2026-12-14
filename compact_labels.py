@@ -39,6 +39,8 @@ battery_discharge_watts|电池放电|電池放電|Batt. dischg.|電池放電|배
 voltage|电池电压|電池電壓|Batt. voltage|電池電圧|배터리 전압|Akkuspannung|Tension batt.|Voltaje bat.
 battery_remaining_wh|剩余能量|剩餘能量|Energy left|残り電力量|남은 에너지|Restenergie|Énergie rest.|Energía rest.
 battery_time_minutes|剩余时间|剩餘時間|Time left|残り時間|남은 시간|Restlaufzeit|Temps restant|Tiempo rest.
+dc_input_watts|DC 输入|DC 輸入|DC in|DC入力|DC 입력|DC ein|Entrée DC|Entrada CC
+adapter_output_watts|适配器输出|變壓器輸出|Adapter out|アダプタ出力|어댑터 출력|Netzteil aus|Sortie adapt.|Salida adapt.
 adapter_input_watts|充电器输入|充電器輸入|Charger input|充電器入力|충전기 입력|Netzteil ein|Entrée charg.|Entrada carg.
 system_power|整机功耗|整機功耗|System power|システム電力|시스템 전력|Systemleist.|Puiss. système|Pot. sistema
 net_download|下载速度|下載速度|Download|ダウンロード|다운로드|Download|Réception|Descarga

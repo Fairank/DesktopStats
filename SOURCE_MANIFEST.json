@@ -1,8 +1,8 @@
 {
   "format": 1,
   "kind": "reviewed-current-source",
-  "version": "0.26.0-preview.12",
-  "archive_root": "DesktopStats-0.26.0-preview.12-source/",
+  "version": "0.26.0-preview.24",
+  "archive_root": "DesktopStats-0.26.0-preview.24-source/",
   "binaries_included": false,
   "binary_policy": "No executable/object/install binaries; reviewed image assets retained.",
   "dependency_preparation_required": true,
@@ -14,8 +14,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 25046,
-      "sha256": "4c42596e40b37bdfe0c4d195f0245de419add342a10bdb2e9d15a57385a9a335"
+      "bytes": 31809,
+      "sha256": "00bb69169527dd70eea89125ecae57acd6110ec4741ff270063ec5419be0b0f1"
     },
     {
       "path": "Install.cmd",
@@ -39,8 +39,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 14867,
-      "sha256": "c289353f61b839783fb735d8bd07c8c344cd0094add7ebbb9928aa1c0f21c3d6"
+      "bytes": 15949,
+      "sha256": "65278eb7f144fdb508e525643cb9042f0b8dbce545a46444203dc68ff936fdc6"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -64,8 +64,8 @@
     },
     {
       "path": "app.py",
-      "bytes": 4814,
-      "sha256": "87a13158c40db827fe2e0a472cbeb735dcb0a9fa6b7426e3bee4faa2e4254adb"
+      "bytes": 5853,
+      "sha256": "b7364ae6f9de5fe9e6a0edf6dce355c0381c49f0abb2b5de7f5b5f8a0805c45c"
     },
     {
       "path": "appbar_platform.py",
@@ -523,9 +523,24 @@
       "sha256": "40c43914213480c3fd62e36702839b3c7fbd1db37e9fefd130c1275da8d3853a"
     },
     {
+      "path": "backup_manager.py",
+      "bytes": 7840,
+      "sha256": "d7bf584d7703e3d08b594a070c1d33ca0d62648b002000267ffaf81294a2a623"
+    },
+    {
+      "path": "bar_insights.py",
+      "bytes": 14105,
+      "sha256": "b2089d196d4bfcfc2f5db397a81e985046ad10752de761e19ef0938ac0274b31"
+    },
+    {
       "path": "battery_sensor.py",
-      "bytes": 4962,
-      "sha256": "ff7f4b864e8ed99b0a37c1cb7b91112f48a344560d30d9be23ca9cdc29c8b1bc"
+      "bytes": 5562,
+      "sha256": "53afc211b0c14180951fcb96eb760b38512b8ecd54872e609dd650b6d2046229"
+    },
+    {
+      "path": "battery_voltage.py",
+      "bytes": 1835,
+      "sha256": "af2a08b81f554ef18b00fbbe24e077a5011f560ccce2048e099c532af494614a"
     },
     {
       "path": "build_modular.py",
@@ -536,6 +551,11 @@
       "path": "card_layout.py",
       "bytes": 8911,
       "sha256": "0c5ba9709d95de75fa655dfbaac7656c9edb969ef98cb17346c30765414dcfa7"
+    },
+    {
+      "path": "codex_activity.py",
+      "bytes": 15650,
+      "sha256": "19449bb9f35f0b13bdf39973f1030bfee5af0c6a3363a93672f43fb9c0d73ba4"
     },
     {
       "path": "collector/DesktopStats.Collector.exe.config",
@@ -559,13 +579,13 @@
     },
     {
       "path": "compact_labels.py",
-      "bytes": 6116,
-      "sha256": "01d5c917e0052c16ff6eaae5d605331d1b0de8abb936a08540694ac898fc3bd0"
+      "bytes": 6347,
+      "sha256": "518f45755d2cdf55759206feacd94798438cdbf701f18a946441cc326dd5861a"
     },
     {
       "path": "configuration_scopes.py",
-      "bytes": 1864,
-      "sha256": "f1c4692840d1b88de3dc311326a6e7999a8f413d3fa2e00314058a27e95b1c6c"
+      "bytes": 1921,
+      "sha256": "8c5255d3b01363d316ebb9f971d02b724a48e409d54c15eb19efc4be33322b6d"
     },
     {
       "path": "cooling_sensor.py",
@@ -579,18 +599,18 @@
     },
     {
       "path": "diagnostic_actions.py",
-      "bytes": 8649,
-      "sha256": "e589b167079822aa45c3ad1de22a48557aea983d323eb08b15064dccae77639a"
+      "bytes": 9416,
+      "sha256": "7f48f11aa45b068e1548d75cbfea8e23b75252fbc2a4bbe01dbe0afbe4435095"
     },
     {
       "path": "docs/USER_GUIDE.md",
-      "bytes": 42819,
-      "sha256": "ff21a2b3637ec0d7f563974001f92f1a2d4116816fb6c16a50c7042628901d75"
+      "bytes": 44247,
+      "sha256": "b6152f4bf805983c83381bc5e3e58381cbb7c21942cb536f7c444c99745917df"
     },
     {
       "path": "energy_sensor.py",
-      "bytes": 6897,
-      "sha256": "b2ea76ede40783e28cd3c64853e866b2ae5311ddd4ee34589af88958584dde08"
+      "bytes": 9121,
+      "sha256": "5c755a769be46f43b7c5bde663f484fc267cdb5d00018336ed966920b5ac3eed"
     },
     {
       "path": "external_engine.py",
@@ -604,8 +624,8 @@
     },
     {
       "path": "history_store.py",
-      "bytes": 24031,
-      "sha256": "c57eb1ed2484d11460072b039f69f349a2612760524046f231093833047bf562"
+      "bytes": 28084,
+      "sha256": "4783123d5f284c5b71d9bad93e5ee074866250a36972a4e919db70a84cdfaed5"
     },
     {
       "path": "hooks/hook-PySide6.QtGui.py",
@@ -959,8 +979,8 @@
     },
     {
       "path": "locales.txt",
-      "bytes": 145636,
-      "sha256": "de5891ea6b65e90353e88aa531bc642b293cc64476a41b4d1ec19986515b07c9"
+      "bytes": 146031,
+      "sha256": "65889c5f3c1721f4eb03c27324c87b6612e5086d2a3085270c42453ae723588f"
     },
     {
       "path": "localization.py",
@@ -978,9 +998,14 @@
       "sha256": "9d1d8927b0311f99e6fbe2400913c637676bf39164fab22db538d2b7a0abc627"
     },
     {
+      "path": "memory_sensor.py",
+      "bytes": 5734,
+      "sha256": "0569c324e9ee1e6294cf277c0c6952e17f28ffa72b9550b18b263658dfd25a8d"
+    },
+    {
       "path": "metrics.py",
-      "bytes": 9617,
-      "sha256": "065c4fbeea9b28c09b327898379e5e1dd1a8da3805f457d767d6f3eda87fa80d"
+      "bytes": 9934,
+      "sha256": "bb7a9ed1ee87d3b65a29ae5fb7293cf3bcbd8fa7f9f1e747466478f18b70bd98"
     },
     {
       "path": "modern_menu.py",
@@ -1006,6 +1031,16 @@
       "path": "native/Choice.qml",
       "bytes": 2399,
       "sha256": "0eb818847d21c635c2f1d0bf47b6d58ea792e6b6d90677d445c9202a42678115"
+    },
+    {
+      "path": "native/CodexPanel.qml",
+      "bytes": 16536,
+      "sha256": "f3709f616891e7f74e8b4108183434803e3e3cca6e75c2226fb00e2325fc9c84"
+    },
+    {
+      "path": "native/CodexStrip.qml",
+      "bytes": 6812,
+      "sha256": "7ce8b37567e27f53cee6831ed42b7dd578dc5be785ed0acd9939d7729e41304d"
     },
     {
       "path": "native/ContentCanvas.qml",
@@ -1064,8 +1099,8 @@
     },
     {
       "path": "native/HistoryPage.qml",
-      "bytes": 14602,
-      "sha256": "3c7dd68393f3f26965afa3015ad3930350bb91c4879acd76d010181f3908027b"
+      "bytes": 15955,
+      "sha256": "87f61f227353076dbe87fe46b2e73ec192817dc8f50626b4dfedc086c9d86519"
     },
     {
       "path": "native/Icon.qml",
@@ -1094,13 +1129,13 @@
     },
     {
       "path": "native/MetricEffectClock.js",
-      "bytes": 5591,
-      "sha256": "55b7eb039c404cd52c2c8247d6be61107a2ec0b13ebd5cb2f059a15187af8d6c"
+      "bytes": 7748,
+      "sha256": "d57bb9f246cca3d7c9dd7c55a1b1a6471e0712e8cd68d271054ce9f3bcdb68e2"
     },
     {
       "path": "native/MetricIcon.qml",
-      "bytes": 48645,
-      "sha256": "e14d4d792f8902892f5e5410526b25b00dbc2051fa71cd61a100703a3c0153c7"
+      "bytes": 49285,
+      "sha256": "9798afa7ad05b17cc6014640fb6b886a6a61adc85554e993728c89710719c11e"
     },
     {
       "path": "native/OptionTabs.qml",
@@ -1144,8 +1179,8 @@
     },
     {
       "path": "native/Settings.qml",
-      "bytes": 24407,
-      "sha256": "35a62a557081c5197d67b9588bd8096ebf8403bab5e0ae66bb7e650fa782696b"
+      "bytes": 27939,
+      "sha256": "18d09453c6650037f8e4d0b7dbc452d7fd2e8668becbe806a766010de157f1d5"
     },
     {
       "path": "native/SettingsGroup.qml",
@@ -1169,8 +1204,8 @@
     },
     {
       "path": "native/TopBar.qml",
-      "bytes": 13653,
-      "sha256": "ec27bc8aee4bb96306895d879ef85a802fbea76782e0bde574cf393b7e2f7c97"
+      "bytes": 16579,
+      "sha256": "39c06494316f30175acec6ad6a18b079bf4f4a64755d30513e0db64277dc9116"
     },
     {
       "path": "native/TopBarChrome.qml",
@@ -1179,33 +1214,33 @@
     },
     {
       "path": "native/TopBarDetails.qml",
-      "bytes": 71653,
-      "sha256": "7a75e7d40a37b372600d9d640ccf8ff68d3f5c04f4fb6816f90f62a9a4623b80"
+      "bytes": 72275,
+      "sha256": "f526b6ccb91cc468c99286a141fede8bc41f2baf68b663082c34a893d98476ba"
     },
     {
       "path": "native/TopBarGroupContent.qml",
-      "bytes": 3171,
-      "sha256": "147869cde654dac6336da5ecf3a59c885b09f4def5326be64fb4047e951ababa"
+      "bytes": 3286,
+      "sha256": "e9939220eeb7e3935ccf6286e44c62b94820267741410ca77b17027e842c328f"
     },
     {
       "path": "native/TopBarItemInspector.qml",
-      "bytes": 32538,
-      "sha256": "5bb7eda874b2ddb17ba8fc3b5727da218f3698080cef6cad5c06461d5520712a"
+      "bytes": 32574,
+      "sha256": "fad76812d07edb5381572560c18bcfec432b88c66819cc243e44950ebbcb1323"
     },
     {
       "path": "native/TopBarMetricContent.qml",
-      "bytes": 16843,
-      "sha256": "00b61c2f4b6bc49198b8f4efd14d59717569c29733d41e4da2233790f389d62b"
+      "bytes": 17011,
+      "sha256": "282f7f42880727321ee6f19a49e10bd562fcc2d34774b2e14c490618394a074d"
     },
     {
       "path": "native/TopBarPreviewStrip.qml",
-      "bytes": 14405,
-      "sha256": "0f98557b34297f0de6fe46e3333fc8c1d864b907859c99de85ea1f400765169a"
+      "bytes": 14448,
+      "sha256": "6c54c7effcb4130325d75ff4061386d0175d58d3f3125b0e25be1335d03e8c94"
     },
     {
       "path": "native/TopBarSettings.qml",
-      "bytes": 37816,
-      "sha256": "c1be7e2d26b822d8af8d7752ad2bd3943ecb621845a5279585dc251a8743a4aa"
+      "bytes": 38780,
+      "sha256": "67e2a5c609201023114a8555dac8826caba9bf9a76c3d93a110acd1dd70315f4"
     },
     {
       "path": "native/TrendChart.qml",
@@ -1244,8 +1279,8 @@
     },
     {
       "path": "native_controller.py",
-      "bytes": 124303,
-      "sha256": "c494f38d1ad539105a929c5f482490720b56e8e71418f6de3493b15c1de46b20"
+      "bytes": 127009,
+      "sha256": "953f520b7884c92020173c4ce118038bd5e194f3eafa6ab35655d20d45ec6673"
     },
     {
       "path": "native_glass.py",
@@ -1269,8 +1304,8 @@
     },
     {
       "path": "native_runtime.py",
-      "bytes": 62197,
-      "sha256": "61d04f31951e57ce4d252b1ac24457a21593ed255568c1905b26b8381dedac3e"
+      "bytes": 62438,
+      "sha256": "beeab4fb137a16ce640ca3e0486b9656e527b72a27382ebf874f2fc6e4b44431"
     },
     {
       "path": "native_selfcheck.py",
@@ -1314,13 +1349,13 @@
     },
     {
       "path": "product_version.py",
-      "bytes": 31,
-      "sha256": "7508ebc8fe00c619c0c1d545b44fecbea55a29ca5ae1d19a3b69100f5db21995"
+      "bytes": 29,
+      "sha256": "ff62186f8c5c33ddea8215669e7824cc40f316cb985ee92144f6b073f4a950db"
     },
     {
       "path": "profile_paths.py",
-      "bytes": 8402,
-      "sha256": "73dc925c627cf24df9dd63583835da5338d57d074441db5caf29f53d94948c95"
+      "bytes": 12095,
+      "sha256": "817af8b463af1b4c7344cae3cdcddbf9d9ba666838cb086da798a92213be93a9"
     },
     {
       "path": "pyproject.toml",
@@ -1329,8 +1364,8 @@
     },
     {
       "path": "raster_blur_material.py",
-      "bytes": 13011,
-      "sha256": "89359412431ff2f9aebb993505f86f87f3a6bb1384871da407ab1ae9834a629b"
+      "bytes": 13804,
+      "sha256": "3a28ed6674662eeb15315c4bcabf924f94988bbdea1925cab91bc7c02577d334"
     },
     {
       "path": "requirements-artwork.txt",
@@ -1353,14 +1388,19 @@
       "sha256": "1aaf83488b7f4d2bbf7f436971a80353c8c187e908fa8073f09486a940709172"
     },
     {
+      "path": "sensor_channel.py",
+      "bytes": 5695,
+      "sha256": "8e9992be0861a23537c88fc893f8dd9bf5dfd44c46751ce1d1b129f33454867e"
+    },
+    {
       "path": "sensor_diagnostics.py",
-      "bytes": 17791,
-      "sha256": "09f456838934d8dce91c7cd47f79b95901424b4f1d36d051d0476bdbd19f3dd0"
+      "bytes": 19462,
+      "sha256": "1dce91c3d9c473ffec3a214b6cb4e0d8a7a72a41c830415243ccace14d46ca57"
     },
     {
       "path": "sensors.py",
-      "bytes": 45371,
-      "sha256": "b84ed4108b7cadf07f9a7ecfc9b285455a26af9f5c9e2566526c5abf207a5bc2"
+      "bytes": 55672,
+      "sha256": "defabf5ef9cab11038387532385d3d45573c9e7f94445029841553ce130106d9"
     },
     {
       "path": "settings_acrylic_material.py",
@@ -1404,8 +1444,8 @@
     },
     {
       "path": "stats_config.py",
-      "bytes": 13986,
-      "sha256": "fa455a734345355c1253424529f2f836a33eb6971a87fa03c7c4f6db731cf5ec"
+      "bytes": 14061,
+      "sha256": "070ccba6b25b31e370ca121124b7f17f4ed764322e1fdf8b3b4084443168cd77"
     },
     {
       "path": "storage_sensor.py",
@@ -1414,8 +1454,8 @@
     },
     {
       "path": "tests/test_activity_failures.py",
-      "bytes": 14504,
-      "sha256": "f586f14b8301554154fdfffdc39b434fc46b40e38c2cf1bdc42e2b228eb66483"
+      "bytes": 14497,
+      "sha256": "ad47fc4b756afd1b6facfe9ced9df2b395d3c7596c405eb1f5057d5944b3ec3f"
     },
     {
       "path": "tests/test_alpha_material.py",
@@ -1438,6 +1478,11 @@
       "sha256": "8cfd1350ace109b8e8fd7d708d162ec3c15ceebfef0ada5e96e5af7db1a0e95a"
     },
     {
+      "path": "tests/test_bar_insights.py",
+      "bytes": 5584,
+      "sha256": "54c10a62bd60d52c16ca2ec34f605a279dbb369edb72cc75031985de4f353d4c"
+    },
+    {
       "path": "tests/test_bar_transparency.py",
       "bytes": 6436,
       "sha256": "1fcd6cf5bbffc276393ce7a79503038cc190ac0795d1b3ad24be614a9d4217b8"
@@ -1446,6 +1491,11 @@
       "path": "tests/test_card_layout.py",
       "bytes": 19970,
       "sha256": "cdc098b2537278b73beb870bab1b0c91ba04c1822455847587b78df6b293bcbb"
+    },
+    {
+      "path": "tests/test_codex_panel.py",
+      "bytes": 9010,
+      "sha256": "985170bb213693e26d7c29de74c4bce23be8d98c54a35e07e9d5889c40d32211"
     },
     {
       "path": "tests/test_collector_build.py",
@@ -1464,13 +1514,13 @@
     },
     {
       "path": "tests/test_cooling_sensor.py",
-      "bytes": 17110,
-      "sha256": "c76ca3001cc1476de4180262675fee9c798a522887492e4b4f604f318aed2a12"
+      "bytes": 17179,
+      "sha256": "090b8370603c9c2a4afef92e78094b1439355983079c3aa54b27e9eb18286856"
     },
     {
       "path": "tests/test_cpu_details.py",
-      "bytes": 15192,
-      "sha256": "1986fcae7e07b0d13905e5e2fcd683f7995d5063d676aca0f48d467461a6cfd4"
+      "bytes": 15233,
+      "sha256": "8677fc7ab68422ffe16ee9ff8fc52d71421e2cfa34b4e98bd8a4dfa1df986a13"
     },
     {
       "path": "tests/test_customization.py",
@@ -1499,8 +1549,8 @@
     },
     {
       "path": "tests/test_energy_sensor.py",
-      "bytes": 7957,
-      "sha256": "b7bbf67f945473266ae18e2b9d836a10d0d34a401ab08644b1c939934db36a3e"
+      "bytes": 11692,
+      "sha256": "a8bd768776af53fcff485bc7d510b4a7a0f2c5d323d0094812a444606e124d0b"
     },
     {
       "path": "tests/test_extensions.py",
@@ -1514,8 +1564,8 @@
     },
     {
       "path": "tests/test_external_engine.py",
-      "bytes": 23066,
-      "sha256": "b5fbf48158d0e3483abedc29e308a65724db71d91543f96bd1771e45cdf90c58"
+      "bytes": 23460,
+      "sha256": "a18697c7c4c3f8be3b35bc9dd3dd1e070ae496a522656e615bea5bc2258c0f88"
     },
     {
       "path": "tests/test_external_sensor.py",
@@ -1539,8 +1589,8 @@
     },
     {
       "path": "tests/test_history_qml.py",
-      "bytes": 28815,
-      "sha256": "b76599397f54c91a52bbac6309940f1c15eb8799b9ee07d5a365c5d4386c95bb"
+      "bytes": 29575,
+      "sha256": "6a713d73710b70a4e001dd732ab4b7f7769f24ef2dd6d1948f970d40f6c6b22d"
     },
     {
       "path": "tests/test_history_recovery.py",
@@ -1549,8 +1599,8 @@
     },
     {
       "path": "tests/test_history_sampling.py",
-      "bytes": 7548,
-      "sha256": "aac8606d470fc25c76cbb4ccda3f309f311311da5a2323fd3f97a494d1d1d5ac"
+      "bytes": 7461,
+      "sha256": "0ee1278c5563d91047cd084e4a813ee3306c480ca970fb3184ca27027f4d9470"
     },
     {
       "path": "tests/test_history_store.py",
@@ -1564,8 +1614,8 @@
     },
     {
       "path": "tests/test_installer_audit.py",
-      "bytes": 53206,
-      "sha256": "3ecfdd7caba0b5745614400963bc1a0a8f699e5d46331b29b375e95fee72dd33"
+      "bytes": 53967,
+      "sha256": "09b0a7bf548f3cc31ee38589570a89c051140f2881c4cf7eaf775c55aa9f72f5"
     },
     {
       "path": "tests/test_inventory_display.py",
@@ -1623,9 +1673,14 @@
       "sha256": "5b3d6875962a2e41e8f681c8b3d333f77f555f5bf4c6cf56dffca509ad5c0e48"
     },
     {
+      "path": "tests/test_memory_sensor.py",
+      "bytes": 2385,
+      "sha256": "0685ff4c0b64830beef5f0ce9be58f8da3a3d9c5f1dc3d20e07de164cbe10d71"
+    },
+    {
       "path": "tests/test_metric_icon_effects.py",
-      "bytes": 62149,
-      "sha256": "7439b644766207d50eae80405b928f4c265d0759017657bb5c59b45bfc02504b"
+      "bytes": 64410,
+      "sha256": "20097d8ede49d86e2fe958f181ba2c23ae4e19f6c287df8de94879cc36cd51b0"
     },
     {
       "path": "tests/test_metric_state_feedback_qml.py",
@@ -1644,8 +1699,8 @@
     },
     {
       "path": "tests/test_native.py",
-      "bytes": 17556,
-      "sha256": "4c34bc259a0ed85870cf4d5f87934419e9b760ab4d726176ae8796a656d5357a"
+      "bytes": 17872,
+      "sha256": "87c0d85b2eb369b1d88edc3213a59e52c385f7831d117e24925461fe10b6a153"
     },
     {
       "path": "tests/test_native_glass.py",
@@ -1664,8 +1719,8 @@
     },
     {
       "path": "tests/test_power_integration.py",
-      "bytes": 12958,
-      "sha256": "351fc2659d1261ccff65c291e1236e6e533b42dbdd6564d5356f99717d2b3d70"
+      "bytes": 17730,
+      "sha256": "0fafb3b141abdaa7892f9661e447f02197ceb8cee29beb19a348f7f2c958bab2"
     },
     {
       "path": "tests/test_process_gpu.py",
@@ -1704,13 +1759,13 @@
     },
     {
       "path": "tests/test_provider_recovery.py",
-      "bytes": 30540,
-      "sha256": "cb165a512e00931143b85f89ccfd7005f4eb2dd248b068866a7f64a4a7bcd282"
+      "bytes": 30588,
+      "sha256": "3544114ef9f08d329d3de1c3d4c3f956dde1645126c5321fea63349535346fad"
     },
     {
       "path": "tests/test_raster_blur_material.py",
-      "bytes": 26411,
-      "sha256": "b9206585bfc5a17be880bee0a1ffafb6810679df064623ce1bb33f3d0b3aa97d"
+      "bytes": 28406,
+      "sha256": "4358417d038f5a2d976724062cd7577fe0f90cf2e929064f048c837e0bc6b640"
     },
     {
       "path": "tests/test_reading_presentation.py",
@@ -1738,6 +1793,11 @@
       "sha256": "fd540daa8dda7ef5c03aab6f80b46412a16fccff7bb0f10622a55e55ea0807b4"
     },
     {
+      "path": "tests/test_runtime_ux.py",
+      "bytes": 11817,
+      "sha256": "a4154b3f0dc89e577fe6e8887543f471388455440e9b584bb1173fd96491801c"
+    },
+    {
       "path": "tests/test_sampling.py",
       "bytes": 4494,
       "sha256": "1ee88fd1a295079116f1ab431070a08c5c1b2c57f9eea5b6ee5f04da53902bed"
@@ -1753,9 +1813,14 @@
       "sha256": "6dd0aa1d2f442c7d2fe699c2e4f413143d211d3e34000259ccb0146f7767928f"
     },
     {
+      "path": "tests/test_sensor_channel.py",
+      "bytes": 3517,
+      "sha256": "d47ef12807da75066805328b1ce0d4127495d38cfcdbde143866509d0eb7a2f1"
+    },
+    {
       "path": "tests/test_sensor_source_isolation.py",
-      "bytes": 26000,
-      "sha256": "f32e4dd0dc5bad25a57049d0b2ab454ff7648a03faef56a115f1ed40e98b7da8"
+      "bytes": 25982,
+      "sha256": "6ed4304016071a7f4a18701d3b51cbd4054960dcbff37b75c8195e8f73d12df5"
     },
     {
       "path": "tests/test_settings_acrylic_material.py",
@@ -1849,8 +1914,8 @@
     },
     {
       "path": "tests/test_top_bar_design_content.py",
-      "bytes": 22258,
-      "sha256": "0cbab4e2999c71b4149b8467f3d4f6539306ad147e728cbaa07b449ea60ccd1e"
+      "bytes": 23658,
+      "sha256": "ef0d4195c76ee68f731ba0c4fe82f51db9f9d74716df3be9b83d9fc03e0b8971"
     },
     {
       "path": "tests/test_top_bar_design_ui.py",
@@ -1869,8 +1934,8 @@
     },
     {
       "path": "tests/test_top_bar_diagnostics.py",
-      "bytes": 14179,
-      "sha256": "5df8485397c2ff84446d43e68553b38ee6591f3ce5feef9cf968ef9a9c0bef9c"
+      "bytes": 14700,
+      "sha256": "b6ebb798f2819899a13cd877cc99d7e521a870ab540d50fd99ca4d5070072e9b"
     },
     {
       "path": "tests/test_top_bar_display_config.py",
@@ -1934,8 +1999,8 @@
     },
     {
       "path": "tests/test_top_bar_presentation.py",
-      "bytes": 8378,
-      "sha256": "6a3d888764c64c328fdd5351572db46e44a5e820bfeb6941f04ea352ecfd57ec"
+      "bytes": 8420,
+      "sha256": "9acaf530c9bf0e4bc4a80db834df442678b6bddb63d6b73427112adbae58d1b1"
     },
     {
       "path": "tests/test_top_bar_profiles.py",
@@ -1944,8 +2009,8 @@
     },
     {
       "path": "tests/test_top_bar_runtime.py",
-      "bytes": 101908,
-      "sha256": "48475ee7c81e8560e9f5577a618528d71948847ca26e152a24b7f20e73fc482b"
+      "bytes": 102452,
+      "sha256": "23a22adfab7dac7e8e926e1b89b6fd3f0d8b55d5211b9916977789b640eb1bca"
     },
     {
       "path": "tests/test_top_bar_shell_recovery.py",
@@ -1999,8 +2064,8 @@
     },
     {
       "path": "tests/test_workspace_tools.py",
-      "bytes": 23080,
-      "sha256": "a7c9cc669c3ae10c78e788fa8fe103ab63f999de701a1038034076520f53559c"
+      "bytes": 23931,
+      "sha256": "7686f1aafbe7df441974853f95869a566a0adb43e02995d0ac071a6ef72ace42"
     },
     {
       "path": "tests/test_workspace_ui.py",
@@ -2054,8 +2119,8 @@
     },
     {
       "path": "tools/build.py",
-      "bytes": 16483,
-      "sha256": "ad6789b708711fd876829e2cfb1dfe13fad801cd6825739bc08a1480ede19a71"
+      "bytes": 16801,
+      "sha256": "45004db7fe161d1a0cb8a8072b556743540e8e71988f9d5dcc312a53084a43b5"
     },
     {
       "path": "tools/build_collector.py",
@@ -2064,8 +2129,8 @@
     },
     {
       "path": "tools/export_source.py",
-      "bytes": 20991,
-      "sha256": "e47b588934ea2ed3f740e4b06b9578fe3f4d92950c4cb835f572c074d86c4330"
+      "bytes": 21021,
+      "sha256": "1f83907adf6dd9c8e5d96106b2b29fa5b7dc857f065013844b7b8d8bc679f02c"
     },
     {
       "path": "tools/fetch_qt_licenses.py",
@@ -2094,8 +2159,8 @@
     },
     {
       "path": "tools/test_isolated.py",
-      "bytes": 4887,
-      "sha256": "bc3eb49d25aca5a98a0c2d28e9250ddce85550f42106b83f06b40b08017ac33d"
+      "bytes": 5196,
+      "sha256": "7b5e0aa7594b864c43242411cf6c7fc11e58b7c4fe375d1c6dda9208ce338812"
     },
     {
       "path": "tools/three_simplex4d.py",
@@ -2129,8 +2194,8 @@
     },
     {
       "path": "top_bar_config.py",
-      "bytes": 8672,
-      "sha256": "113613d135210f61568892f0419eab50fd93b67f3ea053479c46a2ad04074098"
+      "bytes": 8811,
+      "sha256": "fbe5990ab3bbe41407c8be0e3397628e43e94d8a2825a813621fbf206e88b9da"
     },
     {
       "path": "top_bar_feedback.py",
@@ -2144,13 +2209,13 @@
     },
     {
       "path": "top_bar_profiles.py",
-      "bytes": 4939,
-      "sha256": "124351b26051e80ae802be9ef4091f15b1c8e1de301ee59991488e46ef0a873d"
+      "bytes": 4981,
+      "sha256": "9c1d64c4f9ff44cc910d8fcfe619f0e9eccf1d2c3861c13e9439e9f32d41b414"
     },
     {
       "path": "top_bar_runtime.py",
-      "bytes": 104946,
-      "sha256": "daaf93f24a51a9def16f422d7dec0bcea49a74c94284d377d697075f655dcd9c"
+      "bytes": 108459,
+      "sha256": "29f261d28729cb269ee212745d4f2ff36904ee96ff934c2a2bbbfa6fdecff6a0"
     },
     {
       "path": "widget_catalog.py",
@@ -2169,8 +2234,8 @@
     },
     {
       "path": "workspace_tools.py",
-      "bytes": 17053,
-      "sha256": "7cae379b50801587e6fb95f7bc70712f2ba89b66ad4aa5f82065532ef4a39f8d"
+      "bytes": 18321,
+      "sha256": "9e6a66b4ba5c0d84f624e51f6829fd9a856f7441cfc81822094f4945424e98c6"
     }
   ],
   "manifest_note": "This manifest describes every other archive member; no self-hash."

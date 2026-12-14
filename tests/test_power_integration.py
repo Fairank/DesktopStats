@@ -84,6 +84,39 @@ class RegistryPowerTests(unittest.TestCase):
         self.assertEqual(data["adapter_input_watts"], 91.4)
         self.assertEqual(data["system_power"], 87.3)
 
+    def test_distinct_validated_input_and_output_readings(self):
+        values = {}
+        for i, (label, raw, unit) in enumerate([
+                ("DC Power In", 102.75, "W"), ("Adapter Output Power", 103, "W"),
+                ("AC Input Power", 116.1, "W"), ("System Power Consumption", 94, "W"),
+                ("DC Input Power", 0, "W"), ("DC Power In", 16.1, "V"),
+                ("Charger Output Power", 90, "Wh"), ("Adapter Power Limit", 240, "W")]):
+            values.update({f"Sensor{i}":"ASUS EC", f"Label{i}":label,
+                           f"ValueRaw{i}":str(raw), f"Value{i}":f"{raw} {unit}"})
+        self.assertEqual(self.registry(values), dict(dc_input_watts=102.75,
+            adapter_output_watts=103, adapter_input_watts=116.1, system_power=94))
+        self.assertFalse(self.registry(values, age=3600))
+
+    def test_chinese_system_power_label_is_supported_only_with_a_real_reading(self):
+        values = {
+            "Sensor0": "CPU [#0]: AMD Ryzen 9 7940HS: Enhanced",
+            "Label0": "系统总功率",
+            "ValueRaw0": "67.25",
+            "Value0": "67.250 W",
+        }
+        self.assertEqual(self.registry(values), {"system_power": 67.25})
+        values.update(ValueRaw0="0.000", Value0="0.000 W")
+        self.assertNotIn("system_power", self.registry(values))
+
+    def test_zero_english_system_power_is_not_reported_as_a_measurement(self):
+        values = {
+            "Sensor0": "CPU [#0] AMD",
+            "Label0": "Total System Power",
+            "ValueRaw0": "0",
+            "Value0": "0.000 W",
+        }
+        self.assertNotIn("system_power", self.registry(values))
+
     def test_explicit_watts_required_instead_of_guessing_from_sensor_name(self):
         for text in ("42.5 mW", "42.5 kW", "42.5", "42.5 W/h", "unavailable", "NaN W"):
             with self.subTest(value=text):
@@ -137,6 +170,12 @@ class RegistryPowerTests(unittest.TestCase):
         self.assertEqual(self.registry(values),{"gpu_power":24.2})
 
 
+class HwinfoBackgroundRemovalTests(unittest.TestCase):
+    def test_sampler_has_no_hwinfo_process_or_scheduled_task_launcher(self):
+        self.assertFalse(hasattr(sensors, "ensure_hwinfo_background"))
+        self.assertFalse(hasattr(sensors, "hwinfo_background_process_running"))
+
+
 class SamplerPowerIntegrationTests(unittest.TestCase):
     def setUp(self):
         self.stack = ExitStack()
@@ -182,7 +221,7 @@ class SamplerPowerIntegrationTests(unittest.TestCase):
             )
         )
         self.stack.enter_context(
-            patch("sensors.psutil.swap_memory", return_value=SimpleNamespace(percent=0, used=0))
+            patch("sensors.swap_memory", return_value=SimpleNamespace(percent=0, used=0))
         )
         self.nvidia_factory = self.stack.enter_context(patch("sensors.Nvidia"))
         self.sampler = sensors.Sampler()
@@ -229,19 +268,86 @@ class SamplerPowerIntegrationTests(unittest.TestCase):
 
     def test_no_cpu_dependency_skips_provider_until_sensor_inspection(self):
         self.config["widget_order"] = ["memory"]
-        with (
-            patch("threading.Thread.start", side_effect=AssertionError("No provider thread")) as start,
-            patch("subprocess.Popen", side_effect=AssertionError("No provider process")) as spawn,
-        ):
-            self.sampler.sample()
+        with patch("subprocess.Popen", side_effect=AssertionError("No provider process")) as spawn:
+            sample = self.sampler.sample()
             self.native.read.assert_not_called()
+            self.assertEqual(sample["runtime_status"]["channel_sampling"]["cpu_power"]["state"], "idle")
             with patch("sensors.INSPECT_UNTIL", time.monotonic() + 8):
                 self.sampler.sample()
             self.assertIs(self.sampler.storage, self.storage)
             self.assertEqual(self.storage.read.call_args_list, [call(False), call(True)])
-            start.assert_not_called()
             spawn.assert_not_called()
         self.native.read.assert_called_once()
+
+    def test_slow_first_channel_cannot_starve_later_channels(self):
+        entered = threading.Event()
+        release = threading.Event()
+
+        def slow_external(*_args):
+            entered.set()
+            release.wait(3)
+            return {"external_sensors": {}}
+
+        self.sampler.external.read = Mock(side_effect=slow_external)
+        try:
+            with patch("sensors.INSPECT_UNTIL", time.monotonic() + 30):
+                started = time.perf_counter()
+                self.sampler.sample()
+                self.assertLess(time.perf_counter() - started, 1.0)
+                self.assertTrue(entered.wait(1.0))
+                started = time.perf_counter()
+                second = self.sampler.sample()
+                self.assertLess(time.perf_counter() - started, 1.0)
+                self.assertEqual(
+                    second["runtime_status"]["channel_sampling"]["external"]["state"], "pending"
+                )
+                self.assertGreaterEqual(self.battery.read.call_count, 2)
+                self.assertGreaterEqual(self.storage.read.call_count, 2)
+                self.assertGreaterEqual(self.activity.read.call_count, 2)
+        finally:
+            release.set()
+
+    def test_slow_swap_query_is_bounded_by_the_activity_channel(self):
+        entered = threading.Event()
+        release = threading.Event()
+
+        def slow_swap():
+            entered.set()
+            release.wait(3)
+            return SimpleNamespace(percent=17, used=2**30)
+
+        with patch("sensors.swap_memory", side_effect=slow_swap):
+            started = time.perf_counter()
+            try:
+                first = self.sampler.sample()
+                elapsed = time.perf_counter() - started
+                self.assertLess(elapsed, 1.0)
+                self.assertTrue(entered.wait(1.0))
+                self.assertIsNone(first["swap_percent"])
+                self.assertEqual(
+                    first["runtime_status"]["channel_sampling"]["activity"]["state"], "pending"
+                )
+            finally:
+                release.set()
+            deadline = time.monotonic() + 2
+            while True:
+                second = self.sampler.sample()
+                if second["swap_percent"] == 17:
+                    break
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.01)
+            entered.clear()
+            release.clear()
+            try:
+                third = self.sampler.sample()
+                self.assertTrue(entered.wait(1.0))
+                self.assertEqual(third["swap_percent"], 17)
+                activity = third["runtime_status"]["channel_sampling"]["activity"]
+                self.assertEqual(activity["state"], "pending")
+                self.assertTrue(activity["using_last_valid"])
+                self.assertGreaterEqual(activity["cache_age_seconds"], 0)
+            finally:
+                release.set()
 
     def test_standalone_run_closes_sources_even_when_wait_fails(self):
         self.sampler.sample = Mock(return_value={})
@@ -256,7 +362,7 @@ class SamplerPowerIntegrationTests(unittest.TestCase):
 
     def test_optional_counter_failure_keeps_cpu_and_battery_sample(self):
         with (
-            patch("sensors.psutil.swap_memory", side_effect=RuntimeError("PDH unavailable")),
+            patch("sensors.swap_memory", side_effect=RuntimeError("PDH unavailable")),
             patch("sensors.psutil.virtual_memory", side_effect=OSError("Memory API unavailable")),
             patch("sensors.psutil.sensors_battery", side_effect=OSError("No battery API")),
         ):

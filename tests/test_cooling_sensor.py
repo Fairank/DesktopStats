@@ -285,9 +285,11 @@ class CoolingSamplerIntegrationTests(unittest.TestCase):
             ("cpu_freq", None),
             ("sensors_battery", None),
             ("virtual_memory", SimpleNamespace(percent=50, used=1, total=2, available=1)),
-            ("swap_memory", SimpleNamespace(percent=0, used=0)),
         ):
             self.stack.enter_context(patch("sensors.psutil." + name, return_value=value))
+        self.stack.enter_context(
+            patch("sensors.swap_memory", return_value=SimpleNamespace(percent=0, used=0))
+        )
         self.sampler = sensors.Sampler()
         self.addCleanup(self.sampler.close)
 
