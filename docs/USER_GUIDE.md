@@ -1,5 +1,9 @@
 # Desktop Stats for Windows
 
+## 0.26.0-preview.31
+
+While a Codex task runs, the top bar, hover panel and main Codex page share one clock. Running time and retry countdowns update every second independently of hardware sampling. A completed task retains its final duration. After sleep the clock returns to the elapsed time since the task started. Local task status is checked once per second. Automatic quota queries retain their separate 30-minute interval.
+
 ## 0.26.0-preview.30
 
 Press Ctrl+1 to see current CPU, GPU and memory readings with averages and peaks for the available samples. Select a reading for its history. Use Compare in history to plot fan speed with CPU and GPU temperatures. Blank segments indicate missing readings. Small fluctuations have a minimum display range.

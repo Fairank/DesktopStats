@@ -1,8 +1,8 @@
 {
   "format": 1,
   "kind": "reviewed-current-source",
-  "version": "0.26.0-preview.30",
-  "archive_root": "DesktopStats-0.26.0-preview.30-source/",
+  "version": "0.26.0-preview.31",
+  "archive_root": "DesktopStats-0.26.0-preview.31-source/",
   "binaries_included": false,
   "binary_policy": "No executable/object/install binaries; reviewed image assets retained.",
   "dependency_preparation_required": true,
@@ -14,8 +14,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 34488,
-      "sha256": "f47cbe5316d8e14611cfac06cfb5efe2be0d274b5dc5219aed0277e7ec3f6560"
+      "bytes": 34898,
+      "sha256": "662cbc6f4352313992b441a7e7ae8e0d76e790d8cca3b4292f6c80e99b53525e"
     },
     {
       "path": "Install.cmd",
@@ -39,8 +39,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 17932,
-      "sha256": "7a450cb53ae55516ed312e682296e38e20d07a31e949d4990578f2b82716f040"
+      "bytes": 18136,
+      "sha256": "973781b8ba7a26bee7b2e2b01efd97a921968a5f61eed048397abd08469457b0"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -529,8 +529,8 @@
     },
     {
       "path": "bar_insights.py",
-      "bytes": 17784,
-      "sha256": "4ecc6edf8b210d14bf7b6703c2434511e2813a3fb350aefba58c701dc2ad314a"
+      "bytes": 19022,
+      "sha256": "3f2e00e14b1597fcea99aa3f0419b4b12ae7eb2c432016e184a77b1a507fa85d"
     },
     {
       "path": "battery_sensor.py",
@@ -604,8 +604,8 @@
     },
     {
       "path": "docs/USER_GUIDE.md",
-      "bytes": 49111,
-      "sha256": "2130d488f3856fedab3384912125aaa9c82f915ce8d37913b46e65947fbf8fb2"
+      "bytes": 49546,
+      "sha256": "61621240f72ac1ae366fa343726f934ea12bb5267090fd5b090427b19f696da8"
     },
     {
       "path": "energy_sensor.py",
@@ -1375,7 +1375,7 @@
     {
       "path": "product_version.py",
       "bytes": 29,
-      "sha256": "f21b1022fff5e76b87202469dfc8d5fe33c815b1191d92699ad059a026eee42a"
+      "sha256": "3830a37b1fda66f89f2f538594ae8d98acfc46a06183caa78ee80bdebc17122c"
     },
     {
       "path": "profile_paths.py",
@@ -1519,8 +1519,8 @@
     },
     {
       "path": "tests/test_codex_panel.py",
-      "bytes": 9010,
-      "sha256": "985170bb213693e26d7c29de74c4bce23be8d98c54a35e07e9d5889c40d32211"
+      "bytes": 12579,
+      "sha256": "2886de5172d6dc4ef53614291b8c6fc0e07edcc59566851e15a7e0c09b59fe31"
     },
     {
       "path": "tests/test_collector_build.py",

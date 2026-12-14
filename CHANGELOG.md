@@ -1,5 +1,10 @@
 # Changes
 
+## 0.26.0-preview.31
+
+- Drive active Codex timers and retry countdowns from a shared clock aligned to whole seconds. Elapsed time uses the turn start time, including after sleep or a delayed update.
+- Poll local task metadata on a one-second schedule that accounts for time spent reading profiles. Skip missed polls without a burst of queries. Leave hardware sampling and remote limit queries unchanged.
+
 ## 0.26.0-preview.30
 
 - Group usage, cooling, process readings and Codex activity on the overview. Set a minimum chart span for small fluctuations and retain gaps in readings.

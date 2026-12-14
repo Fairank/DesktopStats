@@ -132,6 +132,80 @@ class PanelTests(unittest.TestCase):
         fixture.QTest.mouseClick(window,fixture.Qt.LeftButton,fixture.Qt.NoModifier,self.point(window,name))
         fixture.QTest.qWait(70)
 
+    def test_one_clock_drives_strip_and_hover_without_new_hardware_or_io(self):
+        import threading
+        svc=self.controller.insights
+        self.manager._show_panel(self.manager.hosts["DISPLAY1"],"__codex_0__",True)
+        fixture.QTest.qWait(75)
+        zone=self.find(self.window,"codexZone_0")
+        label=self.find(self.manager._panel["window"],"codexDuration")
+        svc._stop=threading.Event()
+        self.addCleanup(svc.close)
+        rows=example(500)
+        rows[0]["jobs"][0].update(retry=504,reason="retry")
+        with patch("bar_insights.time.time",return_value=500.25) as wall, \
+                patch("bar_insights.local_status") as read, \
+                patch("bar_insights.account_status") as quota:
+            svc._accept(svc._generation,(rows,False))
+            self.assertTrue(svc._clock.isActive())
+            self.assertEqual(svc._clock.interval(),750)
+            for stamp,elapsed,left in [(501.01,"2:01","3s"),(502.01,"2:02","2s"),
+                                       (503.01,"2:03","1s"),(504.01,"2:04",""),(512.01,"2:12","")]:
+                wall.return_value=stamp
+                svc._clock.stop()
+                svc._clock.timeout.emit()
+                self.assertTrue(svc._clock.isActive())
+                self.assertEqual(label.property("text"),elapsed)
+                self.assertTrue(zone.property("alt").endswith(elapsed))
+                if left:
+                    self.assertIn(left,zone.property("alt"))
+                else:
+                    self.assertNotIn("等待重试",zone.property("alt"))
+            read.assert_not_called()
+            quota.assert_not_called()
+            finished=example(500)
+            finished[0].update(count=0,jobs=[dict(rows[0]["jobs"][0],outcome="completed",seconds=132)])
+            svc._accept(svc._generation,(finished,False))
+            self.assertFalse(svc._clock.isActive())
+            wall.return_value=520
+            svc._tick()
+            self.assertEqual(label.property("text"),"2:12")
+            svc._accept(svc._generation,(rows,False))
+            self.assertTrue(svc._clock.isActive())
+            svc.close()
+            self.assertFalse(svc._clock.isActive())
+
+    def test_local_poll_accounts_for_read_time_and_skips_overruns(self):
+        import threading
+        svc=self.controller.insights
+        stop=threading.Event()
+        clock=[100.]
+        delays=[]
+        def read(*args):
+            clock[0]+=(.24 if len(delays)==0 else 1.24)
+            return dict(ok=True,count=1)
+        def wait(seconds):
+            delays.append(seconds)
+            clock[0]+=seconds
+            if len(delays)==2:
+                stop.set()
+            return False
+        wake=threading.Event()
+        with TemporaryDirectory() as temp:
+            root=Path(temp)
+            (root/"one").mkdir()
+            (root/"one"/"state_5.sqlite").touch()
+            with patch("bar_insights._HOMES",("one",)),patch("bar_insights.Path.home",return_value=root), \
+                    patch("bar_insights.local_status",side_effect=read), \
+                    patch("bar_insights.time.monotonic",side_effect=lambda:clock[0]), \
+                    patch.object(wake,"wait",side_effect=wait), \
+                    patch("bar_insights.threading.Thread") as thread:
+                thread.return_value.is_alive.return_value=False
+                svc._watch(svc._generation,stop,threading.Event(),wake)
+                self.assertEqual(thread.call_count,1)
+        self.assertAlmostEqual(delays[0],.76)
+        self.assertAlmostEqual(delays[1],1.)
+
     def test_hover_leave_pin_switch_and_refresh(self):
         q=fixture.QTest
         q.mouseMove(self.window,fixture.QPoint(-10,-10))

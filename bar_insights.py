@@ -10,7 +10,7 @@ import subprocess
 import threading
 import time
 
-from PySide6.QtCore import QObject, Property, Signal, Slot
+from PySide6.QtCore import QObject, Property, QTimer, Qt, Signal, Slot
 
 from codex_activity import installed_icon, job_key, local_status, project, retry_until, support_text
 
@@ -250,6 +250,12 @@ class Insights(QObject):
         self._refresh = threading.Event()
         self._en = False
         self._received.connect(self._accept)
+        # One clock for every display, the hover panel and the settings view.
+        # It only projects cached metadata. No SQL, hardware or quota calls here.
+        self._clock = QTimer(self)
+        self._clock.setTimerType(Qt.TimerType.PreciseTimer)
+        self._clock.setSingleShot(True)
+        self._clock.timeout.connect(self._tick)
 
     def update(self, config, data):
         bar = config.get("top_bar", {})
@@ -297,6 +303,7 @@ class Insights(QObject):
         accounts = [{} for home in homes]
         quota_job = None
         next_check = float("-inf")
+        next_poll = time.monotonic()
         while not stop.is_set():
             now = time.monotonic()
             if (now >= next_check or refresh.is_set()) and (
@@ -332,8 +339,15 @@ class Insights(QObject):
                 return
             checking=quota_job.is_alive()
             self._received.emit(generation,(rows,checking))
-            wake.wait(2 if any(row.get("count") for row in rows) or checking else 4)
-            wake.clear()
+            # Keep reads on a one-second cadence even with two local profiles.
+            # Skip missed deadlines after slow I/O or sleep, never replay a backlog.
+            next_poll += 1.0
+            finished = time.monotonic()
+            if next_poll <= finished:
+                next_poll = finished + 1.0
+            if wake.wait(next_poll - finished):
+                wake.clear()
+                next_poll = time.monotonic()
 
     @Slot(int, object)
     def _accept(self, generation, payload):
@@ -361,9 +375,20 @@ class Insights(QObject):
                     short_quotas_ready=sum("five" in row for row in self._rows),
                     quotas_ready=sum(1 for row in self._rows if "weekly" in row))
 
+    @Slot()
+    def _tick(self):
+        if self._stop is not None:
+            self._publish()
+
     def _publish(self):
-        now=time.time()
-        key=(int(now),id(self._rows),self._en,self._checking,self._generation)
+        now = time.time()
+        if self._stop is not None and any(row.get("count") for row in self._rows):
+            if not self._clock.isActive():
+                # Align to the next wall-clock second, including after resume.
+                self._clock.start(max(1, math.ceil((math.floor(now) + 1 - now) * 1000)))
+        elif self._clock.isActive():
+            self._clock.stop()
+        key = (int(now), id(self._rows), self._en, self._checking, self._generation)
         if self._stop is None:
             ai={}
         elif self._presentation_key==key:
@@ -377,6 +402,7 @@ class Insights(QObject):
             self.changed.emit()
 
     def close(self):
+        self._clock.stop()
         if self._stop is not None:
             self._stop.set()
             self._wake.set()
