@@ -164,6 +164,72 @@ def codex_text(rows, now, en=False):
                 tiny=header, tip="\n\n".join(detail + [hint]) if rows else label("未发现本地会话", "No local sessions"))
 
 
+class QuotaWindow:
+    """Session-only observations. No extra requests, transcripts or account files."""
+
+    def __init__(self):
+        from collections import deque
+        self.points = deque(maxlen=384)
+        self._cache = None
+
+    def observe(self, row):
+        checked, percent, reset = (row.get(k) for k in ("checked", "weekly", "weekly_reset"))
+        if row.get("stale") or not all(type(x) in (int, float) and math.isfinite(x)
+                                      for x in (checked, percent, reset)):
+            return
+        if not 0 <= percent <= 100 or not 0 < checked < reset < 4102444800:
+            return
+        if self.points:
+            previous = self.points[-1]
+            if checked <= previous[0]:
+                return
+            if checked - previous[0] < 300 and previous[2] == reset:
+                self.points.pop()
+        self.points.append((checked, percent, reset))
+        self._cache = None
+
+    def summary(self, now):
+        from datetime import datetime, timedelta
+        today = datetime.fromtimestamp(now).date()
+        minute = int(now // 60)
+        if self._cache and self._cache[0] == minute:
+            return self._cache[1]
+        days = [today - timedelta(days=n) for n in range(6, -1, -1)]
+        totals = {}
+        previous = None
+        streak = []
+        for item in self.points:
+            stamp, remaining, reset = item
+            day = datetime.fromtimestamp(stamp).date()
+            if day < days[0] or stamp > now:
+                continue
+            # Never join data across a reset, overnight gap, credit adjustment
+            # or a period without observations. Display missing days as gaps.
+            if (previous and previous[2] == reset and previous[1] >= remaining
+                    and stamp - previous[0] <= 5400):
+                if datetime.fromtimestamp(previous[0]).date() == day:
+                    totals[day] = totals.get(day, 0) + previous[1] - remaining
+            else:
+                streak.clear()
+            streak.append(item)
+            previous = item
+        forecast = ""
+        recent = [p for p in streak if now - p[0] <= 86400]
+        if len(recent) >= 3:
+            first, last = recent[0], recent[-1]
+            span, used = last[0] - first[0], first[1] - last[1]
+            if span >= 3600 and used >= 2 and now - last[0] <= 3900 and last[1] > 0:
+                predicted = last[0] + last[1] * span / used
+                if now < predicted < last[2]:
+                    forecast = time.strftime("%m/%d %H:%M", time.localtime(predicted))
+                elif now < last[2] <= predicted:
+                    forecast = "reset"
+        overview = dict(days=[dict(label=d.strftime("%m/%d"), used=totals.get(d)) for d in days],
+                        forecast=forecast)
+        self._cache = (minute, overview)
+        return overview
+
+
 class Insights(QObject):
     changed = Signal()
     _received = Signal(int, object)
@@ -173,6 +239,7 @@ class Insights(QObject):
         super().__init__(parent)
         self._value, self._power, self._rows = {}, {}, []
         self._generation = 0
+        self._quota_windows = {}
         self._presentation_key = None
         self._icon = ""
         self._checking = False
@@ -271,6 +338,17 @@ class Insights(QObject):
     def _accept(self, generation, payload):
         if generation == self._generation and self._stop is not None:
             self._rows,self._checking=payload
+            now = time.time()
+            for index, row in enumerate(self._rows):
+                email = row.get("email")
+                if not email or "weekly" not in row or row.get("stale"):
+                    continue
+                if self._quota_windows.get(index, (None,))[0] != email:
+                    self._quota_windows[index] = (email, QuotaWindow())
+                window = self._quota_windows[index][1]
+                window.observe(row)
+                if window.points and row.get("weekly_reset") == window.points[-1][2]:
+                    row["trend"] = window.summary(now)
             self._publish()
 
     def health(self):
@@ -303,3 +381,4 @@ class Insights(QObject):
             self._wake.set()
             self._generation += 1
             self._rows, self._stop = [], None
+            self._quota_windows.clear()

@@ -147,6 +147,43 @@ class WorkspaceTools(QObject):
         self._history_choices = choices
         return rows
 
+    @Slot(result="QVariantMap")
+    def dashboardSnapshot(self):
+        """Present the existing in-memory samples on demand, without waking providers."""
+        latest = self._data
+        now = time.time()
+        stamp = latest.get("time")
+        fresh = numeric(stamp) and 0 <= now - stamp < 35
+        history = list(self._history)[-40:] if fresh else []
+        runtime = (latest.get("runtime_status") or {}) if fresh else {}
+        def reading(key):
+            value = runtime.get(key)
+            return value if numeric(value) and value >= 0 else None
+
+        fans = ("cpu_fan_rpm", "gpu_fan_rpm", "system_fan_rpm")
+        fan = next((name for name in fans if numeric(metric_value(latest, name))), fans[0])
+        layout = ("cpu_usage", "gpu_usage", "ram_percent", "cpu_temp", "gpu_temp", fan)
+        cards = []
+        for metric in layout:
+            meta = METRICS[metric]
+            scope = meta.get("scope") or ""
+            current = metric_value(latest, metric) if fresh else None
+            history_key = _history_choice_id(metric, scope, "0" if scope == "gpus" else "")
+            points = [metric_value(sample, metric) for sample in history]
+            real = [n for n in points if numeric(n)]
+            cards.append(dict(metric=metric, label=self.tr(meta["label"]), icon=metric_icon(metric),
+                              value=current if numeric(current) else None, unit=meta["unit"],
+                              points=points, peak=max(real) if real else None, history=history_key))
+        threads = latest.get("cpu_threads")
+        cpu = reading("process_cpu_percent")
+        if cpu is not None and numeric(threads) and threads >= 1:
+            cpu /= threads
+        else:
+            cpu = None
+        return dict(cards=cards, sample_time=stamp if fresh else None, process_cpu=cpu,
+                    memory=reading("process_rss_mb"), sample_ms=reading("sample_ms"),
+                    uptime=reading("uptime_seconds"), failures=reading("sample_failures"))
+
     @Slot(str, str, result="QVariantMap")
     def historyQuery(self, identifier, period):
         return self._series(identifier, period)

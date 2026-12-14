@@ -169,12 +169,14 @@ ColumnLayout {
         }
         TopBarChrome {objectName:root.sampleOnly?root.objectName+"BandChrome":"topBarPreviewBandChrome";anchors.fill:parent;role:"band";design:root.barDesign;ink:root.barInk;accent:root.barAccent}
         TopBarChrome {x:8;width:Math.max(root.barHeight,24);height:root.barHeight;role:"menu";design:root.barDesign;ink:root.barInk;accent:root.barAccent}
-        Image {
+        ToolButton {
             x: 8 + (Math.max(root.barHeight, 24) - width) / 2
             anchors.verticalCenter: parent.verticalCenter
-            width: 20; height: 20
-            source: "../assets/icon.png"
-            mipmap: true
+            width:24;height:24; padding:0; background:null; focusPolicy:Qt.NoFocus
+            icon.source:Qt.resolvedUrl("../assets/niangao-source.svg")
+            icon.color:root.barInk.r*.299+root.barInk.g*.587+root.barInk.b*.114>.5?"#ffffff":"#000000"
+            icon.width:24;icon.height:24;display:AbstractButton.IconOnly
+            enabled:false;opacity:1
         }
         component PreviewMetric: ToolButton {
             id: metric

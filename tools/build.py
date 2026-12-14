@@ -131,6 +131,7 @@ SOURCES = (
     "tests/test_top_bar_details_design.py",
     "tests/test_metric_icon_effects.py",
     "tests/test_fan_compositor.py",
+    "tests/test_monitor_overview.py",
     "tests/test_motion_continuity_qml.py",
     "tests/test_metric_state_feedback_qml.py",
     "tests/test_top_bar_effect_activity.py",

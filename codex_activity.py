@@ -290,6 +290,7 @@ def project(rows,now,en=False):
                           complete=outcomes.count("completed"),failures=outcomes.count("failed"),
                           interrupted=outcomes.count("interrupted"),median=duration(row.get("median")),
                           checked=_time(row.get("checked"),"%H:%M"),stale=bool(row.get("stale")),
+                          trend=row.get("trend",{}),
                           five=row.get("five",-1),weekly=row.get("weekly",-1),
                           fiveReset=_time(row.get("five_reset"),"%m/%d %H:%M"),
                           weeklyReset=_time(row.get("weekly_reset"),"%m/%d %H:%M")))

@@ -131,10 +131,11 @@ Window {
         height: root.barState.menuRect.height || 0
         padding: 0
         focusPolicy: Qt.NoFocus
-        icon.source: Qt.resolvedUrl("../assets/icon-20.svg")
-        icon.color: "transparent"
-        icon.width: 20
-        icon.height: 20
+        // Match the board silkscreen. Only tint the alpha of the original vector.
+        icon.source: Qt.resolvedUrl("../assets/niangao-source.svg")
+        icon.color: root.foreground.r * .299 + root.foreground.g * .587 + root.foreground.b * .114 > .5 ? "#ffffff" : "#000000"
+        icon.width: 24
+        icon.height: 24
         display: AbstractButton.IconOnly
         Accessible.name: root.barState.tr("顶部栏")
         background: TopBarChrome {

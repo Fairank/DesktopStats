@@ -75,7 +75,7 @@ def _target(value):
 
 def validate_top_bar(value):
     if not isinstance(value, dict) or set(value) - {
-        "enabled", "ai_status", "power_summary",
+        "enabled", "ai_status", "power_summary", "motion_mode", "game_mode",
         "monitor_mode",
         "screens",
         "screen_layouts",
@@ -106,6 +106,16 @@ def validate_top_bar(value):
             if type(value[flag]) is not bool:
                 raise ValueError("顶部栏开关不正确")
             out[flag] = value[flag]
+    # Absence preserves earlier profiles byte for byte when preferences are unchanged.
+    if type(value.get("game_mode", False)) is not bool:
+        raise ValueError("游戏模式开关不正确")
+    if value.get("game_mode"):
+        out["game_mode"] = True
+    mode = value.get("motion_mode", "custom")
+    if mode not in ("custom", "fan", "static"):
+        raise ValueError("不支持的动效模式")
+    if mode != "custom":
+        out["motion_mode"] = mode
     if "monitor_mode" in value:
         if value["monitor_mode"] not in ("primary", "all", "selected"):
             raise ValueError("顶部栏显示器设置不正确")
@@ -202,6 +212,14 @@ def validate_top_bar(value):
                 raise ValueError("请先绑定外部传感器")
         elif prefs["sensor_bindings"]:
             raise ValueError("顶部栏指标与传感器绑定不一致")
+        if "paused_icons" in source:
+            paused = source["paused_icons"]
+            choices = set(prefs.get("metrics", [metric])) | {key for key, _ in paired_channels(metric)}
+            if (not isinstance(paused, list) or not 1 <= len(paused) <= len(choices)
+                    or any(type(key) is not str or key not in choices for key in paused)
+                    or len(set(paused)) != len(paused)):
+                raise ValueError("不支持的图标动效开关")
+            prefs["paused_icons"] = sorted(paused)
         unknown = set(source) - set(prefs)
         if unknown:
             raise ValueError("不支持的顶部栏指标设置")

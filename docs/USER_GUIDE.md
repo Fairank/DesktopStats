@@ -1,5 +1,13 @@
 # Desktop Stats for Windows
 
+## 0.26.0-preview.27
+
+Open Overview with Ctrl+1 in the main window. Each graph uses its own scale for up to 40 existing samples. Select a card to view ten minutes of history. Compare opens the displayed fan, CPU temperature and GPU temperature together. The overview updates only while shown. CPU share for Desktop Stats is normalized across logical processors.
+
+Bar settings include three motion modes. Fan only respects existing fan settings. Individual switches preserve the effect and speed of grouped and paired icons. Game mode pauses motion on all bars while a foreground full-screen application occupies a display with a bar. Numeric readings continue. Use Apply to save. Layout JSON includes display and sensor bindings. Review these before sharing. Imports stage only the bar draft and preserve bar activation, Codex and power visibility.
+
+Codex shows observed decreases in weekly quota in percentage points over the last seven local dates of this session. Estimates require at least three current observations, an hour of coverage and two percentage points of change. Gaps longer than 90 minutes, resets and credit increases interrupt the calculation. Days with insufficient data stay blank. Estimates depend on recent usage and are not guarantees. The app sends no additional queries and discards these observations when Codex monitoring stops.
+
 ## 0.26.0-preview.26
 
 On supported Windows desktops, [DirectComposition](https://learn.microsoft.com/en-us/windows/win32/api/dcompanimation/nf-dcompanimation-idcompositionanimation-addrepeat) rotates cached fan artwork independently of the other top bar icons. The numeric RPM still follows the sensor interval. Blade speed is illustrative. Dragging, previews and unsupported devices use the existing Qt animation. Hiding the bar, disabling motion or a zero or missing reading stops rotation.

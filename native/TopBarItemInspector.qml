@@ -286,6 +286,24 @@ Item {
         }
         Text {objectName:"topBarIconEffectStyleHint";Layout.fillWidth:true;visible:root.selectedEffect!=="off";text:ui.t("动效显示在“图标与数值”和双向读数的图标上。");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:10;wrapMode:Text.WordWrap}
         Text {objectName:"topBarHardwareEffectHint";Layout.fillWidth:true;visible:root.selectedEffect==="auto";text:root.hardwareHint;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:10;wrapMode:Text.WordWrap}
+        Flow {
+            Layout.fillWidth:true;spacing:10
+            visible:root.selectedEffect!=="off" && root.effectStyleVisible
+            Repeater {
+                model:!root.item || !parent.visible?[]:
+                    ["duplex","duplex_inline"].includes(root.selectedStyle)?(root.row.paired_rows || []).map(member=>member.metric):
+                    root.item.prefs.metrics || [root.item.metric]
+                Check {
+                    required property string modelData
+                    objectName:"iconMotion_"+modelData
+                    width:Math.min(implicitWidth,parent.width)
+                    readonly property var member:[...(root.row.group_rows || []),...(root.row.paired_rows || []),root.row].find(r=>r.metric===modelData)
+                    text:(member && member.label || modelData)+(stats.language==="en"?" motion":"动效")
+                    checked:!!root.item && !(root.item.prefs.paused_icons || []).includes(modelData)
+                    onToggled:if(root.item)stats.setIconMotion(root.item.id,modelData,checked)
+                }
+            }
+        }
         Text {objectName:"topBarIconEffectInactiveHint";Layout.fillWidth:true;visible:root.selectedEffect!=="off" && !root.effectStyleVisible;text:ui.t("当前显示方式不含图标，已保留动效设置。");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:10;wrapMode:Text.WordWrap}
         ActionButton {objectName:"topBarUseIconStyle";Layout.fillWidth:true;visible:root.selectedEffect!=="off" && !root.effectStyleVisible;text:ui.t("使用图标与数值");quiet:true;onClicked:root.chooseStyle("icon_value")}
         GridLayout {

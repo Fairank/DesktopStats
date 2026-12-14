@@ -2284,6 +2284,28 @@ class ForegroundFullscreenVisibilityTests(unittest.TestCase):
         self.qt.processEvents()
         self.qt.processEvents()
 
+    def test_game_mode_suspends_only_motion_on_remaining_monitor(self):
+        self.controller.motionEnabled = True
+        cfg = config(mode="all")
+        cfg["top_bar"]["game_mode"] = True
+        self.manager.apply(cfg)
+        other = self.manager.hosts["DISPLAY2"]
+        self.assertTrue(other.state.motionEnabled)
+        self.guards[0].hidden = {"DISPLAY1"}
+        self.manager._foreground_visibility_changed()
+        self.assertTrue(other.window.visible)
+        self.assertFalse(other.state.motionEnabled)
+        self.assertTrue(self.controller.motionEnabled)
+        self.guards[0].hidden.clear()
+        self.manager._foreground_visibility_changed()
+        self.assertTrue(other.state.motionEnabled)
+        self.controller.motionEnabled = False
+        self.guards[0].hidden = {"DISPLAY1"}
+        self.manager._foreground_visibility_changed()
+        self.guards[0].hidden.clear()
+        self.manager._foreground_visibility_changed()
+        self.assertFalse(other.state.motionEnabled)
+
     def test_startup_fullscreen_never_shows_that_bar_and_other_monitor_stays_visible(self):
         self.initial_hidden = {"DISPLAY1"}
         self.manager.apply(config(mode="all"))

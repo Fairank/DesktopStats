@@ -105,7 +105,7 @@ Window {
     color: "transparent"
     readonly property bool codexMode: detail.codex === true
     width: codexMode ? 432 : 336
-    height: Math.min(barState.panelMaximumHeight, codexMode ? 426 : panelContent.implicitHeight + 32)
+    height: Math.min(barState.panelMaximumHeight, codexMode ? Math.max(426, codexLoader.item ? codexLoader.item.implicitHeight : 0) : panelContent.implicitHeight + 32)
     // The manager decides focus flags before retaining this window's HWND.
     flags: nativeHosted ? Qt.Widget : Qt.Tool | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
     title: "Desktop Stats"

@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Item {
     id: panel
+    implicitHeight:body.implicitHeight+28
     objectName: "codexDetailPanel"
     required property var barState
     property int requestedAccount: -1
@@ -112,7 +113,7 @@ Item {
         ScrollBar.vertical: ScrollBar {policy:scroll.contentHeight>scroll.height+1 ? ScrollBar.AsNeeded: ScrollBar.AlwaysOff}
         Column {
             id: body
-            width: scroll.width-32; x:16; y:14; spacing:11
+            width: scroll.width-32; x:16; y:14; spacing:panel.account.trend?.days ? 7 : 11
             RowLayout {
                 width: parent.width; height:28; spacing:7
                 ToolButton {
@@ -267,6 +268,35 @@ Item {
                 width:parent.width; spacing:14
                 Quota {width:panel.account.five>=0?(parent.width-14)/2:parent.width;heading:panel.t("本周剩余","Week left");value:panel.account.weekly ?? -1;resetAt:panel.account.weeklyReset || "—"}
                 Quota {visible:panel.account.five>=0;width:(parent.width-14)/2;heading:panel.t("5 小时剩余","5h left");value:panel.account.five ?? -1;resetAt:panel.account.fiveReset || "—"}
+            }
+            Column {
+                width:parent.width;spacing:6
+                readonly property var trend:panel.account.trend || ({})
+                visible:!!trend.days && !panel.account.stale
+                objectName:"quotaTrend"
+                LabelText {
+                    width:parent.width;font.pixelSize:10;color:panel.muted
+                    text:panel.t("本次运行 · 每日观察到的周额度消耗（百分点）","This session · Observed weekly usage by day (pp)")
+                }
+                Row {
+                    width:parent.width
+                    Repeater {
+                        model:parent.parent.trend.days || []
+                        Column {
+                            required property var modelData
+                            width:parent.width/7;spacing:2
+                            LabelText {width:parent.width;text:modelData.label;font.pixelSize:10;color:panel.muted}
+                            LabelText {width:parent.width;text:Number.isFinite(modelData.used)?modelData.used:"—";font.pixelSize:11;font.weight:Font.Medium}
+                        }
+                    }
+                }
+                LabelText {
+                    width:parent.width;font.pixelSize:11
+                    text:panel.account.weekly===0?panel.t("本周额度已用完","Weekly limit reached"):
+                         parent.trend.forecast==="reset"?panel.t("按近期用量，预计可用到重置","At this pace, quota should last until reset"):
+                         parent.trend.forecast?panel.t("按近期用量，预计用完 ","Estimated exhaustion at current pace  ")+parent.trend.forecast:
+                         panel.t("估算中 · 需至少 1 小时及 2 个百分点的变化","Estimate needs ≥1 hour and a drop of ≥2 pp")
+                }
             }
             RowLayout {
                 width:parent.width; height:27; spacing:6

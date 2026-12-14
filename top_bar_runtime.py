@@ -526,7 +526,8 @@ class BarViewState(QObject):
     hostId = Property(str, lambda self: self._host_id, constant=True)
     refreshRate = Property(float, lambda self: self._refresh_rate, notify=changed)
     motionEnabled = Property(
-        bool, lambda self: getattr(getattr(self.manager, 'controller', None), 'motionEnabled', False) is True,
+        bool, lambda self: (getattr(getattr(self.manager, 'controller', None), 'motionEnabled', False) is True
+                            and not getattr(self.manager, "_game_active", False)),
         notify=motionChanged,
     )
     rows = Property(QObject, lambda self: self._row_model, constant=True)
@@ -705,6 +706,7 @@ class TopBarManager(QObject):
         self._shell_identity, self._shell_identity_observed = None, False
         self._shell_notice_serial = 0
         self._dispatching_fullscreen = False
+        self._game_active = False
         self._fullscreen_guard_factory = fullscreen_guard_factory
         self._fullscreen_guard = None
         self._fullscreen_guard_error = None
@@ -908,6 +910,7 @@ class TopBarManager(QObject):
             paused=self.paused,
             native_blur_verified=False,
             hosts=hosts,
+            game_mode_active=self._game_active,
             fullscreen_avoidance=dict(
                 active=self._fullscreen_guard is not None,
                 hidden_screens=sorted(self._foreground_hidden_screens),
@@ -961,6 +964,7 @@ class TopBarManager(QObject):
             previous = self._config.get("top_bar")
             self._config = copy.deepcopy(config)
             bar = self._config.get("top_bar", {})
+            self._sync_game_mode()
             if previous != bar:
                 self.paused = False
                 self._widths.clear()
@@ -1351,10 +1355,20 @@ class TopBarManager(QObject):
             guard.invalidate()
             self._queue_foreground_visibility()
 
+    def _sync_game_mode(self):
+        # Reuse the existing per-monitor foreground listener. Leave the Qt/system
+        # motion preference alone so that exiting fullscreen restores it exactly.
+        active = bool(self._config.get("top_bar", {}).get("game_mode")
+                      and self._foreground_hidden_screens)
+        if active != self._game_active:
+            self._game_active = active
+            self._motion_changed()
+
     def _read_foreground_visibility(self):
         guard = self._fullscreen_guard
         if guard is None:
             self._foreground_hidden_screens = frozenset()
+            self._sync_game_mode()
             return
         monitors = {
             name: host.binding.monitor for name, host in self.hosts.items()
@@ -1367,6 +1381,7 @@ class TopBarManager(QObject):
             # A failed fact read must never reveal a bar over an unknown game.
             self._fullscreen_guard_error = type(error).__name__
             self._foreground_hidden_screens = frozenset(monitors)
+        self._sync_game_mode()
 
     def _apply_host_visibility(self, host, *, query=True, force=False):
         if self._fullscreen_guard is None:
@@ -1470,6 +1485,7 @@ class TopBarManager(QObject):
                 else:
                     self._fullscreen_guard = None
         self._foreground_hidden_screens = frozenset()
+        self._sync_game_mode()
 
     def _sync_host(self, host, *, shell_recreated=False, invalidate_fullscreen=False,
                    fullscreen=None, shell_epoch=None):

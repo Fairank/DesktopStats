@@ -89,7 +89,7 @@ Item {
                     effect: root.row.icon_effect || "off"
                     level: pairLine.pairData.effect_level === undefined ? null : pairLine.pairData.effect_level
                     available: pairLine.pairData.available === true && Number.isFinite(pairLine.pairData.numeric_value)
-                    motionEnabled: root.motionEnabled
+                    motionEnabled: root.motionEnabled && !pairLine.pairData.motion_paused
                     screenRefreshRate: root.refreshRate
                     intensity: root.row.effect_intensity === undefined ? 0.5 : root.row.effect_intensity
                     speed: root.row.effect_speed === undefined ? 1 : root.row.effect_speed
@@ -170,7 +170,7 @@ Item {
         effect: root.row.icon_effect || "off"
         level: root.row.effect_level === undefined ? null : root.row.effect_level
         available: root.row.available === true && Number.isFinite(root.row.numeric_value)
-        motionEnabled: root.motionEnabled
+        motionEnabled: root.motionEnabled && !root.row.motion_paused
         screenRefreshRate: root.refreshRate
         intensity: root.row.effect_intensity === undefined ? 0.5 : root.row.effect_intensity
         speed: root.row.effect_speed === undefined ? 1 : root.row.effect_speed

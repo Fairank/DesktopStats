@@ -213,7 +213,8 @@ class Controller(WorkspaceTools):
 
     @Slot(str, "QVariant")
     def changeTopBar(self, field, selected):
-        if field not in ("enabled", "monitor_mode", "height", "screens", "spacing", "ai_status", "power_summary"):
+        if field not in ("enabled", "monitor_mode", "height", "screens", "spacing", "ai_status", "power_summary",
+                         "game_mode", "motion_mode"):
             return
         # QVariant parameters retain a JavaScript array as QJSValue. Convert
         # this explicit list boundary before validation/deepcopy, not into the
@@ -512,6 +513,29 @@ class Controller(WorkspaceTools):
             item["prefs"][field] = selected
             self.edit(value)
 
+    @Slot(str, str, bool, result=bool)
+    def setIconMotion(self, identifier, metric, enabled):
+        value = copy.deepcopy(self._draft)
+        row = next((r for r in value["top_bar"]["items"] if r["id"] == identifier), None)
+        if row is None:
+            return False
+        prefs = row["prefs"]
+        choices = prefs.get("metrics", [row["metric"]])
+        if prefs.get("style") in ("duplex", "duplex_inline"):
+            choices = [key for key, _ in paired_channels(row["metric"])]
+        if metric not in choices:
+            return False
+        paused = set(prefs.get("paused_icons", ()))
+        if enabled:
+            paused.discard(metric)
+        else:
+            paused.add(metric)
+        if paused:
+            prefs["paused_icons"] = sorted(paused)
+        else:
+            prefs.pop("paused_icons", None)
+        return self.edit(value)
+
     @Slot(str, 'QVariantList', result=bool)
     def setTopBarGroupMetrics(self, identifier, metrics):
         value = copy.deepcopy(self._draft)
@@ -524,6 +548,11 @@ class Controller(WorkspaceTools):
             self.set_status(str(error))
             return False
         prefs = item['prefs']
+        if "paused_icons" in prefs:
+            retained = set(selected) | {key for key, _ in paired_channels(item["metric"])}
+            paused = sorted(retained.intersection(prefs.pop("paused_icons")))
+            if paused:
+                prefs["paused_icons"] = paused
         if len(selected) == 1:
             prefs.pop('metrics', None)
         else:
@@ -834,6 +863,15 @@ class Controller(WorkspaceTools):
                 result[-1]['cpu_context'] = self._cpu_detail_context(data, prefs, language, stale)
         preferences = {item["id"]: item["prefs"] for item in config["top_bar"]["items"]}
         rows = [present_metric(row, preferences[row['id']]) for row in result]
+        # Never overwrite the chosen effect, intensity or tempo when temporarily muted.
+        mode = config["top_bar"].get("motion_mode", "custom")
+        for row in rows:
+            paused = preferences[row["id"]].get("paused_icons", ())
+            if mode != "custom" or paused:
+                row["motion_paused"] = (row["metric"] in paused or mode == "static"
+                                        or mode == "fan" and row.get("icon") != "fan")
+                for channel in row["paired_rows"]:
+                    channel["motion_paused"] = mode != "custom" or channel["metric"] in paused
         if not include_groups:
             return rows
         group_options = {}
@@ -2536,6 +2574,56 @@ class Controller(WorkspaceTools):
         self.applyRequested.emit(rearrange)
         self.set_status("设置尚未应用" if pending != value else "已应用到桌面")
         return True
+
+    # A layout file carries the bar editor only. Never change live integrations
+    # (e.g. Codex), desktop cards, history, or whether a bar is running.
+    _BAR_LOCAL = ("enabled", "power_summary", "ai_status")
+
+    def bar_layout(self):
+        bar = self._draft["top_bar"]
+        return {"format": "DesktopStats.topbar.1", "layout": {
+            key: copy.deepcopy(value) for key, value in bar.items() if key not in self._BAR_LOCAL}}
+
+    def stage_bar_layout(self, document):
+        if (type(document) is not dict or set(document) != {"format", "layout"}
+                or document["format"] != "DesktopStats.topbar.1"
+                or type(document["layout"]) is not dict or "items" not in document["layout"]
+                or any(key in document["layout"] for key in self._BAR_LOCAL)):
+            raise ValueError("顶部栏布局文件不正确")
+        value = copy.deepcopy(self._draft)
+        local = {key: value["top_bar"][key] for key in self._BAR_LOCAL}
+        value["top_bar"] = {**copy.deepcopy(document["layout"]), **local}
+        return self.edit(validate(value))
+
+    @Slot(result=str)
+    def importBarLayout(self):
+        en = self.language == "en"
+        path, _ = QFileDialog.getOpenFileName(None, "Import bar layout" if en else "导入顶部栏布局",
+                                               "", "JSON (*.json)")
+        if not path:
+            return ""
+        try:
+            with Path(path).open("rb") as src:
+                content = src.read(1024 * 1024 + 1)
+            if len(content) > 1024 * 1024 or not self.stage_bar_layout(json.loads(content.decode("utf-8-sig"))):
+                raise ValueError()
+        except (OSError, ValueError, TypeError, KeyError, OverflowError, RecursionError):
+            return "Cannot read bar layout" if en else "无法读取顶部栏布局，请检查文件"
+        return "Review and apply to save" if en else "已载入预览，应用顶部栏后保存"
+
+    @Slot(result=str)
+    def exportBarLayout(self):
+        from PySide6.QtCore import QIODevice, QSaveFile
+        en = self.language == "en"
+        path, _ = QFileDialog.getSaveFileName(None, "Export bar layout" if en else "导出顶部栏布局",
+                                               "DesktopStats-TopBar.json", "JSON (*.json)")
+        if not path:
+            return ""
+        content = json.dumps(self.bar_layout(), ensure_ascii=False, indent=2).encode("utf-8")
+        file = QSaveFile(path)
+        if not file.open(QIODevice.WriteOnly) or file.write(content) != len(content) or not file.commit():
+            return "Could not save layout" if en else "未能保存顶部栏布局"
+        return "Layout saved" if en else "已导出当前顶部栏布局"
 
     def import_path(self, path):
         path = Path(path)

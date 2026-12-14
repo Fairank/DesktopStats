@@ -1,5 +1,12 @@
 # Changes
 
+## 0.26.0-preview.27
+
+- Use the original monochrome Niangao mark on the top bar and its previews.
+- Add a demand-loaded overview with recent readings, process costs and a cooling comparison shortcut.
+- Preserve individual icon motion settings under bar-wide presets and opt-in fullscreen suspension. Transfer bar layouts separately from desktop and integration settings.
+- Show session-only daily quota changes and a conditional weekly depletion estimate in the Codex panel.
+
 ## 0.26.0-preview.26
 
 - Rotate cached top bar fan artwork with Windows DirectComposition. Share one hardware device across displays, release it when no visible fan remains, and fall back to Qt when unavailable.

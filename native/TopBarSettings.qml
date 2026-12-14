@@ -455,9 +455,42 @@ ColumnLayout {
         }
     }
     Text { Layout.fillWidth: true; text: ui.t("悬停查看详情，拖动调整顺序。更多指标收在 +N 中。"); textFormat: Text.PlainText; color: ui.muted; font.family: ui.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
-    ActionButton { objectName:"topBarOptionsToggle"; text:(root.barOptionsOpen ? "− " : "+ ")+ui.t("栏设置")+" · "+root.config.height+" px"; quiet:true; onClicked:root.barOptionsOpen=!root.barOptionsOpen }
+    readonly property var barControls: barOptions
+    ActionButton { id:barOptionsButton; objectName:"topBarOptionsToggle"; text:(root.barOptionsOpen ? "− " : "+ ")+ui.t("栏设置")+" · "+root.config.height+" px"; quiet:true; onClicked:root.barOptionsOpen=!root.barOptionsOpen }
     ColumnLayout {
         id:barOptions; objectName:"topBarSecondarySettings"; Layout.fillWidth:true; visible:root.barOptionsOpen; spacing:16
+        ColumnLayout {
+            Layout.fillWidth:true;spacing:8
+            readonly property bool en:stats.language==="en"
+            Text {text:parent.en?"Icon motion":"图标动效";font.family:ui.fontFamily;font.pixelSize:13;font.weight:Font.DemiBold;color:ui.ink}
+            Flow {
+                Layout.fillWidth:true;spacing:12
+                OptionTabs {
+                    objectName:"barMotionMode"
+                    options:[{id:"custom",label:stats.language==="en"?"Custom":"按图标设置"},
+                             {id:"fan",label:stats.language==="en"?"Fan only":"仅风扇"},
+                             {id:"static",label:stats.language==="en"?"Still":"全部静止"}]
+                    value:root.config.motion_mode || "custom"
+                    onPicked:key=>stats.changeTopBar("motion_mode",key)
+                }
+                Check {objectName:"barGameMode";text:stats.language==="en"?"Game mode":"游戏模式"
+                    checked:!!root.config.game_mode;onToggled:stats.changeTopBar("game_mode",checked)}
+            }
+            Text {Layout.fillWidth:true;wrapMode:Text.WordWrap;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11
+                text:parent.en?"Existing effects are preserved. Game mode pauses bar animations while a foreground app fills a display with a bar. Readings stay live.":
+                    "各图标原有设置都会保留。开启游戏模式后，顶栏所在屏幕有前台全屏应用时，所有顶栏暂停动画，读数照常更新。"}
+        }
+        Flow {
+            Layout.fillWidth:true;spacing:10
+            ActionButton {objectName:"importBarLayout";quiet:true;text:stats.language==="en"?"Import layout":"导入栏布局"
+                onClicked:layoutMessage.text=stats.importBarLayout()}
+            ActionButton {objectName:"exportBarLayout";quiet:true;text:stats.language==="en"?"Export layout":"导出栏布局"
+                onClicked:layoutMessage.text=stats.exportBarLayout()}
+            Text {id:layoutMessage;font.family:ui.fontFamily;font.pixelSize:11;color:ui.muted;height:34;verticalAlignment:Text.AlignVCenter}
+        }
+        Text {Layout.fillWidth:true;wrapMode:Text.WordWrap;font.family:ui.fontFamily;font.pixelSize:11;color:ui.muted
+            text:stats.language==="en"?"Includes device and display bindings. Desktop widgets and Codex status stay unchanged.":
+                "包含屏幕和设备绑定。导入只改顶部栏草稿，桌面组件和 Codex 开关保持不变。"}
         Loader {
             Layout.fillWidth:true;active:root.barOptionsOpen && root.active
             sourceComponent:ScreenLayouts {editor:root;objectName:"screenLayouts"}

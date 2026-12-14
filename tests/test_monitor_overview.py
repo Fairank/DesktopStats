@@ -1,0 +1,122 @@
+"""Run dashboard and bar controls with synthetic inputs and offscreen Qt."""
+import copy
+import os
+import time
+import unittest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ.setdefault("QT_QUICK_BACKEND", "software")
+
+from PySide6.QtCore import QObject
+from PySide6.QtTest import QTest
+
+from tests import test_workspace_ui as fixture
+from bar_insights import QuotaWindow
+from top_bar_config import validate_top_bar
+
+
+class OverviewTests(unittest.TestCase):
+    setUpClass = classmethod(fixture.IntegratedWorkspaceTests.setUpClass.__func__)
+    setUp = fixture.IntegratedWorkspaceTests.setUp
+    tearDown = fixture.IntegratedWorkspaceTests.tearDown
+    click = fixture.IntegratedWorkspaceTests.click
+    item = fixture.IntegratedWorkspaceTests.item
+
+    def test_cooling_compares_recorded_series_and_releases_page(self):
+        self.ui._data.update(cpu_fan_rpm=3050, gpu_temp=61, cpu_threads=16,
+                             runtime_status=dict(process_cpu_percent=16, process_rss_mb=128))
+        self.assertIsNone(self.window.findChild(QObject, "dashboardTick"))
+        self.click("nav_5")
+        QTest.qWait(80)
+        view = self.ui.dashboardSnapshot()
+        self.assertEqual(view["process_cpu"], 1)
+        self.assertEqual(view["cards"][5]["value"], 3050)
+        self.assertTrue(self.window.findChild(QObject, "dashboardTick").property("running"))
+        self.click("compareCooling")
+        self.assertEqual(self.window.property("page"), 4)
+        self.assertEqual([call.args[0] for call in self.history.query.call_args_list[-3:]],
+                         ["cpu_fan_rpm", "cpu_temp", "gpu_temp"])
+        self.assertIsNone(self.window.findChild(QObject, "dashboardTick"))
+        self.click("nav_5")
+        self.click("overviewMetric_2")
+        self.assertEqual(self.history.query.call_args_list[-1].args[0], "ram_percent")
+        self.assertFalse(self.ui.dirty)
+
+    def test_stale_missing_and_stopped_are_distinct(self):
+        self.ui._data.update(cpu_fan_rpm=0, gpu_fan_rpm=2100)
+        self.assertEqual(self.ui.dashboardSnapshot()["cards"][5]["value"], 0)
+        self.ui._data.pop("cpu_fan_rpm")
+        self.assertEqual(self.ui.dashboardSnapshot()["cards"][5]["metric"], "gpu_fan_rpm")
+        self.ui._data["time"] = time.time() - 100
+        view = self.ui.dashboardSnapshot()
+        self.assertTrue(all(row["value"] is None and not row["points"] for row in view["cards"]))
+        self.assertIsNone(view["sample_time"])
+
+    def test_bar_modes_and_individual_controls_round_trip(self):
+        ui = self.ui
+        key = "b_cpu_usage"
+        ui.changeTopBarItem(key, "style", "icon_value")
+        ui.changeTopBarItem(key, "icon_effect", "auto")
+        self.assertTrue(ui.setTopBarGroupMetrics(key, ["cpu_usage", "cpu_temp"]))
+        self.assertTrue(ui.setIconMotion(key, "cpu_temp", False))
+        self.assertFalse(ui.setIconMotion(key, "gpu_temp", False))
+        ui.addTopBarMetric("cpu_fan_rpm")
+        rows = ui.topBarDraftRows()
+        group = next(r for r in rows if r["id"] == key)["group_rows"]
+        self.assertEqual([r["motion_paused"] for r in group], [False, True])
+        before = copy.deepcopy(ui._draft)
+        ui.changeTopBar("motion_mode", "fan")
+        ui.changeTopBar("game_mode", True)
+        rows = ui.topBarDraftRows()
+        self.assertTrue(all(row["motion_paused"] == (row["icon"] != "fan") for row in rows))
+        ui.changeTopBar("motion_mode", "static")
+        self.assertTrue(all(row["motion_paused"] for row in ui.topBarDraftRows()))
+        ui.changeTopBar("motion_mode", "custom")
+        ui.changeTopBar("game_mode", False)
+        self.assertEqual(ui._draft, before)
+        self.assertTrue(ui.setTopBarGroupMetrics(key, ["cpu_usage"]))
+        self.assertNotIn("paused_icons", ui._draft["top_bar"]["items"][0]["prefs"])
+
+    def test_layout_import_preserves_live_flags_and_other_edits(self):
+        ui = self.ui
+        ui.changeTopBar("game_mode", True)
+        doc = ui.bar_layout()
+        self.assertTrue(all(k not in doc["layout"] for k in ui._BAR_LOCAL))
+        ui.changeTopBar("game_mode", False)
+        ui.changeTopBar("ai_status", True)
+        saved = copy.deepcopy(ui._saved)
+        before = copy.deepcopy(ui._draft)
+        self.assertTrue(ui.stage_bar_layout(doc))
+        self.assertTrue(ui._draft["top_bar"]["game_mode"])
+        self.assertTrue(ui._draft["top_bar"]["ai_status"])
+        self.assertEqual(ui._saved, saved)
+        ui.undoDraft()
+        self.assertEqual(before, ui._draft)
+        doc["layout"]["ai_status"] = True
+        with self.assertRaises(ValueError):
+            ui.stage_bar_layout(doc)
+        self.assertEqual(before, ui._draft)
+
+    def test_invalid_modes_rejected(self):
+        for value in [{"game_mode":1}, {"motion_mode":None}, {"motion_mode":"always"}]:
+            with self.assertRaises(ValueError):
+                validate_top_bar(value)
+
+
+class QuotaTests(unittest.TestCase):
+    def test_projection_needs_evidence_and_gaps_reset_the_window(self):
+        history = QuotaWindow()
+        now = time.time()
+        def observe(stamp, weekly, reset):
+            history.observe(dict(weekly=weekly, checked=stamp, weekly_reset=reset))
+            return history.summary(stamp)["forecast"]
+        reset = now + 86400
+        self.assertFalse(observe(now-3600, 54, reset))
+        self.assertFalse(observe(now-1800, 52, reset))
+        self.assertTrue(observe(now, 50, reset))
+        self.assertFalse(observe(now+7200, 47, reset))
+        self.assertFalse(observe(now+9000, 100, reset + 7*86400))
+        self.assertFalse(observe(now+10800, 99, reset + 7*86400))
+        history.observe(dict(weekly=50, checked=now+12600, weekly_reset=reset, stale=True))
+        self.assertEqual(len(history.points), 6)
+        self.assertEqual(len(history.summary(now + 10800)["days"]), 7)
