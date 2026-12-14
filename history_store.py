@@ -408,7 +408,7 @@ class HistoryStore:
                 return False
 
     def query(self, metric, period="10m", *, scope="", device_id="", unit=None,
-              end=None, points=240):
+              end=None, points=240, calendar_start=None):
         """Return a bounded, uniform UTC axis, gap buckets and exact raw statistics.
 
         ``end`` is exclusive, rounded up to the source resolution. Empty bins have
@@ -438,6 +438,12 @@ class HistoryStore:
             raise ValueError("Invalid history end time")
         until = math.ceil(until / resolution) * resolution
         duration = PERIODS[period]
+        if calendar_start is not None:
+            # Local days can be shorter or longer at a daylight-saving transition.
+            if (period != "24h" or not numeric(calendar_start) or calendar_start < 0
+                    or calendar_start % 60 or not 22 * 3600 <= until - calendar_start <= 26 * 3600):
+                raise ValueError("Invalid calendar window")
+            duration = int(until - calendar_start)
         start = until - duration
         if points >= duration // resolution:
             step = resolution

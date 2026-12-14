@@ -26,6 +26,7 @@ from configuration_scopes import merge_scope, rebase_saved_changes, scope_dirty
 from desktop_placement import desktop_plan
 from external_sensor import EXTERNAL_SLOTS, PROVIDER, inventory_display, sensor_binding
 from history_store import DEFAULT_METRICS
+from top_bar_config import screen_defaults
 from installer import set_autostart
 from layout_assist import (
     align_layout,
@@ -225,6 +226,42 @@ class Controller(WorkspaceTools):
         value["top_bar"][field] = selected
         self.edit(value, merge_key=("top_bar", field))
 
+    @Slot(str, str, str, "QVariant", result=bool)
+    def editScreenLayout(self, screen, item, field, selected):
+        if screen not in {row["id"] for row in self._top_bar_screens()}:
+            return False
+        value = copy.deepcopy(self._draft)
+        layouts = value["top_bar"].setdefault("screen_layouts", {})
+        spec = layouts.get(screen)
+        if field == "enabled" and type(selected) is bool:
+            if selected:
+                layouts.setdefault(screen, screen_defaults(value))
+            else:
+                layouts.pop(screen, None)
+        elif spec is None:
+            return False
+        elif field in ("height", "spacing", "glass_transparency"):
+            if type(selected) is float and selected.is_integer():
+                selected = int(selected)
+            spec[field] = selected
+        else:
+            entries = spec["entries"]
+            entry = next((row for row in entries if row["id"] == item), None)
+            if entry is None:
+                return False
+            if field in ("visible", "placement"):
+                entry[field] = selected
+            elif field == "move" and selected in (-1, 1):
+                index = entries.index(entry)
+                after = index + int(selected)
+                if not 0 <= after < len(entries):
+                    return False
+                entries.insert(after, entries.pop(index))
+            else:
+                return False
+        merge = ("screen", screen, field) if field in ("spacing", "glass_transparency") else None
+        return self.edit(value, merge_key=merge)
+
     @Slot(str, bool, result=bool)
     def setTopBarScreenSelected(self, identifier, selected):
         """One checkbox edit; only native inventory IDs or stored offline IDs."""
@@ -407,7 +444,7 @@ class Controller(WorkspaceTools):
         return self.edit(value)
 
     @Slot(str, str, str, result=bool)
-    def placeLiveTopBarMetric(self, identifier, before_identifier, placement):
+    def placeLiveTopBarMetric(self, identifier, before_identifier, placement, screen=None):
         """Direct bar dragging commits only its order, preserving other editors."""
         if self._draft["top_bar"] != self._saved["top_bar"]:
             self.set_status("请先应用顶部栏的修改，再拖动实时顶部栏。")
@@ -415,18 +452,29 @@ class Controller(WorkspaceTools):
         if placement not in ("left", "right") or identifier == before_identifier:
             return False
         value = copy.deepcopy(self._saved)
-        items = value["top_bar"]["items"]
-        item = next((row for row in items if row["id"] == identifier), None)
-        before = next((row for row in items if row["id"] == before_identifier), None)
-        if item is None or (before_identifier and (before is None or before["prefs"]["placement"] != placement)):
+        bar = value["top_bar"]
+        layout = bar.get("screen_layouts", {}).get(screen)
+        if screen is not None and layout is None:
+            return False
+        items = layout["entries"] if layout else bar["items"]
+
+        def prefs(row):
+            return row if layout else row["prefs"]
+
+        def locate(key):
+            return next((row for row in items if row["id"] == key and row.get("visible", True)), None)
+
+        item, before = locate(identifier), locate(before_identifier)
+        if item is None or (before_identifier and (before is None or prefs(before)["placement"] != placement)):
             return False
         items.remove(item)
-        item["prefs"]["placement"] = placement
+        prefs(item)["placement"] = placement
         if before is not None:
             items.insert(items.index(before), item)
         else:
-            index = max((i for i, row in enumerate(items) if row["prefs"]["placement"] == placement), default=len(items)-1)
-            items.insert(index+1, item)
+            index = max((i for i, row in enumerate(items) if prefs(row)["placement"] == placement),
+                        default=len(items) - 1)
+            items.insert(index + 1, item)
         try:
             value = validate(value)
             save(value)
@@ -769,7 +817,8 @@ class Controller(WorkspaceTools):
                     group_label=translate(group_label, language),
                     gauge_supported=can_gauge(meta),
                     pair_supported=bool(channels),
-                    history_recordable=metric in DEFAULT_METRICS or meta.get("scope") in ("gpus", "networks"),
+                    history_recordable=(metric in DEFAULT_METRICS or meta.get("scope") in ("gpus", "networks", "storages")
+                                        or (meta.get("scope") == "disks" and prefs.get("disk_target", "all") != "all")),
                     paired_rows=paired,
                     history_samples=min(40, len(self._history)),
                     history_times=sample_times if include_history else [],
@@ -994,7 +1043,8 @@ class Controller(WorkspaceTools):
         present = {row["id"] for row in rows}
         rows.extend(
             dict(id=identifier, label=identifier + " · " + self.tr("未连接"))
-            for identifier in self._draft["top_bar"]["screens"]
+            for identifier in dict.fromkeys([*self._draft["top_bar"]["screens"],
+                                             *self._draft["top_bar"].get("screen_layouts", {})])
             if identifier not in present
         )
         return rows

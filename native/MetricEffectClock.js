@@ -14,7 +14,7 @@ function glyphParts(source) {
 var source = 'import QtQuick; QtObject { id: clock; objectName: "metricEffectClock";'
     + ' property int subscriberCount: 0; property bool frameDriven: false; property bool enabled: false;'
     + ' property real refreshRate: 60; property bool quiet: false; property bool leader: false;'
-    + ' readonly property bool useFrameDriver: !clock.quiet && clock.frameDriven && clock.refreshRate <= 60.5;'
+    + ' readonly property bool useFrameDriver: clock.frameDriven;'
     + ' readonly property int backgroundInterval: clock.quiet ? 83 : clock.refreshRate > 60.5 ? 50 : 34;'
     + ' property double currentTime: Date.now(); property double lastWallTime: Date.now();'
     + ' signal tick(double now); signal retiring(); signal quietTick(double wall);'
@@ -33,12 +33,12 @@ var source = 'import QtQuick; QtObject { id: clock; objectName: "metricEffectClo
     + ' onUseFrameDriverChanged: { lastWallTime = Date.now() }'
     + ' Component.onDestruction: retiring() }';
 
-// Inactive bars in the same engine share one 12 Hz timer. A clock never
+// Idle bars without rotors share one 12 Hz timer. A clock never
 // outlives its original QQuickWindow, even when the leader is destroyed.
 function elect() {
     var found = false;
     windows.forEach(function(entry) {
-        var selected = !found && entry.clock.quiet && entry.clock.enabled;
+        var selected = !found && entry.clock.quiet && entry.clock.enabled && !entry.clock.useFrameDriver;
         entry.clock.leader = selected;
         if (selected) found = true;
     });
@@ -46,7 +46,7 @@ function elect() {
 
 function quietTick(now) {
     windows.forEach(function(entry) {
-        if (!entry.retired && entry.clock.enabled && entry.clock.quiet) entry.clock.advance(now);
+        if (!entry.retired && entry.clock.enabled && entry.clock.quiet && !entry.clock.useFrameDriver) entry.clock.advance(now);
     });
 }
 
@@ -87,9 +87,10 @@ function notify(entry, now) {
     // thermal channels at their previous bounded background cadence instead
     // of multiplying every icon's work on high-refresh-rate displays.
     var backgroundElapsed = now - entry.lastBackground;
-    var backgroundDue = !entry.clock.frameDriven || backgroundElapsed >= 34;
+    var interval = entry.clock.backgroundInterval;
+    var backgroundDue = !entry.clock.useFrameDriver || backgroundElapsed >= interval;
     if (backgroundDue) entry.lastBackground = entry.clock.frameDriven
-        ? now - backgroundElapsed % 34 : now;
+        ? now - backgroundElapsed % interval : now;
     var snapshot = entry.listeners;
     for (var index = 0; index < snapshot.length; index++) {
         if (entry.retired) break;
@@ -113,6 +114,7 @@ function subscribe(host, callback, everyFrame) {
         clock.tick.connect(function(now) { notify(entry, now); });
         clock.quietTick.connect(quietTick);
         clock.enabledChanged.connect(elect);
+        clock.useFrameDriverChanged.connect(elect);
         clock.retiring.connect(function() { retire(entry, false); });
     }
     var listener = {entry: entry, callback: callback, active: true, everyFrame: everyFrame === true};

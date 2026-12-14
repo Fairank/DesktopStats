@@ -46,7 +46,7 @@ from modern_menu import set_action_icon
 from native_card import ui_font
 from skin_styles import GLASS_SKINS, effective_skin, glass_options, palette
 from stats_config import ASSETS
-from top_bar_config import top_bar_style
+from top_bar_config import screen_rows, screen_style, top_bar_style
 from top_bar_layout import MetricItem, PixelRect, plan_top_bar, present_metric
 
 OVERFLOW = "__overflow__"
@@ -597,7 +597,10 @@ class BarViewState(QObject):
     @Slot(str, str, str, result=bool)
     def moveMetric(self, item, before, placement):
         self._clear_operation()
-        moved = self.manager.move_metric(item, before, placement)
+        if self._host_id in getattr(self.manager, "_config", {}).get("top_bar", {}).get("screen_layouts", {}):
+            moved = self.manager.move_metric(item, before, placement, screen=self._host_id)
+        else:
+            moved = self.manager.move_metric(item, before, placement)
         if not moved:
             message = getattr(self.manager.controller, "status", "")
             self._operation_message = message if isinstance(message, str) and message else self.tr("未能保存，请重试")
@@ -651,6 +654,7 @@ class Host:
     geometry_key: object = None
     geometry: object = None
     material_bridge: object = None
+    foreground_hidden: bool = False
 
 
 class NativeBarEvents(QAbstractNativeEventFilter):
@@ -673,7 +677,8 @@ class NativeBarEvents(QAbstractNativeEventFilter):
 class TopBarManager(QObject):
     """One reserved host per selected screen, one optional shared details window."""
 
-    def __init__(self, runtime, *, adapter=None, window_factory=None):
+    def __init__(self, runtime, *, adapter=None, window_factory=None,
+                 fullscreen_guard_factory=None):
         super().__init__(runtime if isinstance(runtime, QObject) else None)
         self.runtime, self.app, self.controller = runtime, runtime.app, runtime.controller
         self.adapter = adapter if adapter is not None else WindowsTopBarAdapter()
@@ -698,7 +703,16 @@ class TopBarManager(QObject):
         self._shell_identity, self._shell_identity_observed = None, False
         self._shell_notice_serial = 0
         self._dispatching_fullscreen = False
+        self._fullscreen_guard_factory = fullscreen_guard_factory
+        self._fullscreen_guard = None
+        self._fullscreen_guard_error = None
+        self._foreground_hidden_screens = frozenset()
+        self._foreground_timer = QTimer(self)
+        self._foreground_timer.setSingleShot(True)
+        self._foreground_timer.setInterval(0)
+        self._foreground_timer.timeout.connect(self._foreground_visibility_changed)
         self._filter, self._filter_installed, self._menu = NativeBarEvents(self), False, None
+        self._menu_host_id = None
         self._refresh_timer = QTimer(self)
         self._refresh_timer.setSingleShot(True)
         self._refresh_timer.setInterval(50)
@@ -872,6 +886,7 @@ class TopBarManager(QObject):
             hosts.append(dict(
                 screen_id=screen_id,
                 visible=bool(visible() if callable(visible) else getattr(host.window, "visible", False)),
+                fullscreen_hidden=bool(host.foreground_hidden),
                 width=host.window.width(), height=host.window.height(),
                 visible_metric_count=len(host.state._rows), overflow_count=len(host.overflow_ids),
                 material=dict(host.state._material_reports.get("bar", {})),
@@ -891,6 +906,11 @@ class TopBarManager(QObject):
             paused=self.paused,
             native_blur_verified=False,
             hosts=hosts,
+            fullscreen_avoidance=dict(
+                active=self._fullscreen_guard is not None,
+                hidden_screens=sorted(self._foreground_hidden_screens),
+                error=self._fullscreen_guard_error or getattr(self._fullscreen_guard, "failure", None),
+            ),
         )
         self.controller.set_top_bar_status(report)
 
@@ -959,6 +979,10 @@ class TopBarManager(QObject):
                 self._status("unavailable", "顶部状态栏仅可在 Windows 桌面模式使用。")
                 return
             targets, missing = self._targets(bar)
+            if targets:
+                self._ensure_fullscreen_guard()
+            else:
+                self._stop_fullscreen_guard()
             self._coating = self.adapter.coating_allowed()
             self._style = copy.deepcopy(self._preview_style) if self._preview_style is not None else top_bar_style(config)
             names = {identifier for identifier, screen in targets}
@@ -1007,6 +1031,8 @@ class TopBarManager(QObject):
             if self.hosts and not self._filter_installed and not self._injected:
                 self.app.installNativeEventFilter(self._filter)
                 self._filter_installed = True
+            if not self.hosts:
+                self._stop_fullscreen_guard()
             state = "ready" if self.hosts else "missing_screen"
             if self._errors:
                 state = "partial" if self.hosts else "failed"
@@ -1040,7 +1066,7 @@ class TopBarManager(QObject):
         if self.closed or self.paused:
             raise AppBarError("Top bar stopped before preparing its own window")
         state = BarViewState(self, native_id, screen)
-        state._config = self._style
+        state._config = screen_style(self._style, self._config.get("top_bar", {}).get("screen_layouts", {}).get(state._host_id))
         state._coating = self._coating
         window = self._make_window("bar", state, screen, False)
         # A host created after a pending Shell broadcast is already registered
@@ -1285,6 +1311,147 @@ class TopBarManager(QObject):
         except Exception:
             return None  # Unknown identity cannot invalidate a fullscreen guard.
 
+    def _ensure_fullscreen_guard(self):
+        if self._fullscreen_guard is not None:
+            if getattr(self._fullscreen_guard, "closed", False):
+                self._stop_fullscreen_guard()
+                if self._fullscreen_guard is not None:
+                    raise AppBarError("Fullscreen listener cleanup is incomplete")
+            else:
+                return
+        if self._fullscreen_guard_factory is None and not self._native_windows():
+            return
+        factory = self._fullscreen_guard_factory
+        if factory is None:
+            from fullscreen_guard import FullscreenGuard
+
+            factory = FullscreenGuard
+        guard = factory(self._queue_foreground_visibility)
+        self._fullscreen_guard = guard
+        guard.start()
+
+    def _queue_foreground_visibility(self):
+        # OUTOFCONTEXT WinEvents arrive on this GUI thread. Never manipulate
+        # an HWND from the native callback; one queued turn merges event bursts.
+        if (not self.closed and not self.paused and self._fullscreen_guard is not None
+                and not self._foreground_timer.isActive()):
+            self._foreground_timer.start()
+
+    def _invalidate_foreground_visibility(self):
+        guard = self._fullscreen_guard
+        if guard is not None:
+            guard.invalidate()
+            self._queue_foreground_visibility()
+
+    def _read_foreground_visibility(self):
+        guard = self._fullscreen_guard
+        if guard is None:
+            self._foreground_hidden_screens = frozenset()
+            return
+        monitors = {
+            name: host.binding.monitor for name, host in self.hosts.items()
+            if not host.closing and host.binding is not None
+        }
+        try:
+            self._foreground_hidden_screens = guard.blocked(monitors)
+            self._fullscreen_guard_error = None
+        except Exception as error:
+            # A failed fact read must never reveal a bar over an unknown game.
+            self._fullscreen_guard_error = type(error).__name__
+            self._foreground_hidden_screens = frozenset(monitors)
+
+    def _apply_host_visibility(self, host, *, query=True, force=False):
+        if self._fullscreen_guard is None:
+            if force:
+                self.adapter.show(host.binding, activate=False)
+            return
+        binding = host.binding
+
+        def current():
+            return (not self.closed and not self.paused and not host.closing
+                    and self.hosts.get(host.state._host_id) is host
+                    and host.binding is binding)
+
+        if not current():
+            return
+        if query:
+            self._read_foreground_visibility()
+        if not current():
+            return
+        hidden = host.state._host_id in self._foreground_hidden_screens
+        changed = hidden != host.foreground_hidden
+        host.foreground_hidden = hidden
+        if hidden:
+            if changed:
+                # An earlier explicit pin must yield as well. Incrementing
+                # the detail serial invalidates any in-flight publication.
+                if (self._pending_hover and self._pending_hover[0] == host.state._host_id
+                        or self._detail_request_host == host.state._host_id
+                        or self._panel and self._panel["host"] is host):
+                    self.close_panel()
+                if self._menu_host_id == host.state._host_id:
+                    self._close_menu()
+            if changed or force:
+                self.adapter.hide(binding)  # Both QWindow and native visibility.
+        elif changed or force:
+            material = host.material_bridge
+            self.adapter.show(binding, activate=False)
+            if (changed and current() and not host.foreground_hidden
+                    and host.material_bridge is material and material is not None):
+                material.request("composition_changed")
+
+    def refresh_materials(self, reason="composition_changed"):
+        """Recover only current owned surfaces through their existing gates."""
+        panel = self._panel
+        panel_identity = tuple(panel.get(key) for key in ("host", "window", "binding", "material_bridge")) if panel else None
+        for host in tuple(self.hosts.values()):
+            if self.closed or self.paused or self._closing:
+                return
+            material, binding = host.material_bridge, host.binding
+            if (not host.closing and binding is not None and material is not None
+                    and self.hosts.get(host.state._host_id) is host):
+                material.request(reason)
+        if self.closed or self.paused or self._closing or panel is None or self._panel is not panel:
+            return
+        host, window, binding, material = panel_identity
+        if (not host.closing and self.hosts.get(host.state._host_id) is host
+                and binding is not None and material is not None
+                and panel.get("host") is host and panel.get("window") is window
+                and panel.get("binding") is binding and panel.get("material_bridge") is material):
+            material.request(reason)
+
+    def _foreground_visibility_changed(self):
+        if self.closed or self.paused or self._fullscreen_guard is None:
+            return
+        self._read_foreground_visibility()
+        for name, host in tuple(self.hosts.items()):
+            try:
+                self._apply_host_visibility(host, query=False)
+            except Exception as error:
+                self._errors.append(name + ": " + str(error))
+                if self.hosts.get(name) is host:
+                    self._drop(name)
+        if not self.hosts:
+            self._stop_fullscreen_guard()
+        state, reason, missing = self._reported_status
+        self._status("partial" if self._errors and self.hosts else
+                     "failed" if self._errors else state, reason, missing)
+
+    def _stop_fullscreen_guard(self):
+        self._foreground_timer.stop()
+        guard = self._fullscreen_guard
+        if guard is not None:
+            try:
+                complete = guard.close()
+            except Exception as error:
+                self._errors.append("fullscreen guard cleanup: " + str(error))
+            else:
+                if complete is False:
+                    self._errors.append("fullscreen guard cleanup is incomplete")
+                else:
+                    self._fullscreen_guard = None
+        self._foreground_hidden_screens = frozenset()
+
     def _sync_host(self, host, *, shell_recreated=False, invalidate_fullscreen=False,
                    fullscreen=None, shell_epoch=None):
         binding = host.binding
@@ -1306,7 +1473,8 @@ class TopBarManager(QObject):
             self._shell_identity_observed = True
         if not current():
             return
-        height = self._config["top_bar"]["height"]
+        bar = self._config["top_bar"]
+        height = bar.get("screen_layouts", {}).get(host.state._host_id, bar)["height"]
         if shell_recreated:
             if (invalidate_fullscreen
                     and getattr(host, "fullscreen_notice_serial", -1) < self._shell_notice_serial):
@@ -1334,6 +1502,8 @@ class TopBarManager(QObject):
                 and height == host.applied_height
             ):
                 self._layout(host)
+                if getattr(self, "_fullscreen_guard", None) is not None:
+                    self._apply_host_visibility(host)
                 return
             result = host.session.relayout(binding.monitor, dpi=binding.dpi, height_dip=height)
         if not current():
@@ -1359,7 +1529,10 @@ class TopBarManager(QObject):
                 raise AppBarError("Could not update AppBar fullscreen order")
         if not current():
             return
-        self.adapter.show(binding, activate=False)
+        if getattr(self, "_fullscreen_guard", None) is not None:
+            self._apply_host_visibility(host, force=True)
+        else:
+            self.adapter.show(binding, activate=False)
 
     @staticmethod
     def _cached(cache, key, create, maximum):
@@ -1442,12 +1615,15 @@ class TopBarManager(QObject):
         if host.rect is None or not current():
             return
         state, rect = host.state, host.rect
-        spacing = float(self._config.get("top_bar", {}).get("spacing", 12))
+        bar = config["top_bar"]
+        layout = bar.get("screen_layouts", {}).get(state._host_id)
+        sizing = layout or bar
+        spacing = float(sizing.get("spacing", 12))
         dpi, scale = host.binding.dpi, host.binding.dpi / 96
         language = self._config.get("language", "en")
         family = ui_font(language)
         items, rows = [], []
-        for row in self._rows:
+        for row in screen_rows(self._rows, layout):
             value = dict(row)
             short = row.get("bar_label") or self._cached(
                 self._short_labels, (row["metric"], row["label"], language),
@@ -1465,12 +1641,12 @@ class TopBarManager(QObject):
             rows.append(value)
         # The reservation may be shifted by another AppBar; plan from its exact
         # final rectangle rather than the monitor top or Qt's global coordinates.
-        geometry_key = (rect, dpi, self._config["top_bar"]["height"], spacing,
+        geometry_key = (rect, dpi, sizing["height"], spacing,
                         tuple((item.id, item.measured_width_dip, item.placement) for item in items))
         geometry_changed = host.geometry_key != geometry_key
         if geometry_changed:
             host.geometry = plan_top_bar(rect, dpi=dpi, items=items,
-                                         height_dip=self._config["top_bar"]["height"],
+                                         height_dip=sizing["height"],
                                          gap_dip=spacing)
             host.geometry_key = geometry_key
         plan = host.geometry
@@ -1514,16 +1690,16 @@ class TopBarManager(QObject):
         state._overflow = relative(plan.overflow_hit) if plan.overflow_hit else None
         state._overflow_count = len(plan.overflow_ids)
         state._panel_maximum = max(100, min(480, host.binding.work.height / scale - 16))
-        state._config = self._style
+        state._config = screen_style(self._style, self._config.get("top_bar", {}).get("screen_layouts", {}).get(state._host_id))
         state._coating = self._coating if state._policy_allowed is None else state._policy_allowed
         state._spacing = spacing
         host.overflow_ids = plan.overflow_ids
         current_view = (state._menu, state._overflow, state._overflow_count,
                         state._panel_maximum, state._config, state._coating, state._spacing)
         if current_view != prior_view or not state._colors or refresh_changed:
-            state._colors = palette(effective_skin(self._style), self._style.get("theme") == "dark",
+            state._colors = palette(effective_skin(state._config), state._config.get("theme") == "dark",
                                     self._style.get("opacity", 94), frosted=state._coating,
-                                    **glass_options(self._style))
+                                    **glass_options(state._config))
             state.changed.emit()
         if not current():
             return
@@ -1564,10 +1740,10 @@ class TopBarManager(QObject):
             if self.hosts.get(host.state._host_id) is not host or host.closing:
                 continue
             state, previous = host.state, host.state._config
-            state._config = self._style
-            state._colors = palette(effective_skin(self._style), self._style.get("theme") == "dark",
+            state._config = screen_style(self._style, self._config.get("top_bar", {}).get("screen_layouts", {}).get(state._host_id))
+            state._colors = palette(effective_skin(state._config), state._config.get("theme") == "dark",
                                     self._style.get("opacity", 94), frosted=state._coating,
-                                    **glass_options(self._style))
+                                    **glass_options(state._config))
             state.changed.emit()
             if self.closed or self.paused or self._style is not selected:
                 return
@@ -1630,11 +1806,13 @@ class TopBarManager(QObject):
         if self._panel:
             self._detail_data(self._panel["host"], self._panel["item"], self._panel["pinned"])
 
-    def move_metric(self, item, before, placement):
+    def move_metric(self, item, before, placement, screen=None):
         valid = {row["id"] for row in self._rows}
         if item not in valid or before and before not in valid or placement not in ("left", "right"):
             return False
         move = getattr(self.controller, "placeLiveTopBarMetric", None)
+        if screen is not None:
+            return bool(move(item, before, placement, screen=screen)) if callable(move) else False
         return bool(move(item, before, placement)) if callable(move) else False
 
     def _rows_tick(self):
@@ -1759,7 +1937,8 @@ class TopBarManager(QObject):
             selected = dict(id=item, label="Codex", value="", codex=True,
                             account=CODEX_ROWS.index(item)-1, overflow=False)
         elif item == OVERFLOW:
-            items = [dict(row) for row in self._rows if row["id"] in host.overflow_ids]
+            layout = self._config["top_bar"].get("screen_layouts", {}).get(host.state._host_id)
+            items = [dict(row) for row in screen_rows(self._rows, layout) if row["id"] in host.overflow_ids]
             selected = dict(
                 id=OVERFLOW,
                 label=host.state.tr("更多指标"),
@@ -1803,6 +1982,12 @@ class TopBarManager(QObject):
             return "host_replaced"
         if host.binding is None:
             return "binding_missing"
+        if getattr(self, "_fullscreen_guard", None) is not None:
+            self._read_foreground_visibility()
+            if host.state._host_id in self._foreground_hidden_screens:
+                return "fullscreen"
+        if getattr(host, "foreground_hidden", False):
+            return "fullscreen"
         return None
 
     def _details_allowed(self, host):
@@ -2110,6 +2295,12 @@ class TopBarManager(QObject):
 
     def menu(self, host_id):
         host = self.hosts.get(host_id)
+        if getattr(self, "_fullscreen_guard", None) is not None:
+            self._read_foreground_visibility()
+            if host_id in self._foreground_hidden_screens:
+                return
+        if host is not None and getattr(host, "foreground_hidden", False):
+            return
         if self.closed or host is None:
             return
         self.close_panel()
@@ -2120,6 +2311,7 @@ class TopBarManager(QObject):
             return
         config = self._config or self.controller._saved
         self._menu = QMenu(theme=config.get("theme", "light"), language=config.get("language", "zh-CN"))
+        self._menu_host_id = host_id
         tr = self.hosts[host_id].state.tr
         settings = self._menu.addAction(tr("顶部状态栏设置"), self.open_settings)
         set_action_icon(settings, "sliders-horizontal")
@@ -2133,6 +2325,7 @@ class TopBarManager(QObject):
 
     def _close_menu(self):
         menu, self._menu = self._menu, None
+        self._menu_host_id = None
         if menu is not None:
             menu.close()
             menu.deleteLater()
@@ -2182,12 +2375,16 @@ class TopBarManager(QObject):
                 flags["fullscreen_notice"] = self._shell_notice_serial
                 if bool(lparam) and previous is not True:
                     self._fullscreen_enter(host)
+                if getattr(self, "_fullscreen_guard", None) is not None:
+                    self._invalidate_foreground_visibility()
         elif message == WM_ACTIVATE:
             flags["activation"] = bool(wparam & 0xFFFF)
         elif message == WM_WINDOWPOSCHANGED:
             flags["window_position"] = True
         elif message in (WM_DPICHANGED, WM_DISPLAYCHANGE):
             flags["position"] = True
+            if getattr(self, "_fullscreen_guard", None) is not None:
+                self._invalidate_foreground_visibility()
         elif message == WM_NCDESTROY:
             flags["destroyed"] = True
         else:
@@ -2320,6 +2517,7 @@ class TopBarManager(QObject):
         self._dispose(host)
 
     def _close_hosts(self):
+        self._stop_fullscreen_guard()
         self._detail_compile_timer.stop()
         self._close_menu()
         self.close_panel()
@@ -2353,7 +2551,7 @@ class TopBarManager(QObject):
             delete()
 
     def close(self):
-        if self._closing or self.closed and not self.retired:
+        if self._closing or (self.closed and not self.retired and self._fullscreen_guard is None):
             return
         # Native hide/clear can synchronously dispatch Qt callbacks. Close the
         # admission gate first, while retained leases stay valid for cleanup.
@@ -2371,8 +2569,8 @@ class TopBarManager(QObject):
                 self.app.removeNativeEventFilter(self._filter)
                 self._filter_installed = False
             self._status(
-                "failed" if self.retired else "disabled",
-                "顶部状态栏清理未完成。" if self.retired else "",
+                "failed" if self.retired or self._fullscreen_guard is not None else "disabled",
+                "顶部状态栏清理未完成。" if self.retired or self._fullscreen_guard is not None else "",
             )
         finally:
             self._closing = False

@@ -1,8 +1,16 @@
 # Desktop Stats for Windows
 
-## 0.26.0-preview.24
+## 0.26.0-preview.25
 
-Download the [Windows x64 package](https://github.com/Fairank/DesktopStats/releases/tag/v0.26.0-preview.24), verify it against the accompanying SHA256SUMS file and extract the entire archive. Save pending edits, exit the previous instance from the tray and run DesktopStats/Install.cmd.
+The History page can display a local day from the configured retention window. The oldest available day may be partial. Choose up to three additional metrics. Lines with different units use separate scales mapped to 0–100%. A constant line sits at the midpoint. Hover to see the original values. Summary statistics use the primary metric. Missing observations remain blank.
+
+In top bar options, select a display and enable its independent layout. Choose visible metrics from the common list and customize order, side, sizing and transparency. Apply to save. Turning this off restores the shared layout. Windows display names and physical disk numbers can change after reconnection or hardware replacement.
+
+NVMe lifetime data comes from the [Windows health log](https://learn.microsoft.com/en-us/windows/win32/api/nvme/ns-nvme-nvme_health_info_log). Transfer latency uses Windows Performance Data Helper. Idle or unavailable intervals stay blank. [Interface link rates](https://learn.microsoft.com/en-us/windows-hardware/drivers/network/mib-if-row2) describe the reported connection. Discards are local interface counters. No network probes are sent.
+
+## Installation
+
+Use the Windows x64 package for this version, verify it against the accompanying SHA256SUMS file and extract the entire archive. Save pending edits, exit the previous instance from the tray and run DesktopStats/Install.cmd.
 
 - Open the top bar options to enable **Codex status**. Hover over the icon or a profile to inspect activity. Click to pin the panel and switch between profiles or concurrent tasks. Press Escape to close it.
 - The optional view reads local task metadata and asks the installed Codex CLI for account details and available limits. Quota refresh runs about every 30 minutes or on demand. A quiet task may still be running. The panel only reports an overload retry when the local log records it.
@@ -71,9 +79,9 @@ Menu-bar detail windows prepare their retained native material while hidden, the
 
 ### 历史记录、场景与诊断
 
-**历史记录** 直接选择指标及设备，再切换 10 分钟、1 小时或 24 小时。右上角可独立暂停记录，不影响实时读数；暂停保留已有记录。清空需要再次确认，作用于本机全部历史，不能撤销。顶部栏详情中的时钟按钮可直达对应指标与设备的历史；未纳入记录的通道不显示该入口。
+**历史记录** 选择指标及设备后，可以切换最近 10 分钟、1 小时或 24 小时，也可选择保留期内的本地日期。添加最多三个对比指标，所有曲线共用时间轴。右上角可独立暂停记录，不影响实时读数；暂停保留已有记录。清空需要再次确认，作用于本机全部历史，不能撤销。顶部栏详情中的时钟按钮可直达对应指标与设备的历史；未纳入记录的通道不显示该入口。
 
-目前记录 CPU、内存、电池、已支持的功率与风扇指标，以及明确设备标识的显卡和网卡通道。扩展采集器和磁盘通道暂未纳入持久历史。设备断开后仍保留已经选择的历史，不自动混入另一设备。数据库位于独立用户数据目录的 `sensor-history.sqlite3`，不上传；磁盘上的设备标识采用哈希，不写设备名称或地址。
+目前记录 CPU、内存、电池、已支持的功率与风扇指标，以及按设备区分的显卡、网卡、磁盘读写与 NVMe 健康数据。仅在对应来源采样时记录。磁盘编号可能在更换设备后被系统重新使用。扩展采集器和卷容量尚未纳入持久历史。设备断开后仍保留已经选择的历史，不自动混入另一设备。数据库位于独立用户数据目录的 `sensor-history.sqlite3`，不上传；磁盘上的设备标识采用哈希，不写设备名称或地址。
 
 折线连接实际区间均值，不使用平滑曲线；每段细线保留真实最低值到峰值，悬停可查看具体时间、均值及范围。刷新时保持固定时间分组，避免旧样本仅因时间窗移动就重新混成不同均值；首尾分组仍裁剪到查询范围。空白代表缺测，零仍是有效读数。数据按来源时间戳去重，缓存重复读取不算新样本。一秒桶保留一小时，分钟汇总保留七天；正常写盘最多每秒一个批次。页面最多约每两秒查询一次，不随每个快速采样事件反复绘制。存储失败会保留错误和有界内存缓冲，实时采样继续运行；退出时尝试保存剩余记录。
 

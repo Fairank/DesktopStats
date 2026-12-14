@@ -1,5 +1,6 @@
 """Qt-facing history, scene and diagnostic actions, isolated from native windows."""
 import copy
+from datetime import date, datetime, timedelta
 import hashlib
 import json
 import logging
@@ -64,6 +65,7 @@ class WorkspaceTools(QObject):
             if self._history_backend is None:
                 self._history_backend = HistoryStore(
                     BASE / "sensor-history.sqlite3", flush_interval=5,
+                    scopes=("gpus", "networks", "disks", "storages"),
                     retention_days=self._saved.get("history_retention_days", 7))
             return self._history_backend
 
@@ -128,7 +130,7 @@ class WorkspaceTools(QObject):
 
         for metric in DEFAULT_METRICS:
             append(metric)
-        for scope in ("gpus", "networks"):
+        for scope in ("gpus", "networks", "disks", "storages"):
             devices = dict(self._devices.get(scope, {}))
             if scope == "gpus" and not devices:
                 devices = {"0": dict(label="GPU 0")}
@@ -147,6 +149,29 @@ class WorkspaceTools(QObject):
 
     @Slot(str, str, result="QVariantMap")
     def historyQuery(self, identifier, period):
+        return self._series(identifier, period)
+
+    @Slot("QVariantList", str, result="QVariantList")
+    def historyCompare(self, identifiers, period):
+        """Keep every series on the same absolute buckets, even across a minute boundary."""
+        if not 1 <= len(identifiers) <= 4 or any(type(key) is not str for key in identifiers):
+            return []
+        now = time.time()
+        return [self._series(key, period, end=now) for key in dict.fromkeys(identifiers)]
+
+    def _series(self, identifier, period, end=None):
+        window = {} if end is None else dict(end=end)
+        if period.startswith("day:"):
+            try:
+                day = date.fromisoformat(period[4:])
+                if not 0 <= (date.today() - day).days <= self.historyRetentionDays:
+                    raise ValueError("Day out of range")
+                midnight = datetime.combine(day, datetime.min.time())
+                window = dict(calendar_start=int(midnight.timestamp()),
+                              end=int((midnight + timedelta(days=1)).timestamp()))
+                period = "24h"
+            except (ValueError, OverflowError, OSError):
+                return dict(state="error", detail=self.tr("请选择有效的指标与时间范围。"), points=[])
         if identifier not in self._history_choices:
             self.historyMetricChoices
         choice = self._history_choices.get(identifier)
@@ -154,7 +179,7 @@ class WorkspaceTools(QObject):
             return dict(state="error", detail=self.tr("请选择有效的指标与时间范围。"), points=[])
         metric, scope, device = choice
         try:
-            response = self._store().query(metric, period, scope=scope, device_id=device)
+            response = self._store().query(metric, period, scope=scope, device_id=device, **window)
         except (OSError, ValueError, RuntimeError) as error:
             logging.warning("History query unavailable: %s", type(error).__name__)
             return dict(state="error", detail=self.tr("无法读取历史记录"), points=[])
@@ -184,8 +209,12 @@ class WorkspaceTools(QObject):
         scope = METRICS.get(metric, {}).get("scope") or ""
         target = ""
         eligible = metric in DEFAULT_METRICS
-        if scope in ("gpus", "networks"):
-            target = prefs.get(SCOPE_FIELDS[scope]) or ("0" if scope == "gpus" else "auto")
+        if scope in ("gpus", "networks", "disks", "storages"):
+            target = prefs.get(SCOPE_FIELDS[scope])
+            if not target and scope in ("gpus", "networks"):
+                target = "0" if scope == "gpus" else "auto"
+            if scope == "disks" and target == "all":
+                target = None
             if scope == "networks" and target == "auto":
                 target = self._data.get("network_active")
             eligible = type(target) in (str, int) and bool(str(target))

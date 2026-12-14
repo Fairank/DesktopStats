@@ -78,6 +78,7 @@ def validate_top_bar(value):
         "enabled", "ai_status", "power_summary",
         "monitor_mode",
         "screens",
+        "screen_layouts",
         "height",
         "spacing",
         "items",
@@ -126,7 +127,7 @@ def validate_top_bar(value):
         if any(not screen for screen in screens) or len(set(screens)) != len(screens):
             raise ValueError("顶部栏显示器设置不正确")
     if "items" not in value:
-        return out
+        return _with_layouts(out, value)
     items = value["items"]
     if not isinstance(items, list) or len(items) > 64:
         raise ValueError("顶部栏最多添加 64 项指标")
@@ -205,4 +206,55 @@ def validate_top_bar(value):
         if unknown:
             raise ValueError("不支持的顶部栏指标设置")
         out["items"].append(dict(id=identifier, metric=metric, prefs=copy.deepcopy(prefs)))
-    return out
+    return _with_layouts(out, value)
+
+
+def screen_defaults(config):
+    bar = config["top_bar"]
+    return dict(height=bar["height"], spacing=bar["spacing"],
+                glass_transparency=top_bar_style(config).get("glass_transparency", 50),
+                entries=[dict(id=row["id"], visible=True, placement=row["prefs"].get("placement", "right"))
+                         for row in bar["items"]])
+
+
+def _with_layouts(bar, value):
+    # A layout refers to the shared sensor inventory, never a second data source.
+    # Removed metrics disappear and new metrics are appended in the global order.
+    profiles = value.get("screen_layouts", {})
+    if not isinstance(profiles, dict) or len(profiles) > 16:
+        raise ValueError("显示器布局无效")
+    ids = {item["id"] for item in bar["items"]}
+    for key, spec in profiles.items():
+        if (not _target(key) or not isinstance(spec, dict)
+                or set(spec) != {"height", "spacing", "glass_transparency", "entries"}
+                or type(spec["height"]) is not int or spec["height"] not in (28, 32, 40)
+                or type(spec["spacing"]) not in (int, float) or not 4 <= spec["spacing"] <= 24
+                or type(spec["glass_transparency"]) not in (int, float)
+                or not 0 <= spec["glass_transparency"] <= 100
+                or type(spec["entries"]) is not list or len(spec["entries"]) > 64):
+            raise ValueError("显示器布局无效")
+        seen, entries = set(), []
+        for row in spec["entries"]:
+            if (not isinstance(row, dict) or set(row) != {"id", "visible", "placement"}
+                    or type(row["visible"]) is not bool or row["placement"] not in ("left", "right")
+                    or not _target(row["id"]) or row["id"] in seen):
+                raise ValueError("显示器指标无效")
+            seen.add(row["id"])
+            if row["id"] in ids:
+                entries.append(dict(row))
+        entries.extend(dict(id=item["id"], visible=True, placement=item["prefs"].get("placement", "right"))
+                       for item in bar["items"] if item["id"] not in seen)
+        bar.setdefault("screen_layouts", {})[key] = dict(spec, entries=entries)
+    return bar
+
+
+def screen_rows(rows, layout):
+    if not layout:
+        return rows
+    by_id = {row["id"]: row for row in rows}
+    return [dict(by_id[item["id"]], placement=item["placement"]) for item in layout["entries"]
+            if item["visible"] and item["id"] in by_id]
+
+
+def screen_style(style, layout):
+    return dict(style, glass_transparency=layout["glass_transparency"]) if layout else style

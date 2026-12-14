@@ -19,7 +19,21 @@ import time
 from pathlib import Path
 
 SOURCE = "Windows NVMe health"
-FIELDS = ("storage_temp", "storage_spare_percent", "storage_wear_percent")
+FIELDS = ("storage_temp", "storage_spare_percent", "storage_wear_percent",
+          "storage_read_tb", "storage_write_tb", "storage_power_hours")
+
+
+def _counter(log, offset):
+    # NVME_HEALTH_INFO_LOG has little-endian 128-bit counters.
+    value = int.from_bytes(log[offset:offset+16], "little")
+    return value if value != (1 << 128) - 1 else None
+
+
+def _terabytes(log, offset):
+    # Data units are reported in thousands of 512-byte units. A zero field
+    # indicates that the controller does not report the counter.
+    value = _counter(log, offset)
+    return value * 512000 / 1e12 if value else None
 
 
 def decode_health(raw):
@@ -45,6 +59,9 @@ def decode_health(raw):
         storage_temp=kelvin - 273.15 if 223 <= kelvin <= 473 else None,
         storage_spare_percent=log[3] if log[3] <= 100 else None,
         storage_wear_percent=log[5],  # NVMe explicitly permits >100% wear.
+        storage_read_tb=_terabytes(log, 32),
+        storage_write_tb=_terabytes(log, 48),
+        storage_power_hours=_counter(log, 128),
         channel_reasons={
             **({"storage_temp": "invalid_temperature_kelvin"} if not 223 <= kelvin <= 473 else {}),
             **({"storage_spare_percent": "spare_out_of_range"} if log[3] > 100 else {}),
@@ -202,6 +219,9 @@ def parse_reply(payload):
             raise ValueError("invalid_storage_spare")
         if row["storage_wear_percent"] is not None and not 0 <= row["storage_wear_percent"] <= 255:
             raise ValueError("invalid_storage_wear")
+        for key in ("storage_read_tb", "storage_write_tb", "storage_power_hours"):
+            if row[key] is not None and not 0 <= row[key] <= 1e12:
+                raise ValueError("invalid_storage_counter")
         if raw.get("state") not in ("available", "query_failed", "invalid_value"):
             raise ValueError("invalid_storage_channel_state")
         for key in ("state", "api", "reason"):
@@ -215,7 +235,8 @@ def parse_reply(payload):
         row["channel_reasons"] = {key: str(value)[:120] for key, value in reasons.items()}
         if type(raw.get("close_error")) is int:
             row["close_error"] = raw["close_error"]
-        row.update(label="PhysicalDrive" + identifier, source=SOURCE)
+        row.update(label="PhysicalDrive" + identifier, source=SOURCE,
+                   metric_timestamps={field: stamp for field in FIELDS if row[field] is not None})
         if raw.get("state") != "available":
             row.update(dict.fromkeys(FIELDS))
         result[identifier] = row

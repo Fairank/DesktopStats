@@ -509,30 +509,38 @@ Window {id:scene;width:300;height:300;visible:false;color:dark?"#20242b":"#f6f8f
         self.assertFalse(background.property("running"))
         self.find("metricIconAnimation").stop()
 
-    def test_high_refresh_decorations_share_20fps_and_restore_native_driver_at_60(self):
+    def test_rotor_stays_frame_driven_at_all_rates_and_in_quiet_mode(self):
         self.load()
         self.configure("fan", "cpu_fan_rpm", "spin")
         icon = self.find("icon")
         frame = self.find("metricEffectFrameDriver")
         background = self.find("metricEffectBackgroundDriver")
         clock = self.find("metricEffectClock")
-        self.evaluate(icon, "EffectClock.setRefreshRate(clockSubscription,165)")
         self.find("metricIconAnimation").start()
-        self.assertTrue(clock.property("frameDriven"))
-        self.assertFalse(clock.property("useFrameDriver"))
-        self.assertEqual(background.property("interval"), 50)
-        self.assertEqual(self.find("metricIconAnimation").property("interval"), 50)
-        self.assertFalse(frame.property("running"))
-        self.assertTrue(background.property("running"))
-        self.assertTrue(icon.property("animationRunning"))
-        self.evaluate(icon, "EffectClock.setRefreshRate(clockSubscription,119)")
-        self.assertFalse(frame.property("running"))
-        self.assertTrue(background.property("running"))
-        self.evaluate(icon, "EffectClock.setRefreshRate(clockSubscription,60)")
-        self.assertTrue(clock.property("useFrameDriver"))
-        self.assertTrue(frame.property("running"))
-        self.assertFalse(background.property("running"))
+        for hz in (165, 119, 60):
+            self.evaluate(icon, f"EffectClock.setRefreshRate(clockSubscription,{hz})")
+            for quiet in (True, False):
+                self.evaluate(icon, "EffectClock.setQuiet(clockSubscription," + str(quiet).lower() + ")")
+                self.assertTrue(clock.property("useFrameDriver"))
+                self.assertTrue(frame.property("running"))
+                self.assertFalse(clock.property("leader"))
+                self.assertFalse(background.property("running"))
+                self.assertEqual(background.property("interval"), 83 if quiet else 50 if hz > 60 else 34)
         self.find("metricIconAnimation").stop()
+        counts = self.evaluate(icon, """(function() {
+            const entry=clockSubscription.entry, owner=entry.clock;
+            let fast=0,slow=0;
+            const ordinary=EffectClock.subscribe(clockHost,function(){slow++});
+            const rotor=EffectClock.subscribe(clockHost,function(){fast++},true);
+            EffectClock.setQuiet(rotor,true);
+            const base=owner.currentTime;
+            entry.lastBackground=base;
+            for(let i=1;i<=120;i++)owner.tick(base+i*8);
+            EffectClock.unsubscribe(rotor);
+            EffectClock.unsubscribe(ordinary);
+            return [fast,slow].join(",");
+        })()""")
+        self.assertEqual(counts, "120,11")
 
     def test_high_refresh_non_fan_effects_use_the_same_20fps_clock(self):
         self.load()

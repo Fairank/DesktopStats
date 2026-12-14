@@ -27,6 +27,8 @@ def metric_icon(metric: str, preferences=None) -> str:
             'Current': 'voltage', 'Power': 'power', 'Clock': 'frequency',
             'Load': 'grid', 'Level': 'grid',
         }.get(binding['sensor_type'] if binding else '', 'sensors')
+    if metric in ("storage_power_hours", "disk_latency_ms"):
+        return "time"
     parts = str(metric).strip().casefold().split("_")
     words = set(parts)
     for quantities, icon in (

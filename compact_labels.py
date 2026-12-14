@@ -53,6 +53,13 @@ disk_percent|磁盘占用|磁碟用量|Disk used %|ディスク使用率|디스�
 disk_used_gb|已用空间|已用空間|Disk used|使用済み容量|사용 공간|Belegter Platz|Espace utilisé|Esp. usado
 disk_free_gb|可用空间|可用空間|Disk free|空き容量|가용 공간|Freier Platz|Espace libre|Espacio libre
 disk_total_gb|磁盘容量|磁碟容量|Disk total|ディスク容量|디스크 용량|Gesamtplatz|Cap. disque|Cap. disco
+net_rx_link|接收链路|接收鏈路|RX link|受信リンク|수신 링크|RX-Link|Lien RX|Enlace RX
+net_tx_link|发送链路|傳送鏈路|TX link|送信リンク|송신 링크|TX-Link|Lien TX|Enlace TX
+net_discards|丢弃包|捨棄封包|Discards|破棄|폐기|Verworfen|Rejets|Descartes
+disk_latency_ms|盘响应|磁碟回應|Disk latency|応答時間|디스크 지연|Latenz|Latence|Latencia
+storage_read_tb|累计读|累計讀|Total read|総読込|총 읽기|Gelesen|Total lu|Lectura total
+storage_write_tb|累计写|累計寫|Total written|総書込|총 쓰기|Geschrieben|Total écrit|Escritura total
+storage_power_hours|通电时间|通電時間|Power-on|通電時間|사용 시간|Betriebszeit|Durée|Horas
 storage_temp|NVMe 温度|NVMe 溫度|NVMe temp.|NVMe温度|NVMe 온도|NVMe-Temp.|Temp. NVMe|Temp. NVMe
 storage_spare_percent|NVMe 备用|NVMe 備用|NVMe spare|NVMe予備|NVMe 예비|NVMe-Reserve|Réserve NVMe|Reserva NVMe
 storage_wear_percent|NVMe 寿命使用|NVMe 壽命使用|NVMe life used|NVMe寿命使用|NVMe 수명 사용|NVMe verbraucht|Usure NVMe|Vida NVMe usada

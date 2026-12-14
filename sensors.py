@@ -26,7 +26,7 @@ from memory_sensor import SwapReader, swap_memory
 from metrics import METRICS, metric_value, required_sources, variable
 from sensor_channel import SensorChannel
 from stats_config import BASE, load
-from storage_sensor import StorageHealth
+from storage_sensor import FIELDS as STORAGE_FIELDS, StorageHealth
 
 INSPECT_UNTIL = 0
 EXTERNAL_RESCAN = 0
@@ -1043,7 +1043,7 @@ class Sampler:
             data["provider_status"]["battery"] = data["battery_status"]
         data.update(self._call_channel(
             "storage", lambda: self.storage.read("storage" in needed or inspecting), {}))
-        for metric in ("storage_temp", "storage_spare_percent", "storage_wear_percent"):
+        for metric in STORAGE_FIELDS:
             if data.get("storages", {}).get("0", {}).get(metric) is not None:
                 data[metric] = data["storages"]["0"][metric]
                 data["metric_sources"][metric] = "Windows NVMe health"
@@ -1173,7 +1173,7 @@ class Sampler:
             "nvml": ("nvidia", "_nvml_cleanup"),
             "cpu_power": ("cpu_power",),
             "battery": (),
-            "activity": ("_continuous_swap",),
+            "activity": ("_continuous_swap", "activity"),
         }
         channels = getattr(self, "_channels", {})
         for name in cleanup:

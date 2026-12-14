@@ -751,3 +751,19 @@ Windows 明确报告没有电池，这不是权限错误。|Windows 明確報告
 两个方向各自变化；空闲时静止。|兩個方向各自變化；閒置時靜止。|Both directions respond independently; idle directions stay still.|双方向がそれぞれ変化し、通信がない方向は静止します。|각 방향이 독립적으로 변하며 유휴 상태에서는 멈춥니다.|Beide Richtungen reagieren unabhängig; ohne Aktivität bleiben sie ruhig.|Les deux directions réagissent séparément et restent immobiles au repos.|Ambas direcciones cambian de forma independiente y quedan inmóviles sin actividad.
 电量决定填充，充放电决定流向。|電量決定填充，充放電決定流向。|Charge level sets the fill; charging and discharging set the flow.|残量で塗りの量が変わり、充放電で流れる向きが変わります。|배터리 잔량은 채움을, 충전과 방전은 흐름 방향을 정합니다.|Der Ladestand bestimmt die Füllung; Laden und Entladen bestimmen die Flussrichtung.|Le niveau de batterie règle le remplissage, la charge et la décharge le sens du flux.|El nivel de batería determina el relleno; la carga y la descarga determinan el flujo.
 按实际频率变化，不用其他读数代替。|按實際頻率變化，不用其他讀數代替。|Responds to the measured frequency without substituting other readings.|実測した周波数に連動し、ほかの値では代用しません。|측정된 주파수에 반응하며 다른 값으로 대신하지 않습니다.|Reagiert auf die gemessene Frequenz, ohne andere Messwerte einzusetzen.|Réagit à la fréquence mesurée, sans lui substituer d’autres mesures.|Responde a la frecuencia medida sin sustituirla por otras lecturas.
+前一天|前一天|Previous day|前の日|이전 날짜|Vortag|Jour précédent|Día anterior
+后一天|後一天|Next day|次の日|다음 날짜|Folgetag|Jour suivant|Día siguiente
+选择日期|選擇日期|Choose date|日付を選ぶ|날짜 선택|Datum wählen|Choisir la date|Elegir fecha
+＋ 对比指标|＋ 比較指標|＋ Compare metric|＋ 指標を比較|＋ 지표 비교|＋ Werte vergleichen|＋ Comparer|＋ Comparar
+各曲线按自身范围显示相对位置，悬停查看原值。统计值对应主指标。|各曲線以自身範圍顯示相對位置，懸停查看原值。統計值對應主指標。|Each line uses its own range. Hover for readings. Statistics cover the first metric.|各系列の範囲で表示。ポイントで実測値を確認。統計は最初の指標です。|개별 범위로 표시합니다. 마우스로 실제 값을 확인하세요. 통계는 첫 지표 기준입니다.|Eigene Skala je Kurve. Zeiger zeigt Messwerte. Statistik für den ersten Wert.|Échelle propre à chaque courbe. Survolez pour les valeurs. Statistiques de la première série.|Cada curva usa su rango. Señala para ver los valores. Estadísticas de la primera serie.
+曲线共用量程，统计值对应主指标。|曲線共用量程，統計值對應主指標。|The lines share a scale. Statistics cover the first metric.|共通目盛り。統計は最初の指標です。|공통 범위입니다. 통계는 첫 지표 기준입니다.|Gemeinsame Skala. Statistik für den ersten Wert.|Échelle commune. Statistiques de la première série.|Escala común. Estadísticas de la primera serie.
+独立屏幕布局|獨立螢幕配置|Per-display layout|画面別レイアウト|화면별 배치|Anzeigelayout|Par écran|Por pantalla
+跟随通用布局。开启后可单独调整这块屏幕。|跟隨通用配置。開啟後可單獨調整此螢幕。|Enable to customize this display independently.|この画面用に設定できます。|이 화면을 따로 설정합니다.|Diese Anzeige separat anpassen.|Personnaliser cet écran séparément.|Personalizar esta pantalla por separado.
+此屏幕单独保存顺序、显示项目和尺寸。关闭开关后跟随通用布局。|此螢幕單獨儲存順序、項目與尺寸。關閉後跟隨通用配置。|This display has its own items, order and sizing. Turn off to restore the common layout.|画面固有の順序、項目、サイズを設定。オフで共通設定に戻ります。|순서와 표시 항목, 크기를 별도로 저장합니다. 끄면 공통 배치로 돌아갑니다.|Eigene Reihenfolge, Elemente und Größe. Ausschalten für das gemeinsame Layout.|Ordre, éléments et tailles propres à cet écran. Désactivez pour rétablir la disposition commune.|Orden, elementos y tamaños propios. Desactiva para volver al diseño común.
+网卡接收链路速率|網卡接收連線速率|Receive link speed|受信リンク速度|수신 링크 속도|RX-Verbindungsrate|Débit du lien RX|Velocidad de enlace RX
+网卡发送链路速率|網卡傳送連線速率|Transmit link speed|送信リンク速度|송신 링크 속도|TX-Verbindungsrate|Débit du lien TX|Velocidad de enlace TX
+网卡累计丢弃包|網卡累計捨棄封包|Adapter packet discards|アダプター破棄数|어댑터 폐기 패킷|Verworfene Pakete|Paquets rejetés|Paquetes descartados
+磁盘平均响应时间|磁碟平均回應時間|Average disk response time|平均ディスク応答時間|평균 디스크 응답 시간|Mittlere Antwortzeit|Temps de réponse moyen du disque|Respuesta media del disco
+NVMe 累计读取|NVMe 累計讀取|NVMe total read|NVMe 総読込量|NVMe 총 읽기|NVMe gelesen|NVMe total lu|Lectura total NVMe
+NVMe 累计写入|NVMe 累計寫入|NVMe total written|NVMe 総書込量|NVMe 총 쓰기|NVMe geschrieben|NVMe total écrit|Escritura total NVMe
+NVMe 通电时间|NVMe 通電時間|NVMe power-on hours|NVMe 通電時間|NVMe 전원 켜짐 시간|NVMe Betriebsstunden|NVMe heures de fonctionnement|Horas de uso NVMe

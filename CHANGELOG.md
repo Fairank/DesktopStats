@@ -1,5 +1,14 @@
 # Changes
 
+## 0.26.0-preview.25
+
+- Drive visible fan rotors on rendered frames, including high-refresh and idle bars. Other effects retain a bounded cadence.
+- Construct settings on first use after background startup. Permit Qt to release hidden graphics resources.
+- Navigate local calendar days and compare up to four aligned series. Preserve missing data and original units on hover.
+- Add opt-in layouts per display for visibility, order, side, spacing, height and glass transparency.
+- Restore each bar after foreground fullscreen transitions. Refresh current material bridges after unlock or session reconnection.
+- Report NVMe host reads, host writes and power-on hours, PDH disk transfer latency, adapter link speeds and discard counters. Extend device-scoped history to active disk and storage sources.
+
 ## 0.26.0-preview.24
 
 - Hover the Codex mark or either profile to inspect local task activity. Click to pin, switch accounts or concurrent tasks, and close with the close button or Escape.

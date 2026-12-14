@@ -2240,5 +2240,300 @@ class QmlTopBarTests(unittest.TestCase):
             self.assertEqual(listing.property("contentY"), scroll)
 
 
+class ForegroundGuardFixture:
+    def __init__(self, changed, hidden=()):
+        self.changed, self.hidden = changed, set(hidden)
+        self.started = self.closed = False
+        self.reads = self.invalidations = 0
+        self.failure = None
+        self.fail_close = False
+
+    def start(self):
+        self.started = True
+
+    def blocked(self, monitors):
+        self.reads += 1
+        return frozenset(self.hidden & monitors.keys())
+
+    def invalidate(self):
+        self.invalidations += 1
+
+    def close(self):
+        self.closed = True
+        return not self.fail_close
+
+
+class ForegroundFullscreenVisibilityTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.qt = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        TopBarRuntimeTests.setUp(self)
+        self.guards = []
+        self.initial_hidden = set()
+
+        def factory(changed):
+            guard = ForegroundGuardFixture(changed, self.initial_hidden)
+            self.guards.append(guard)
+            return guard
+
+        self.manager._fullscreen_guard_factory = factory
+
+    def drain(self):
+        self.qt.processEvents()
+        self.qt.processEvents()
+
+    def test_startup_fullscreen_never_shows_that_bar_and_other_monitor_stays_visible(self):
+        self.initial_hidden = {"DISPLAY1"}
+        self.manager.apply(config(mode="all"))
+        self.assertTrue(self.guards[0].started)
+        self.assertFalse(self.manager.hosts["DISPLAY1"].window.visible)
+        self.assertTrue(self.manager.hosts["DISPLAY2"].window.visible)
+        self.assertTrue(all(host.session.active for host in self.manager.hosts.values()))
+        self.assertNotIn(("DISPLAY1", False), self.adapter.shows)
+        self.assertTrue(self.controller.status["hosts"][0]["fullscreen_hidden"])
+        before = list(self.adapter.events)
+        self.manager.update_rows()
+        self.assertEqual(before, self.adapter.events)
+
+    def test_material_recovery_only_after_actual_hidden_to_visible_transition(self):
+        self.manager.apply(config())
+        host, guard = self.manager.hosts["DISPLAY1"], self.guards[0]
+        requests = []
+        host.material_bridge = SimpleNamespace(request=requests.append, close=lambda: None)
+        for _ in range(5):
+            self.manager._apply_host_visibility(host, force=True)
+            self.manager.update_rows()
+        self.assertEqual(requests, [])
+        guard.hidden.add("DISPLAY1")
+        guard.changed()
+        self.drain()
+        self.assertFalse(host.window.visible)
+        self.assertEqual(requests, [])
+        guard.hidden.clear()
+        for _ in range(20):
+            guard.changed()
+        self.drain()
+        self.assertTrue(host.window.visible)
+        self.assertEqual(requests, ["composition_changed"])
+        for _ in range(10):
+            self.manager._apply_host_visibility(host, force=True)
+            self.manager.update_rows()
+        self.assertEqual(requests, ["composition_changed"])
+
+    def test_show_reentry_close_drop_rebind_or_material_replace_never_requests_stale_bridge(self):
+        for mutation in ("close", "drop", "rebind", "material", "hide"):
+            with self.subTest(mutation=mutation):
+                self.manager.close()
+                self.setUp()
+                self.manager.apply(config())
+                host = self.manager.hosts["DISPLAY1"]
+                requests, replacement = [], []
+                host.material_bridge = SimpleNamespace(request=requests.append, close=lambda: None)
+                host.foreground_hidden = True
+                self.manager._foreground_hidden_screens = frozenset()
+
+                def show(binding, *, activate=False):
+                    binding.window.visible = True
+                    if mutation == "close": self.manager.close()
+                    elif mutation == "drop": self.manager._drop("DISPLAY1")
+                    elif mutation == "rebind": host.binding = SimpleNamespace()
+                    elif mutation == "hide": host.foreground_hidden = True
+                    else:
+                        host.material_bridge = SimpleNamespace(request=replacement.append, close=lambda: None)
+
+                original = host.binding
+                with patch.object(self.adapter, "show", side_effect=show):
+                    self.manager._apply_host_visibility(host, query=False)
+                if mutation == "rebind": host.binding = original
+                self.assertEqual(requests, [])
+                self.assertEqual(replacement, [])
+
+    def test_explicit_recovery_requests_only_current_hosts_and_existing_panel(self):
+        self.manager.apply(config(mode="all"))
+        first, second = self.manager.hosts.values()
+        requests = []
+        for host in (first, second):
+            name = host.state._host_id
+            host.material_bridge = SimpleNamespace(request=lambda reason, name=name: requests.append((name, reason)),
+                                                   close=lambda: None)
+        self.manager.refresh_materials()
+        self.assertIsNone(self.manager._panel)
+        self.assertEqual(requests, [("DISPLAY1", "composition_changed"), ("DISPLAY2", "composition_changed")])
+        self.manager._show_panel(first, "b_0", True)
+        panel = self.manager._panel
+        panel["material_bridge"] = SimpleNamespace(request=lambda reason: requests.append(("panel", reason)),
+                                                    close=lambda: None)
+        requests.clear()
+        second.closing = True
+        self.manager.refresh_materials()
+        self.assertEqual(requests, [("DISPLAY1", "composition_changed"), ("panel", "composition_changed")])
+        second.closing = False
+        self.manager.close()
+        requests.clear()
+        self.manager.refresh_materials()
+        self.assertEqual(requests, [])
+
+    def test_recovery_reentry_replaces_panel_without_requesting_old_or_new_panel(self):
+        self.manager.apply(config())
+        host = self.manager.hosts["DISPLAY1"]
+        self.manager._show_panel(host, "b_0", True)
+        old = self.manager._panel
+        requests = []
+        old["material_bridge"] = SimpleNamespace(request=lambda reason: requests.append("old"), close=lambda: None)
+        replacement = dict(old, material_bridge=SimpleNamespace(request=lambda reason: requests.append("new")))
+        host.material_bridge = SimpleNamespace(request=lambda reason: setattr(self.manager, "_panel", replacement),
+                                               close=lambda: None)
+        self.manager.refresh_materials()
+        self.assertEqual(requests, [])
+        self.manager._panel = old
+
+    def test_recovery_reentry_shutdown_does_not_request_later_host_or_panel(self):
+        self.manager.apply(config(mode="all"))
+        first, second = self.manager.hosts.values()
+        requests = []
+        first.material_bridge = SimpleNamespace(request=lambda reason: self.manager.close(), close=lambda: None)
+        second.material_bridge = SimpleNamespace(request=requests.append, close=lambda: None)
+        self.manager.refresh_materials()
+        self.assertEqual(requests, [])
+
+    def test_recovery_does_not_adopt_in_place_panel_surface_or_bridge_replacement(self):
+        self.manager.apply(config())
+        host = self.manager.hosts["DISPLAY1"]
+        self.manager._show_panel(host, "b_0", True)
+        panel = self.manager._panel
+        requests = []
+        panel["material_bridge"] = SimpleNamespace(request=requests.append, close=lambda: None)
+        for key in ("window", "binding", "material_bridge"):
+            with self.subTest(key=key):
+                previous = panel[key]
+                replacement = SimpleNamespace(request=requests.append)
+                host.material_bridge = SimpleNamespace(
+                    request=lambda reason: panel.update({key: replacement}), close=lambda: None)
+                self.manager.refresh_materials()
+                self.assertEqual(requests, [])
+                panel[key] = previous
+
+    def test_event_burst_is_queued_once_and_stale_shell_fullscreen_does_not_veto_restore(self):
+        self.manager.apply(config())
+        guard = self.guards[0]
+        initial = guard.reads
+        guard.hidden = {"DISPLAY1"}
+        for _ in range(20):
+            guard.changed()
+        self.assertTrue(self.manager.hosts["DISPLAY1"].window.visible)
+        self.drain()
+        self.assertEqual(guard.reads, initial + 1)
+        self.assertFalse(self.manager.hosts["DISPLAY1"].window.visible)
+        host = self.manager.hosts["DISPLAY1"]
+        host.session._fullscreen = True  # An older Shell enter may remain.
+        guard.hidden.clear()
+        guard.changed()
+        self.drain()
+        self.assertTrue(host.window.visible)
+        self.assertTrue(host.session.active)
+        self.assertEqual(len([event for event in self.adapter.events if event[0] == "register"]), 1)
+
+    def test_geometry_unchanged_relayout_and_shell_refresh_cannot_reveal_hidden_bar(self):
+        self.initial_hidden = {"DISPLAY1"}
+        self.manager.apply(config())
+        host, guard = self.manager.hosts["DISPLAY1"], self.guards[0]
+        self.manager._sync_host(host)
+        self.assertFalse(host.window.visible)
+        self.a.physical = PixelRect(0, 0, 2560, 1440)
+        self.a.dpi = 144
+        self.manager._sync_host(host)
+        self.assertFalse(host.window.visible)
+        self.manager._sync_host(host, shell_recreated=True, shell_epoch=1)
+        self.assertFalse(host.window.visible)
+        self.assertNotIn(("DISPLAY1", False), self.adapter.shows)
+        self.manager.native_message(host.binding.hwnd, self.adapter.callback_message,
+                                    ABN_FULLSCREENAPP, 0)
+        self.assertEqual(guard.invalidations, 1)
+        self.drain()
+        self.assertFalse(host.window.visible)
+
+    def test_guard_closes_pinned_hover_and_pending_details_and_blocks_reopen(self):
+        for pinned in (False, True):
+            with self.subTest(pinned=pinned):
+                self.manager.apply(config())
+                guard = self.guards[-1]
+                host = self.manager.hosts["DISPLAY1"]
+                self.manager._show_panel(host, "b_0", pinned)
+                panel = self.manager._panel
+                self.assertIsNotNone(panel)
+                guard.hidden = {"DISPLAY1"}
+                guard.changed()
+                self.drain()
+                self.assertIsNone(self.manager._panel)
+                self.assertFalse(panel["window"].visible)
+                self.assertFalse(self.manager._hover_timer.isActive())
+                serial = self.manager._detail_serial
+                self.manager._show_panel(host, "b_0", True)
+                self.assertIsNone(self.manager._panel)
+                self.assertGreater(self.manager._detail_serial, serial)
+                self.assertEqual(self.manager._detail_attempt["reason"], "fullscreen")
+                self.manager.pause()
+                self.manager.resume()
+
+    def test_dirty_guard_blocks_detail_before_its_visibility_timer_is_processed(self):
+        self.manager.apply(config())
+        guard = self.guards[0]
+        host = self.manager.hosts["DISPLAY1"]
+        guard.hidden = {"DISPLAY1"}
+        guard.changed()
+        self.manager._show_panel(host, "b_0", True)
+        self.assertIsNone(self.manager._panel)
+        self.assertEqual(self.manager._detail_attempt["reason"], "fullscreen")
+
+    def test_hidden_host_replacement_hotplug_and_late_callbacks_do_not_revive_windows(self):
+        self.initial_hidden = {"DISPLAY1"}
+        self.manager.apply(config(mode="all"))
+        guard, old = self.guards[0], self.manager.hosts["DISPLAY1"]
+        self.a = Screen("DISPLAY1", PixelRect(0, 0, 2560, 1440), dpi=144)
+        self.app._screens = [self.a, self.b]
+        self.manager.apply(config(mode="all"))
+        self.assertTrue(old.window.deleted)
+        self.assertFalse(self.manager.hosts["DISPLAY1"].window.visible)
+        guard.changed()
+        self.manager.close()
+        guard.changed()
+        self.drain()
+        self.assertTrue(guard.closed)
+        self.assertFalse(self.manager._foreground_timer.isActive())
+        self.assertFalse(self.manager.hosts)
+        self.assertTrue(all(window.deleted for window in self.windows))
+
+    def test_no_demand_does_not_create_listener_and_unhook_retry_does_not_block_hiding(self):
+        self.manager.apply(config(False))
+        self.assertEqual(self.guards, [])
+        self.manager.apply(config(mode="selected", screens=["disconnected"]))
+        self.assertEqual(self.guards, [])
+        self.manager.apply(config())
+        guard, window = self.guards[0], self.manager.hosts["DISPLAY1"].window
+        guard.fail_close = True
+        self.manager.close()
+        self.assertFalse(window.visible)
+        self.assertTrue(window.deleted)
+        self.assertIs(self.manager._fullscreen_guard, guard)
+        guard.fail_close = False
+        self.manager.close()
+        self.assertIsNone(self.manager._fullscreen_guard)
+
+    def test_native_guard_failure_is_conservative_and_does_not_escape_qt_callback(self):
+        self.manager.apply(config())
+        guard = self.guards[0]
+        with patch.object(guard, "blocked", side_effect=OSError("Synthetic query failure")):
+            guard.changed()
+            self.drain()
+        self.assertFalse(self.manager.hosts["DISPLAY1"].window.visible)
+        self.assertEqual(self.controller.status["fullscreen_avoidance"]["error"], "OSError")
+
+    def test_tooltip_visibility_explicitly_depends_on_own_window_visibility(self):
+        qml = (Path(__file__).resolve().parents[1] / "native/TopBar.qml").read_text(encoding="utf-8")
+        self.assertIn("visible: root.visible && metricMouse.containsMouse", qml)
+
+
 if __name__ == "__main__":
     unittest.main()

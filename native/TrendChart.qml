@@ -43,8 +43,10 @@ Item {
         if (!Number.isFinite(hoverTimestamp)) return []
         return series.map((row,index) => {
             const point = (row.points || []).find(point => validPoint(point) && Math.abs(point.timestamp-hoverTimestamp) < .001)
-            return {label:row.label || row.id || "", value:point ? formatValue(point.value) : "—", color:row.color || colorAt(index),
-                range:validRange(point) && point.peak>point.minimum?formatValue(point.minimum)+" – "+formatValue(point.peak)+(root.unit?" "+root.unit:""):""}
+            const sample = point && point.raw ? point.raw : point
+            const actualUnit = row.sourceUnit || root.unit
+            return {label:row.label || row.id || "", value:sample ? formatValue(sample.value) : "—", unit:actualUnit, color:row.color || colorAt(index),
+                range:validRange(sample) && sample.peak>sample.minimum?formatValue(sample.minimum)+" – "+formatValue(sample.peak)+(actualUnit?" "+actualUnit:""):""}
         })
     }
     readonly property var sampleTimes: Array.from(new Set(finitePoints.map(point => point.timestamp))).sort((a,b) => a-b)
@@ -69,7 +71,10 @@ Item {
             && typeof point.peak==="number" && Number.isFinite(point.peak)
             && point.minimum<=point.value && point.value<=point.peak
     }
-    function colorAt(index) { return index === 0 ? (ui.dark ? "#79b5ff" : "#216ac7") : (ui.dark ? "#c6a0ff" : "#8651b8") }
+    function colorAt(index) {
+        const palette = ui.dark ? ["#79b5ff","#d1a6ff","#4ed6ae","#ffba70"] : ["#216ac7","#8651b8","#128065","#bd5c11"]
+        return palette[index % palette.length]
+    }
     function formatAxis(value) {
         if (!Number.isFinite(value)) return "—"
         return value === 0 ? "0" : Math.abs(value) >= 100000 || Math.abs(value) < .01 ? value.toExponential(2) : Number(value.toPrecision(3)).toString()
@@ -267,7 +272,7 @@ Item {
                         width:parent.width;spacing:7
                         Rectangle {width:6;height:6;radius:3;color:modelData.color;anchors.verticalCenter:parent.verticalCenter}
                         Text {width:parent.width-valueLabel.width-20;text:modelData.label;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:12;elide:Text.ElideRight}
-                        Text {id:valueLabel;text:modelData.value+(modelData.value!=="—" && root.unit?" "+root.unit:"");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:12;font.weight:Font.Medium}
+                        Text {id:valueLabel;text:modelData.value+(modelData.value!=="—" && modelData.unit?" "+modelData.unit:"");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:12;font.weight:Font.Medium}
                     }
                     Text {visible:!!modelData.range;width:parent.width;text:ui.t("区间范围")+" "+modelData.range;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;elide:Text.ElideRight}
                 }

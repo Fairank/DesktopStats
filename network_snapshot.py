@@ -172,6 +172,11 @@ class NativeNetworkSnapshot:
                     dropin=rx_drop,
                     dropout=tx_drop,
                 )
+                # MIB_IF_ROW2 places the two bit/s speeds immediately before InOctets.
+                tx_link, rx_link = struct.unpack_from("<QQ", raw, 1192)
+                for field, speed in (("rx_link", rx_link), ("tx_link", tx_link)):
+                    if 0 < speed < (1 << 64) - 1:
+                        result[adapters[luid]][field] = speed
             if found != set(adapters):
                 # A hot-unplug between the two tables must reset the rate
                 # baseline; the next requested poll obtains a fresh snapshot.

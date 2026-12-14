@@ -12,6 +12,39 @@ Item {
         && root.Window.window.visible && root.Window.window.visibility !== Window.Minimized
     property string selectedId:""
     property string period:"10m"
+    property string calendarDay:"live"
+    property string todayKey:Qt.formatDate(new Date(),"yyyy-MM-dd")
+    property var compareIds:[]
+    property var comparisons:[]
+    readonly property bool mixedUnits:comparisons.some(entry=>entry.unit && entry.unit!==root.result.unit)
+    readonly property bool calendarOpen:calendarDay!=="live"
+    readonly property bool staticDay:calendarOpen && calendarDay!==todayKey
+    readonly property var dateChoices:{
+        const d = new Date(todayKey+"T12:00:00")
+        const dates=[{id:"live",label:ui.t("最近记录")}]
+        for(let i=0;i<=retentionDays;i++) {
+            const date=Qt.formatDate(d,"yyyy-MM-dd")
+            dates.push({id:date,label:date})
+            d.setDate(d.getDate()-1)
+        }
+        return dates
+    }
+    readonly property var addChoices:[{id:"",label:ui.t("＋ 对比指标")}].concat(
+        choices.filter(row=>row.id!==selectedId && !compareIds.includes(row.id)))
+    readonly property var plotSeries:[result].concat(comparisons).map((entry,i)=>{
+        const key=i===0?selectedId:compareIds[i-1]
+        const meta=i===0?selectedMetadata:entry
+        const row={id:key,label:(entry.label || meta.label || "")+(meta.device_label?" · "+meta.device_label:""),
+                   unit:entry.unit || meta.unit || "",points:entry.points || []}
+        if(!mixedUnits)return row
+        const lo=entry.minimum,hi=entry.peak
+        function scaled(v) { return hi>lo ? (v-lo)*100/(hi-lo) : 50 }
+        row.sourceUnit=row.unit
+        row.unit="%"
+        row.points=row.points.map(pt=>!pt?null:({timestamp:pt.timestamp,value:scaled(pt.value),
+            minimum:scaled(pt.minimum),peak:scaled(pt.peak),raw:pt}))
+        return row
+    })
     property var result:({state:"empty",points:[]})
     property var selectedMetadata:({})
     property bool clearArmed:false
@@ -36,6 +69,7 @@ Item {
         return Math.abs(value)>=100000 || Math.abs(value)<.01?value.toExponential(2):Number(value.toPrecision(4)).toString()
     }
     function choose(identifier) {
+        if(compareIds.includes(identifier))compareIds=compareIds.filter(key=>key!==identifier)
         selectedId=identifier
         const choice=options.find(row=>row.id===identifier)
         if(choice)selectedMetadata=Object.assign({},choice)
@@ -51,8 +85,28 @@ Item {
     }
     function refresh() {
         if(!componentReady || !uiActive || !controller || !selectedId)return
-        const response=controller.historyQuery(selectedId,period)
-        result=response || {state:"error",detail:ui.t("无法读取历史记录"),points:[]}
+        const span=calendarOpen?"day:"+calendarDay:period
+        const rows=compareIds.length && typeof controller.historyCompare==="function"
+            ?controller.historyCompare([selectedId].concat(compareIds),span)
+            :[controller.historyQuery(selectedId,span)]
+        result=rows[0] || {state:"error",detail:ui.t("无法读取历史记录"),points:[]}
+        comparisons=rows.slice(1).map((entry,i)=>{
+            const meta=options.find(row=>row.id===compareIds[i]) || {}
+            return Object.assign({},entry,{device_label:meta.device_label || ""})
+        })
+    }
+    function selectDay(key) {
+        if(!dateChoices.some(row=>row.id===key))key="live"
+        calendarDay=key
+        chart.hoverTimestamp=NaN
+        refresh()
+    }
+    function toggleCompare(key) {
+        if(!key || key===selectedId)return
+        if(compareIds.includes(key))compareIds=compareIds.filter(id=>id!==key)
+        else if(compareIds.length<3)compareIds=compareIds.concat([key])
+        chart.hoverTimestamp=NaN
+        refresh()
     }
     function timeText(timestamp) {
         return Number.isFinite(timestamp)?new Date(timestamp*1000).toLocaleString(Qt.locale(),"MM/dd hh:mm:ss"):""
@@ -63,15 +117,17 @@ Item {
         return true
     }
     onOptionsChanged:ensureSelection()
-    onUiActiveChanged:if(uiActive){ensureSelection();refresh()}else clearArmed=false
+    onUiActiveChanged:if(uiActive){todayKey=Qt.formatDate(new Date(),"yyyy-MM-dd");ensureSelection();refresh()}else clearArmed=false
+    onDateChoicesChanged:if(componentReady && calendarOpen && !dateChoices.some(row=>row.id===calendarDay))selectDay("live")
     onPeriodChanged:refresh()
     Component.onCompleted:{componentReady=true;ensureSelection();refresh()}
     Connections {
         target:root.controller
-        function onHistoryChanged(){if(root.uiActive && !poll.running)poll.start()}
+        function onHistoryChanged(){if(root.uiActive && root.staticDay && root.status.state==="cleared")root.refresh()}
         function onHistoryRecordingChanged(){if(root.uiActive)root.refresh()}
     }
-    Timer {id:poll;objectName:"historyRefreshTimer";interval:2000;repeat:true;running:root.uiActive;onTriggered:root.refresh()}
+    Timer {id:poll;objectName:"historyRefreshTimer";interval:2000;repeat:true;running:root.uiActive && !root.staticDay;onTriggered:root.refresh()}
+    Timer {interval:30000;repeat:true;running:root.uiActive;onTriggered:root.todayKey=Qt.formatDate(new Date(),"yyyy-MM-dd")}
 
     ScrollView {
         id:scroll
@@ -82,7 +138,7 @@ Item {
         ColumnLayout {
             id:content
             width:Math.min(880,scroll.availableWidth-6);x:Math.max(0,(scroll.availableWidth-width)/2)
-            spacing:22
+            spacing:root.narrow?14:18
             RowLayout {
                 Layout.fillWidth:true;spacing:12
                 ColumnLayout {
@@ -110,11 +166,57 @@ Item {
                                 required property var modelData
                                 objectName:"historyRange_"+modelData.id
                                 Layout.fillWidth:root.narrow;Layout.minimumWidth:0
-                                text:ui.t(modelData.label);quiet:true;checked:root.period===modelData.id
-                                onClicked:root.period=modelData.id
+                                text:ui.t(modelData.label);quiet:true;checked:!root.calendarOpen && root.period===modelData.id
+                                onClicked:{root.calendarDay="live";if(root.period===modelData.id)root.refresh();else root.period=modelData.id}
                             }
                         }
                     }
+                }
+                GridLayout {
+                    Layout.fillWidth:true;columns:root.width<400?1:2;columnSpacing:10;rowSpacing:8
+                    RowLayout {
+                        Layout.fillWidth:true;spacing:4
+                        ActionButton {
+                            text:"‹";quiet:true;Layout.preferredWidth:34;Accessible.name:ui.t("前一天")
+                            enabled:dayChoice.currentIndex<root.dateChoices.length-1
+                            onClicked:root.selectDay(root.dateChoices[Math.min(root.dateChoices.length-1,Math.max(2,dayChoice.currentIndex+1))].id)
+                        }
+                        Choice {
+                            id:dayChoice;objectName:"historyDay";Layout.fillWidth:true;Layout.minimumWidth:0
+                            model:root.dateChoices;value:root.calendarDay;onPicked:key=>root.selectDay(key)
+                            Accessible.name:ui.t("选择日期")
+                        }
+                        ActionButton {
+                            text:"›";quiet:true;Layout.preferredWidth:34;Accessible.name:ui.t("后一天")
+                            enabled:dayChoice.currentIndex>0
+                            onClicked:root.selectDay(root.dateChoices[dayChoice.currentIndex-1].id)
+                        }
+                    }
+                    Choice {
+                        id:addChoice;objectName:"historyAddCompare";Layout.fillWidth:true;Layout.minimumWidth:0
+                        model:root.addChoices;value:"";enabled:root.compareIds.length<3 && root.addChoices.length>1
+                        Accessible.name:ui.t("＋ 对比指标")
+                        onPicked:key=>{root.toggleCompare(key);currentIndex=0}
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth:true;visible:root.compareIds.length>0;spacing:6
+                    Repeater {
+                        model:root.compareIds
+                        ActionButton {
+                            required property string modelData
+                            readonly property var opt:root.choices.find(row=>row.id===modelData)
+                            Layout.fillWidth:true;Layout.minimumWidth:0;Layout.preferredWidth:1;quiet:true
+                            text:"×  "+(opt?opt.label:"—")
+                            onClicked:root.toggleCompare(modelData)
+                            ToolTip.visible:hovered;ToolTip.text:text;ToolTip.delay:450
+                        }
+                    }
+                }
+                Text {
+                    Layout.fillWidth:true;visible:root.compareIds.length>0
+                    text:root.mixedUnits?ui.t("各曲线按自身范围显示相对位置，悬停查看原值。统计值对应主指标。"):ui.t("曲线共用量程，统计值对应主指标。")
+                    color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;wrapMode:Text.WordWrap
                 }
             }
             ColumnLayout {
@@ -143,13 +245,13 @@ Item {
                 TrendChart {
                     id:chart
                     objectName:"historyTrendChart"
-                    Layout.fillWidth:true;Layout.preferredHeight:root.failed || root.loading || !root.result.count?164:root.narrow?222:254
-                    series:[{id:root.selectedId,label:root.result.label || root.selectedMetadata.label || "",unit:root.result.unit || root.selectedMetadata.unit || "",points:root.result.points || []}]
-                    unit:root.result.unit || root.selectedMetadata.unit || ""
+                    Layout.fillWidth:true;Layout.preferredHeight:root.failed || root.loading || !root.result.count?156:root.narrow?194:240
+                    series:root.plotSeries
+                    unit:root.mixedUnits?"%":root.result.unit || root.selectedMetadata.unit || ""
                     rangeStart:typeof root.result.start==="number"?root.result.start:NaN
                     rangeEnd:typeof root.result.end==="number"?root.result.end:NaN
                     minimum:unit==="%"?0:NaN
-                    maximum:unit==="%"?100:NaN
+                    maximum:unit==="%" && !series.some(s=>s.points.some(pt=>pt && pt.peak>100.000001))?100:NaN
                     loading:root.loading
                     errorText:root.failed?root.result.detail || ui.t("无法读取历史记录"):""
                     emptyText:root.options.length?ui.t("这段时间还没有记录"):ui.t("开启记录后，可在这里查看设备的变化")

@@ -108,11 +108,12 @@ class ModulePresentationTests(unittest.TestCase):
         self.assertEqual(self.select('ram_percent')['capacity_summary'], {})
 
     def test_disk_io_and_volume_details_do_not_mix_targets(self):
-        self.ui._data.update(disks={'1': dict(disk_read=12, disk_write=3)},
+        self.ui._data.update(disks={'1': dict(disk_read=12, disk_write=3, disk_latency_ms=.32)},
                              volumes={'C:': dict(disk_percent=40, disk_used_gb=40,
                                                  disk_free_gb=60, disk_total_gb=100)})
         row = self.select('disk_read', disk_target='1', style='duplex')
-        self.assertEqual([r['metric'] for r in row['related']], ['disk_write'])
+        self.assertEqual([r['metric'] for r in row['related']], ['disk_write', 'disk_latency_ms'])
+        self.assertEqual(row['related'][1]['value'], '0.32 ms')
         self.assertEqual(row['capacity_summary'], {})
         row = self.select('disk_percent', volume_target='C:')
         self.assertEqual(row['capacity_summary']['fraction'], .4)

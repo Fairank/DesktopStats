@@ -280,7 +280,7 @@ Window {
                 onCanceled:root.cancelDrag()
             }
             PlainTip {
-                visible: metricMouse.containsMouse && !root.dragHeld && !root.barState.detail.id && !root.barState.operationMessage
+                visible: root.visible && metricMouse.containsMouse && !root.dragHeld && !root.barState.detail.id && !root.barState.operationMessage
                 text: [
                     ((metric.modelData.grouped?metric.modelData.group_label:metric.modelData.label) || "") + "  " + ((metric.modelData.grouped?metric.modelData.group_value:metric.modelData.value) || "—"),
                     metric.modelData.hardware_name,

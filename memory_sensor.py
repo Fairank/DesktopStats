@@ -73,13 +73,13 @@ class _Pdh:
             error.winerror = status & 0xFFFFFFFF
             raise error
 
-    def open(self):
+    def open(self, path=COUNTER_PATH):
         query, counter = c.c_void_p(), c.c_void_p()
         self._check("PdhOpenQueryW", self.lib.PdhOpenQueryW(None, 0, c.byref(query)))
         try:
             self._check(
                 "PdhAddEnglishCounterW",
-                self.lib.PdhAddEnglishCounterW(query, COUNTER_PATH, 0, c.byref(counter)),
+                self.lib.PdhAddEnglishCounterW(query, path, 0, c.byref(counter)),
             )
             self._check("PdhCollectQueryData.Baseline", self.lib.PdhCollectQueryData(query))
         except OSError:

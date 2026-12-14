@@ -458,6 +458,10 @@ ColumnLayout {
     ActionButton { objectName:"topBarOptionsToggle"; text:(root.barOptionsOpen ? "− " : "+ ")+ui.t("栏设置")+" · "+root.config.height+" px"; quiet:true; onClicked:root.barOptionsOpen=!root.barOptionsOpen }
     ColumnLayout {
         id:barOptions; objectName:"topBarSecondarySettings"; Layout.fillWidth:true; visible:root.barOptionsOpen; spacing:16
+        Loader {
+            Layout.fillWidth:true;active:root.barOptionsOpen && root.active
+            sourceComponent:ScreenLayouts {editor:root;objectName:"screenLayouts"}
+        }
         Flow {
             Layout.fillWidth:true; spacing:16
             Check { objectName:"barPowerSummary"; text:stats.draft.language==="en"?"Power summary":"电源概览"; checked:!!root.config.power_summary; onToggled:stats.changeTopBar("power_summary",checked) }

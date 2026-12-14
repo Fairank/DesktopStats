@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QPoint, Qt, QTimer, QUrl, QVariantAnimation
-from PySide6.QtGui import QActionGroup, QCursor, QIcon
+from PySide6.QtGui import QActionGroup, QCursor, QIcon, QWindow
 from PySide6.QtNetwork import QLocalServer
 from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent, qmlRegisterType
 from PySide6.QtWidgets import QSystemTrayIcon
@@ -52,6 +52,48 @@ from stats_config import ASSETS, CONFIG, MODULES, PROFILE_PATHS, SKINS, load
 from top_bar_runtime import TopBarManager
 from widget_catalog import TEMPLATES
 from widget_material_geometry import backdrop_shapes, rounded_mask
+
+
+class _SessionNotifications(QWindow):
+    """Hidden, owned HWND for lock-screen returns. No native work on import."""
+
+    def __init__(self, callback):
+        super().__init__()
+        from ctypes import wintypes as w
+
+        self._handle = None
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(callback)
+        self._api = c.WinDLL("wtsapi32", use_last_error=True)
+        register = self._api.WTSRegisterSessionNotification
+        register.argtypes, register.restype = [w.HWND, w.DWORD], w.BOOL
+        unregister = self._api.WTSUnRegisterSessionNotification
+        unregister.argtypes, unregister.restype = [w.HWND], w.BOOL
+        handle = int(self.winId())
+        if not register(handle, 0):  # NOTIFY_FOR_THIS_SESSION
+            self.destroy()
+            raise c.WinError(c.get_last_error())
+        self._handle = handle
+
+    def nativeEvent(self, kind, message):
+        from ctypes import wintypes as w
+        if (getattr(self, "_handle", None) and bytes(kind) == b"windows_generic_MSG"
+                and message is not None and int(message)):
+            msg = w.MSG.from_address(int(message))
+            if msg.hWnd == self._handle and msg.message == 0x02B1:  # WM_WTSSESSION_CHANGE
+                if msg.wParam in (1, 3, 8):  # console/remote reconnect, unlock
+                    self._timer.start(250)
+                elif msg.wParam == 7:
+                    self._timer.stop()
+        return False, 0
+
+    def dispose(self):
+        self._timer.stop()
+        handle, self._handle = self._handle, None
+        if handle:
+            self._api.WTSUnRegisterSessionNotification(handle)
+            self.destroy()
 
 
 class Runtime(QObject):
@@ -100,44 +142,24 @@ class Runtime(QObject):
         self.engine = QQmlApplicationEngine()
         self.engine.warnings.connect(self.qml_warnings)
         self.engine.rootContext().setContextProperty("stats", self.controller)
-        self.engine.load(QUrl.fromLocalFile(str(ASSETS / "native/Settings.qml")))
-        if not self.engine.rootObjects():
-            raise RuntimeError("Native settings could not load")
-        self.settings = self.engine.rootObjects()[0]
-        self.settings.setIcon(application.windowIcon())
+        self.settings = self.settings_host = self.settings_blur = self.settings_material = None
+        self._settings_loading = False
         self.settings_theme = self.controller._draft["theme"]
         self.controller.draftChanged.connect(self.settings_draft_changed)
-        self.settings.setPersistentGraphics(True)
-        self.settings.setPersistentSceneGraph(True)
-        self.settings_host = (SettingsBackdropHost(self.settings)
-                              if not headless and application.platformName() == "windows" else None)
-        self.settings_blur = (DesktopRasterAcrylicMaterial(
-                                  paint_background=self.settings_host.paint_background)
-                              if self.settings_host is not None
-                              else SettingsBlurMaterial()
-                              if not headless and application.platformName() == "windows" else None)
-        self.settings_material = None if headless else SettingsMaterialBridge(
-            Runtime._settings_window(self), self,
-            backend="desktop-acrylic",
-            frame_source=self.settings if self.settings_host is not None else None,
-            allow_hidden_prepare=self.settings_host is not None,
-            wait_for_first_frame=True, activation_requests=self.settings_host is not None,
-            compose_once=self._settings_material_request,
-            policy_reader=transparency_policy,
-            publish=self._publish_settings_material,
-            release_surface=self._release_settings_surface,
-        )
-        if self.settings_material:
-            self.settings_material.start()
-        if self.settings_host:
-            self.settings_host.paintFailed.connect(self._settings_paint_failed)
+        if not background or headless:
+            self._create_settings()
         self.component = QQmlComponent(
             self.engine, QUrl.fromLocalFile(str(ASSETS / "native/DesktopWidget.qml"))
         )
         if self.component.isError():
             raise RuntimeError("; ".join(error.toString() for error in self.component.errors()))
-        self.settings.visibleChanged.connect(self.refresh_appearance)
         self.top_bar = TopBarManager(self)
+        self.session_notifications = None
+        if not headless and application.platformName() == "windows":
+            try:
+                self.session_notifications = _SessionNotifications(self._refresh_after_unlock)
+            except (OSError, AttributeError):
+                logging.warning("Windows session notifications unavailable", exc_info=True)
         self.controller.applyRequested.connect(self.apply)
         self.controller.topBarApplyRequested.connect(self.apply_top_bar)
         self.controller.settingsRequested.connect(self.show_settings)
@@ -185,6 +207,67 @@ class Runtime(QObject):
         self.stale_timer.start()
         self.controller.start()
 
+    def _create_settings(self):
+        """Build the editor on first use for tray-only startup."""
+        if self.shutting_down or self.settings is not None or self._settings_loading:
+            return
+        self._settings_loading = True
+        try:
+            self._load_settings()
+        finally:
+            self._settings_loading = False
+
+    def _load_settings(self):
+        application, headless = self.app, self.headless
+        self.engine.load(QUrl.fromLocalFile(str(ASSETS / "native/Settings.qml")))
+        if not self.engine.rootObjects():
+            raise RuntimeError("Native settings could not load")
+        self.settings = self.engine.rootObjects()[-1]
+        self.settings.setIcon(application.windowIcon())
+        self.settings.setPersistentGraphics(False)
+        self.settings.setPersistentSceneGraph(False)
+        self.settings_host = (SettingsBackdropHost(self.settings)
+                              if not headless and application.platformName() == "windows" else None)
+        self.settings_blur = (DesktopRasterAcrylicMaterial(
+                                  paint_background=self.settings_host.paint_background)
+                              if self.settings_host is not None
+                              else SettingsBlurMaterial()
+                              if not headless and application.platformName() == "windows" else None)
+        self.settings_material = None if headless else SettingsMaterialBridge(
+            Runtime._settings_window(self), self,
+            backend="desktop-acrylic",
+            frame_source=self.settings if self.settings_host is not None else None,
+            allow_hidden_prepare=self.settings_host is not None,
+            wait_for_first_frame=True, activation_requests=self.settings_host is not None,
+            compose_once=self._settings_material_request,
+            policy_reader=transparency_policy,
+            publish=self._publish_settings_material,
+            release_surface=self._release_settings_surface,
+        )
+        if self.settings_material:
+            self.settings_material.start()
+        if self.settings_host:
+            self.settings_host.paintFailed.connect(self._settings_paint_failed)
+        self.settings.visibleChanged.connect(self.refresh_appearance)
+
+    def _refresh_after_unlock(self):
+        if self.shutting_down:
+            return
+        bar = self.top_bar
+        settings = self.settings_material
+        widgets = tuple((key, self.widgets.get(key), material)
+                        for key, material in self.widget_materials.items())
+        bar._invalidate_foreground_visibility()
+        bar.refresh_materials("composition_changed")
+        if not self.shutting_down and settings is not None and self.settings_material is settings:
+            settings.request("composition_changed")
+        for key, window, material in widgets:
+            if self.shutting_down:
+                return
+            if (window is not None and self.widgets.get(key) is window
+                    and self.widget_materials.get(key) is material):
+                material.request("composition_changed")
+
     def qml_warnings(self, warnings):
         for warning in warnings:
             logging.warning("Native interface: %s", warning.toString())
@@ -193,7 +276,7 @@ class Runtime(QObject):
         theme = self.controller._draft["theme"]
         if theme != self.settings_theme:
             self.settings_theme = theme
-            if self.settings.isVisible():
+            if (self.settings is not None and self.settings.isVisible()):
                 self.compose(self.settings, "settings")
         self.refresh_appearance()
 
@@ -206,7 +289,7 @@ class Runtime(QObject):
         if self.headless or self.shutting_down:
             return
         config = project_appearance(
-            self.controller._saved, self.controller._draft, self.settings.isVisible()
+            self.controller._saved, self.controller._draft, (self.settings is not None and self.settings.isVisible())
         )
         previous = getattr(self, "_appearance_states", {})
         states = {}
@@ -255,7 +338,7 @@ class Runtime(QObject):
         self.controller.set_window_materials(self.composition)
         bar = getattr(self, "top_bar", None)
         if bar is not None:
-            active = self.settings.isVisible()
+            active = (self.settings is not None and self.settings.isVisible())
             bar.preview_appearance(project_top_bar_appearance(
                 self.controller._saved, self.controller._draft, active
             ), active=active)
@@ -688,7 +771,7 @@ class Runtime(QObject):
                                  and context.get("frame_source_alive", True)
                                  and context.get("render_ready", True)
                                  and (frame_epoch is None or context.get("render_epoch") == frame_epoch)
-                                 and window.isVisible() and self.settings.isVisible()
+                                 and window.isVisible() and (self.settings is not None and self.settings.isVisible())
                                  and not window.windowState() & Qt.WindowMinimized))
 
     def _publish_settings_material(self, report):
@@ -697,6 +780,12 @@ class Runtime(QObject):
         self.controller.set_window_materials(self.composition)
 
     def show_settings(self, key=""):
+        if self.shutting_down or getattr(self, "_settings_loading", False):
+            return
+        if self.settings is None:
+            self._create_settings()
+            if self.settings is None:
+                return
         host = getattr(self, "settings_host", None)
         settings = self.settings
 
@@ -745,7 +834,7 @@ class Runtime(QObject):
             window.setFramePosition(QPoint(x, y))
             if not current():
                 return
-        elif not self.settings.isVisible():
+        elif not (self.settings is not None and self.settings.isVisible()):
             screen = self.app.primaryScreen().availableGeometry()
             self.settings.resize(min(1280, screen.width() - 48), min(640, screen.height() - 48))
             if not current():
@@ -889,7 +978,7 @@ class Runtime(QObject):
             enabled = spec["material_policy"]["translucent"]
             self.compose(window, key, enabled)
             window.setProperty("registered", True)
-        if self.settings.isVisible():
+        if (self.settings is not None and self.settings.isVisible()):
             self.compose(self.settings, "settings")
         self._appearance_states = {}
         self.refresh_appearance()
@@ -1136,13 +1225,13 @@ class Runtime(QObject):
     def diagnose(self, output):
         output = Path(output)
         output.parent.mkdir(parents=True, exist_ok=True)
-        if self.settings.isVisible():
+        if (self.settings is not None and self.settings.isVisible()):
             self.settings.grabWindow().save(str(output.with_suffix(".png")))
         report = {
             "version": self.controller.version,
             "windows": {},
             "composition": self.composition,
-            "settings_visible": self.settings.isVisible(),
+            "settings_visible": (self.settings is not None and self.settings.isVisible()),
             "sensor_timestamp": self.controller._data.get("time"),
             "readings": {
                 key: value
@@ -1175,6 +1264,7 @@ class Runtime(QObject):
                 errors.append((label, error))
 
         for owner_name, method in (
+            ("session_notifications", "dispose"),
             ("settings_material", "close"), ("settings_blur", "close"),
             ("settings_host", "dispose"), ("top_bar", "close"),
         ):
@@ -1268,7 +1358,7 @@ class LocalServer(QLocalServer):
                 def clean():
                     return bool(self.runtime) and not (
                         self.runtime.controller.dirty
-                        or bool(self.runtime.settings.property("pendingEdits"))
+                        or bool(self.runtime.settings and self.runtime.settings.property("pendingEdits"))
                     )
 
                 if clean():
@@ -1318,9 +1408,11 @@ class LocalServer(QLocalServer):
                         }
                         for item in self.runtime.controller._saved["top_bar"]["items"]
                     ],
-                    "settings_visible": Runtime._settings_window(self.runtime).isVisible(),
+                    "settings_loaded": self.runtime.settings is not None,
+                    "session_notifications": getattr(self.runtime, "session_notifications", None) is not None,
+                    "settings_visible": bool(self.runtime.settings and Runtime._settings_window(self.runtime).isVisible()),
                     "dirty": self.runtime.controller.dirty
-                    or bool(self.runtime.settings.property("pendingEdits")),
+                    or bool(self.runtime.settings and self.runtime.settings.property("pendingEdits")),
                     "pid": os.getpid(),
                     "top_bar": dict(self.runtime.controller._top_bar_status),
                     "top_bar_details": top_bar_details,
@@ -1339,8 +1431,8 @@ class LocalServer(QLocalServer):
                         for key, report in getattr(self.runtime, "composition", {}).items()
                         if key in self.runtime.widgets
                     },
-                    "settings_active": Runtime._settings_window(self.runtime).isActive(),
-                    "settings_minimized": bool(Runtime._settings_window(self.runtime).windowState() & Qt.WindowMinimized),
+                    "settings_active": bool(self.runtime.settings and Runtime._settings_window(self.runtime).isActive()),
+                    "settings_minimized": bool(self.runtime.settings and Runtime._settings_window(self.runtime).windowState() & Qt.WindowMinimized),
                 }
         except (ValueError, TypeError, OSError):
             logging.exception("Local command rejected")
