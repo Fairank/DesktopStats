@@ -33,38 +33,51 @@ QtObject {
     readonly property int metaSize: 11
     readonly property int controlHeight: 34
     readonly property int controlRadius: 8
-    readonly property color ink: dark ? "#f5f6f8" : "#1f242b"
-    readonly property color muted: dark ? "#b8bdc7" : "#303945"
-    readonly property color subtle: translucentBackdrop ? muted : dark ? "#a4aebc" : "#5c6878"
-    readonly property color line: dark ? "#1cffffff" : "#13000000"
-    readonly property color controlBorder: dark ? "#48515e" : "#dfe3e8"
+    readonly property color ink: translucentBackdrop ? (dark ? "#f5f6f8" : "#1f242b") : (dark ? "#f5f6f8" : "#172132")
+    readonly property color muted: translucentBackdrop ? (dark ? "#b8bdc7" : "#303945") : (dark ? "#b8c4d4" : "#515f73")
+    // Neutral opaque surfaces are independent of the user's live glass palette.
+    readonly property color secondary: dark ? "#b6c2d2" : "#58677c"
+    readonly property color panelLine: dark ? "#374352" : "#dfe5ed"
+    readonly property color soft: dark ? "#1c2531" : "#f2f5f9"
+    readonly property color activeRail: dark ? "#2a3d56" : "#ffffff"
+    readonly property color positive: dark ? "#61d8b6" : "#08765e"
+    readonly property color chartBlue: dark ? "#82b2ff" : "#2b66db"
+    readonly property color chartViolet: dark ? "#b4a2ff" : "#7955c9"
+    readonly property color chartMint: dark ? "#55cbb7" : "#008879"
+    readonly property color danger: dark ? "#ffa6a6" : "#b63740"
+    readonly property string numberFont: "Segoe UI Variable"
+    readonly property int pageTitle: 24
+    readonly property int panelRadius: 14
+    readonly property color subtle: translucentBackdrop ? muted : dark ? "#a4aebc" : "#566478"
+    readonly property color line: translucentBackdrop ? (dark ? "#1cffffff" : "#13000000") : (dark ? "#21ffffff" : "#171d324d")
+    readonly property color controlBorder: dark ? "#424e5d" : "#dce2ea"
     readonly property color hover: dark ? "#17ffffff" : "#0c000000"
     readonly property color pressed: dark ? "#24ffffff" : "#14000000"
     readonly property color disabledText: dark ? "#7e8998" : "#88929f"
-    readonly property color accent: dark ? "#67a8ff" : "#006fe6"
-    readonly property color accentFill: "#006fe6"
-    readonly property color accentHover: "#0066d6"
-    readonly property color accentPressed: "#0058bf"
-    readonly property color selection: dark ? "#334158" : "#e2edff"
-    readonly property color selectedLine: dark ? "#6a9ee8" : "#75a9ed"
-    readonly property color field: dark ? "#2d323b" : "#ffffff"
-    readonly property color group: dark ? "#2a2e35" : "#ffffff"
-    readonly property color well: dark ? "#1f2329" : "#edf0f5"
-    readonly property color segment: dark ? "#1d2127" : "#e9edf3"
+    readonly property color accent: dark ? "#86b7ff" : "#285cd1"
+    readonly property color accentFill: "#285cd1"
+    readonly property color accentHover: "#214ebd"
+    readonly property color accentPressed: "#1d42a1"
+    readonly property color selection: dark ? "#293e5d" : "#e5edfd"
+    readonly property color selectedLine: dark ? "#6a9ee8" : "#7fa4e9"
+    readonly property color field: dark ? "#26303d" : "#ffffff"
+    readonly property color group: dark ? "#222b37" : "#ffffff"
+    readonly property color well: dark ? "#1f2329" : "#e9eef4"
+    readonly property color segment: dark ? "#1d2127" : "#e7ecf3"
     readonly property color segmentSelected: dark ? "#424954" : "#ffffff"
-    readonly property color tile: dark ? "#2d323b" : "#ffffff"
-    readonly property color card: dark ? "#2a2f38" : "#fbfcfe"
-    readonly property color cardHover: dark ? "#343d49" : "#f0f5fd"
-    readonly property color cardSelected: dark ? "#334158" : "#e2edff"
+    readonly property color tile: dark ? "#26303d" : "#ffffff"
+    readonly property color card: dark ? "#222b37" : "#ffffff"
+    readonly property color cardHover: dark ? "#293645" : "#f8fbff"
+    readonly property color cardSelected: dark ? "#293e5d" : "#e5edfd"
     readonly property color cardTop: card
     readonly property color cardBottom: card
-    readonly property color previewCanvas: dark ? "#232931" : "#edf0f5"
-    readonly property color fallback: dark ? "#23272e" : "#f6f8fb"
+    readonly property color previewCanvas: dark ? "#232931" : "#e9eef4"
+    readonly property color fallback: dark ? "#171e28" : "#f4f6f9"
     // The window is the one material plane; controls keep a stable reading fill.
     readonly property color windowTop: translucentBackdrop ? (dark ? "#d6242426" : "#a3ffffff") : fallback
     readonly property color windowBottom: windowTop
     // Match WUJI's chrome coating: 32% light / 72% dark; controls remain legible.
-    readonly property color railTop: translucentBackdrop ? (dark ? "#b81e1e22" : "#52f4f6fa") : (dark ? "#1d2128" : "#edf1f7")
+    readonly property color railTop: translucentBackdrop ? (dark ? "#b81e1e22" : "#52f4f6fa") : (dark ? "#131a23" : "#edf1f6")
     readonly property color railBottom: railTop
     // Only sidebar reading groups receive this second surface; blank chrome
     // keeps WUJI's thin coating. Includes contrast headroom for hover/press.

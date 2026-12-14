@@ -35,7 +35,9 @@ Item {
     property var selectedIds:selectedMetric?[selectedMetric]:[]
     property bool snapEnabled:true
     property real zoom:0
-    readonly property real fitScale:Math.max(.01,Math.min(3,(viewport.width-64)/Math.max(1,designWidth),(viewport.height-64)/Math.max(1,designHeight)))
+    // Only the interactive editor needs space for its drag handles.
+    readonly property int fitInset:enabled?64:28
+    readonly property real fitScale:Math.max(.01,Math.min(3,(viewport.width-fitInset)/Math.max(1,designWidth),(viewport.height-fitInset)/Math.max(1,designHeight)))
     property real frozenScale:0
     readonly property real viewScale:frozenScale>0?frozenScale:zoom>0?zoom:Math.min(1,fitScale)
     property var ghost:null

@@ -15,8 +15,9 @@ Item {
     readonly property var meta:stats.catalog.modules.find(m=>m.id===prefs.kind) || ({})
     readonly property bool wide:width>=700
     readonly property real centerWidth:width
-    readonly property real workWidth:Math.min(centerWidth,860)
-    readonly property real contentInset:Math.max(24,(centerWidth-workWidth)/2+24)
+    readonly property real workWidth:Math.min(centerWidth,1056)
+    readonly property real contentInset:Math.round((centerWidth-workWidth)/2)+gutters
+    readonly property int gutters:centerWidth<730?19:28
     readonly property string currentPreset:prefs.form==="bar"?"horizontal":prefs.layout_mode==="vertical"?"vertical":"card"
     property string section:"style"
     property alias canvas:canvas
@@ -27,7 +28,7 @@ Item {
     readonly property bool compactEligible:!expandedCanvas && workWidth>=430 && canvas.zoom<=1 && currentPreset!=="horizontal"
     readonly property bool compactWorkspace:canvas.widgetResizing?gestureCompact:compactEligible
     readonly property real compactStageLimit:Math.max(160,Math.min(360,workspace.height*.66))
-    readonly property real naturalStageHeight:root.compactWorkspace?Math.max(156,Math.min(200,canvas.designHeight+64)):Math.max(104,Math.min(220,canvas.designHeight+64))
+    readonly property real naturalStageHeight:root.compactWorkspace?Math.max(150,Math.min(192,canvas.designHeight+28)):Math.max(104,Math.min(220,canvas.designHeight+64))
     Theme {id:ui}
     component EditorMenu: Menu {
         id:menuControl
@@ -103,15 +104,15 @@ Item {
     Item {
         width:root.centerWidth;height:parent.height
         RowLayout {
-            x:root.contentInset;y:16;width:parent.width-root.contentInset*2;height:36;spacing:10
+            x:root.contentInset;y:22;width:parent.width-root.contentInset*2;height:36;spacing:10
             Rectangle {width:8;height:8;radius:4;color:root.meta.color || ui.accent}
             Text {text:ui.t("名称");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:ui.captionSize}
             TextField {
                 objectName:"widgetTitle";Layout.fillWidth:true;Layout.minimumWidth:80;Layout.maximumWidth:320;implicitHeight:34;maximumLength:12
                 text:root.prefs.title || "";placeholderText:root.meta.label || "";placeholderTextColor:ui.ink
-                font.family:ui.fontFamily;font.pixelSize:20;font.weight:Font.DemiBold;color:ui.ink;selectByMouse:true;leftPadding:0
+                font.family:ui.fontFamily;font.pixelSize:ui.pageTitle;font.weight:Font.DemiBold;color:ui.ink;selectByMouse:true;leftPadding:4;topPadding:0;bottomPadding:0;Accessible.name:ui.t("名称")
                 onTextEdited:stats.changeWidget(root.selectedKey,"title",text)
-                background:Rectangle {color:"transparent";border.color:parent.activeFocus?ui.line:"transparent";radius:5}
+                background:Rectangle {color:parent.activeFocus || parent.hovered?ui.field:"transparent";border.color:parent.activeFocus?ui.accent:parent.hovered?ui.panelLine:"transparent";radius:7}
             }
             Item {Layout.fillWidth:true}
             Text {text:ui.t("显示组件");font.family:ui.fontFamily;font.pixelSize:ui.captionSize;color:ui.ink}
@@ -128,7 +129,7 @@ Item {
             }
         }
         RowLayout {
-            x:root.contentInset;y:64;width:parent.width-root.contentInset*2;height:34;spacing:5
+            x:root.contentInset;y:69;width:parent.width-root.contentInset*2;height:34;spacing:5
             Repeater {
                 model:[{id:"card",label:"卡片"},{id:"horizontal",label:"横条"},{id:"vertical",label:"竖条"}]
                 ActionButton {
@@ -171,13 +172,17 @@ Item {
             }
         }
         ScrollView {
-            id:workspace;objectName:"widgetWorkspaceScroll";x:0;y:selectionTools.visible?140:106;width:parent.width;height:parent.height-y
+            id:workspace;objectName:"widgetWorkspaceScroll";x:0;y:selectionTools.visible?144:114;width:parent.width;height:parent.height-y
             contentWidth:availableWidth;contentHeight:workColumn.height;clip:true;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
             Item {
-                id:workColumn;width:Math.min(workspace.availableWidth,860);x:(workspace.availableWidth-width)/2;height:desktopDefaults.y+desktopDefaults.height+24
-                WidgetInspector {id:inspector;x:24;y:0;width:parent.width-48;height:implicitHeight;widgetKey:root.selectedKey;canvas:canvas;inlineMode:true;active:root.active && !root.resizing;section:root.section;onSelectSection:selected=>root.section=selected}
+                id:workColumn;width:Math.min(workspace.availableWidth,1056);x:(workspace.availableWidth-width)/2;height:desktopDefaults.y+desktopDefaults.height+24
+                WidgetInspector {id:inspector;x:root.gutters;y:0;width:parent.width-2*x;height:implicitHeight;widgetKey:root.selectedKey;canvas:canvas;inlineMode:true;active:root.active && !root.resizing;section:root.section;onSelectSection:selected=>root.section=selected}
                 Item {
-                    id:stage;parent:inspector.previewHost;width:parent.width;height:Math.max(metricList.y+metricList.height,canvasTools.y+canvasTools.height,canvas.height+(previewCaption.visible?22:0))
+                    id:stage;parent:inspector.previewHost;width:parent.width;height:Math.max(metricList.y+metricList.height,canvasTools.y+canvasTools.height,canvas.height+(previewCaption.visible?26:0))
+                Rectangle {
+                    anchors.fill:parent;visible:!root.expandedCanvas;radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
+                    Rectangle {visible:root.compactWorkspace;x:canvas.width;y:14;height:parent.height-28;width:1;color:ui.panelLine}
+                }
                 ContentLayoutEditor {
                     id:canvas;objectName:"contentLayoutEditor";x:0;y:0;width:root.compactWorkspace?Math.max(196,Math.min(248,parent.width*.36)):parent.width
                     height:widgetResizing?gestureViewportHeight:root.expandedCanvas?Math.max(104,workspace.availableHeight-inspector.commonHeight-62):root.naturalStageHeight
@@ -188,7 +193,7 @@ Item {
                     onExpandRequested:root.expandedCanvas=true
                     onWidgetResizingChanged:if(widgetResizing)root.gestureCompact=root.compactEligible
                 }
-                Text {id:previewCaption;visible:!root.expandedCanvas;x:0;y:canvas.height+2;width:canvas.width;text:ui.t("预览")+" · "+Math.round(canvas.viewScale*100)+"%";horizontalAlignment:Text.AlignHCenter;font.family:ui.fontFamily;font.pixelSize:ui.metaSize;color:ui.muted}
+                Text {id:previewCaption;visible:!root.expandedCanvas;x:0;y:canvas.height-4;width:canvas.width;text:ui.t("预览")+" · "+Math.round(canvas.viewScale*100)+"%";horizontalAlignment:Text.AlignHCenter;font.family:ui.fontFamily;font.pixelSize:ui.metaSize;color:ui.muted}
                 RowLayout {
                     id:canvasTools;objectName:"canvasTools";x:0;y:canvas.height+8;width:parent.width;height:visible?30:0;spacing:8;visible:root.expandedCanvas
                     IconButton {objectName:"undoDraftButton";symbol:"undo";label:ui.t("撤销");enabled:stats.canUndoDraft;onClicked:{canvas.cancelDrag();stats.undoDraft()}}
@@ -201,8 +206,10 @@ Item {
                     Choice {objectName:"canvasZoomChoice";implicitHeight:28;Layout.preferredWidth:76;model:[{id:.5,label:"50%"},{id:1,label:"100%"},{id:1.5,label:"150%"},{id:2,label:"200%"},{id:3,label:"300%"}];value:canvas.viewScale;displayText:Math.round(canvas.viewScale*100)+"%";onPicked:selected=>canvas.setZoom(selected)}
                 }
                 Column {
-                    id:metricList;objectName:"widgetMetricList";x:root.compactWorkspace?canvas.width+12:0;y:root.compactWorkspace?4:canvasTools.y+canvasTools.height+14;width:parent.width-x;height:59+canvas.contents.length*37;spacing:1
-                    Text {height:26;text:ui.t("已添加的指标");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;verticalAlignment:Text.AlignVCenter}
+                    id:metricList;objectName:"widgetMetricList";x:root.compactWorkspace?canvas.width+16:root.expandedCanvas?0:16
+                    y:root.compactWorkspace?10:canvasTools.y+canvasTools.height+14
+                    width:parent.width-x-(root.expandedCanvas?0:16);height:86+canvas.contents.length*40;spacing:4
+                    Text {height:26;text:ui.t("已添加的指标");color:ui.ink;font.family:ui.fontFamily;font.weight:Font.DemiBold;font.pixelSize:14;verticalAlignment:Text.AlignVCenter}
                     Repeater {
                         model:canvas.contents
                         Item {
@@ -213,10 +220,10 @@ Item {
                             MouseArea {id:metricMouse;objectName:"metricListSelect_"+metricRow.modelData;anchors.fill:parent;hoverEnabled:true;onClicked:mouse=>root.chooseMetric(metricRow.modelData,mouse.modifiers)}
                             RowLayout {
                                 anchors.fill:parent;anchors.leftMargin:9;anchors.rightMargin:3;spacing:root.compactWorkspace?6:9
-                                Text {text:metricRow.index+1;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:10;Layout.preferredWidth:14}
+                                Text {text:metricRow.index+1;color:ui.muted;font.family:ui.numberFont;font.pixelSize:12;Layout.preferredWidth:14}
                                 Text {Layout.fillWidth:true;Layout.minimumWidth:0;text:metricRow.info.label || metricRow.modelData;textFormat:Text.PlainText;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:ui.captionSize;elide:Text.ElideRight;ToolTip.visible:metricMouse.containsMouse && truncated;ToolTip.text:text}
                                 Text {objectName:"metricListValue_"+metricRow.modelData;text:{const data=canvas.previewReadings;return stats.readingFor(root.selectedKey,metricRow.modelData)}
-                                    color:ui.ink;font.family:ui.fontFamily;font.pixelSize:12;font.weight:Font.DemiBold;Layout.preferredWidth:root.compactWorkspace?72:100;horizontalAlignment:Text.AlignRight;elide:Text.ElideRight}
+                                    color:ui.ink;font.family:ui.fontFamily;font.pixelSize:14;font.weight:Font.DemiBold;Layout.preferredWidth:root.compactWorkspace?72:100;horizontalAlignment:Text.AlignRight;elide:Text.ElideRight}
                                 IconButton {objectName:"metricListUp_"+metricRow.modelData;symbol:"up";label:ui.t("上移");implicitWidth:26;implicitHeight:26;enabled:metricRow.index>0;onClicked:root.metricStep(metricRow.modelData,-1)}
                                 IconButton {objectName:"metricListDown_"+metricRow.modelData;symbol:"down";label:ui.t("下移");implicitWidth:26;implicitHeight:26;enabled:metricRow.index<canvas.contents.length-1;onClicked:root.metricStep(metricRow.modelData,1)}
                                 IconButton {objectName:"metricListRemove_"+metricRow.modelData;symbol:"close";label:ui.t("移除");implicitWidth:26;implicitHeight:26;enabled:canvas.contents.length>1;onClicked:canvas.removeMetricById(metricRow.modelData)}
@@ -225,13 +232,13 @@ Item {
                     }
                     RowLayout {
                         width:metricList.width; height:32; spacing:8
-                        Text {Layout.fillWidth:true;text:(inspector.health.available || 0)+" / "+(inspector.health.total || 0)+" "+ui.t("项可用");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:10}
+                        Text {Layout.fillWidth:true;text:(inspector.health.available || 0)+" / "+(inspector.health.total || 0)+" "+ui.t("项可用");color:ui.secondary;font.family:ui.fontFamily;font.pixelSize:12}
                         ActionButton {objectName:"metricSourcesButton";text:ui.t("数据");quiet:true;implicitHeight:28;leftPadding:8;rightPadding:8;onClicked:root.showInspector("devices")}
                     }
                 }
                 }
-                Column {id:desktopDefaults;objectName:"desktopDefaultsSection";x:24;y:inspector.height+24;width:parent.width-48;spacing:12
-                    ActionButton {objectName:"desktopDefaultsToggle";width:parent.width;text:(root.defaultsOpen?"− ":"＋ ")+ui.t("桌面默认设置");quiet:true;onClicked:root.defaultsOpen=!root.defaultsOpen}
+                Column {id:desktopDefaults;objectName:"desktopDefaultsSection";x:root.gutters;y:inspector.height+10;width:parent.width-2*x;spacing:12
+                    ActionButton {objectName:"desktopDefaultsToggle";width:parent.width;text:ui.t("桌面默认设置");sectionIcon:"grid";sectionExpanded:root.defaultsOpen;onClicked:root.defaultsOpen=!root.defaultsOpen}
                     Appearance {visible:root.defaultsOpen;width:parent.width;height:root.defaultsOpen?implicitHeight:0}
                 }
             }

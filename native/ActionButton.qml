@@ -4,21 +4,39 @@ Button {
     id: control
     property bool accent: false
     property bool quiet: false
+    property string sectionIcon: ""
+    property bool sectionExpanded: false
+    readonly property bool disclosure: sectionIcon.length > 0
     hoverEnabled: true
     Theme { id: ui }
     font.family: ui.fontFamily
     font.pixelSize: ui.bodySize
     font.weight: Font.Medium
     padding: 4
-    leftPadding: 12
-    rightPadding: 12
-    implicitHeight: ui.controlHeight
+    leftPadding: disclosure ? 44 : 12
+    rightPadding: disclosure ? 38 : 12
+    implicitHeight: disclosure ? 42 : ui.controlHeight
     Accessible.name: text
     contentItem: Text {
         text: control.text; font: control.font
         color: !control.enabled ? ui.disabledText : control.accent ? "white" : ui.ink
-        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+        horizontalAlignment: control.disclosure ? Text.AlignLeft : Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
+    }
+    Loader {
+        active: control.disclosure
+        anchors.fill: parent
+        sourceComponent: Item {
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter; x: 16
+                width: 16; height: 16; name: control.sectionIcon
+                ink: control.sectionExpanded ? ui.accent : ui.secondary
+            }
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter; x: parent.width-30
+                width: 15; height: 15; name: control.sectionExpanded ? "up" : "down"; ink: ui.secondary
+            }
+        }
     }
     background: Item {
         opacity: control.enabled ? 1 : .45

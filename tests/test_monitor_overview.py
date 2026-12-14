@@ -42,6 +42,38 @@ class OverviewTests(unittest.TestCase):
         self.assertEqual(self.history.query.call_args_list[-1].args[0], "ram_percent")
         self.assertFalse(self.ui.dirty)
 
+    def test_compact_overview_retains_scale_and_cooling_actions(self):
+        self.window.resize(720, 600)
+        self.click("nav_5")
+        QTest.qWait(195)
+        for index, expected in enumerate([28, 28, 28, 15, 15, 900]):
+            graph = self.item(f"overviewSpark_{index}")
+            self.assertEqual(graph.property("spanFloor"), expected)
+            self.assertGreater(graph.width(), 60)
+        for name in ("compareCooling", "overviewMetric_5"):
+            button = self.item(name)
+            position = button.mapToScene(button.boundingRect().bottomRight())
+            self.assertLess(position.y(), self.window.height() - 66)
+            self.assertLessEqual(position.x(), self.window.width())
+        self.click("compareCooling")
+        self.assertEqual(self.window.property("page"), 4)
+        self.assertFalse(self.ui.dirty)
+
+    def test_compact_preferences_links_and_sensor_return(self):
+        self.window.resize(720, 600)
+        self.click("nav_1")
+        QTest.qWait(195)
+        for name in ("nav_2", "preferenceScenesButton", "backupReview"):
+            button = self.item(name)
+            self.assertTrue(button.isVisible())
+            self.assertGreaterEqual(button.width(), 140)
+            self.assertLess(button.mapToScene(button.boundingRect().bottomRight()).y(), 534)
+        self.click("nav_2")
+        self.assertEqual(self.window.property("page"), 2)
+        self.click("sensorBackButton")
+        self.assertEqual(self.window.property("page"), 1)
+        self.assertFalse(self.ui.dirty)
+
     def test_stale_missing_and_stopped_are_distinct(self):
         self.ui._data.update(cpu_fan_rpm=0, gpu_fan_rpm=2100)
         self.assertEqual(self.ui.dashboardSnapshot()["cards"][5]["value"], 0)
@@ -116,6 +148,11 @@ class OverviewTests(unittest.TestCase):
         QTest.qWait(80)
         self.assertEqual(self.window.property("page"), 6)
         self.assertEqual(self.window.property("codexPanelProfiles"), 2)
+        self.window.resize(720, 600)
+        QTest.qWait(195)
+        first, second = self.item("codexProfile_0"), self.item("codexProfile_1")
+        self.assertEqual(first.y(), second.y())
+        self.assertLessEqual(first.x() + first.width(), second.x())
         self.click("codexProfile_1")
         self.assertEqual(self.item("codexWorkspace").property("accountIndex"), 1)
         self.click("codexBackToOverview")

@@ -141,17 +141,17 @@ ColumnLayout {
             Layout.fillWidth: true
             text: !root.barEnabled ? ui.t("预览 · 未启用") : root.unapplied ? ui.t("预览 · 尚未应用") : ui.t("布局预览")
             textFormat: Text.PlainText
-            color: ui.muted
+            color: ui.ink
             font.family: ui.fontFamily
-            font.pixelSize: 11
-            font.weight: Font.Medium
+            font.pixelSize: 14
+            font.weight: Font.DemiBold
             wrapMode: Text.WordWrap
         }
         Text {
             text: root.barHeight + " px"
             color: ui.muted
             font.family: ui.fontFamily
-            font.pixelSize: 11
+            font.pixelSize: 12
         }
     }
     Item {
@@ -264,5 +264,5 @@ ColumnLayout {
         }
         Rectangle {objectName:root.sampleOnly?root.objectName+"Insertion":"topBarPreviewInsertion";visible:root.dragging && !!root.dropPlacement;x:Math.max(1,Math.min(strip.width-2,root.insertionX));y:3;width:2;height:strip.height-6;radius:1;color:ui.accent}
     }
-    Text {Layout.fillWidth:true;visible:!root.sampleOnly;text:ui.t("拖动预览中的指标也可排序。");textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:10;wrapMode:Text.WordWrap}
+    Text {Layout.fillWidth:true;visible:!root.sampleOnly;text:ui.t("拖动预览中的指标也可排序。");textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;wrapMode:Text.WordWrap}
 }

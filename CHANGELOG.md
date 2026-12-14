@@ -1,5 +1,11 @@
 # Changes
 
+## 0.26.0-preview.30
+
+- Group usage, cooling, process readings and Codex activity on the overview. Set a minimum chart span for small fluctuations and retain gaps in readings.
+- Separate profile selection, task status, duration, activity counts and weekly usage. Make both profiles visible together at the minimum supported window size.
+- Align the widget editor, bar editor, history, preferences and sensor browser. Keep native keyboard focus cues, separate setup actions and improve contrast in both themes.
+
 ## 0.26.0-preview.29
 
 - Open the main window to Overview on first use. Add a full Codex page and an overview summary with account limits, live activity, concurrent task selection, session diagnostics and observed daily consumption.

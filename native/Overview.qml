@@ -36,176 +36,272 @@ ScrollView {
     Timer {objectName:"dashboardTick";running:root.live;interval:1000;repeat:true;triggeredOnStart:true;onTriggered:root.refresh()}
     Connections {target:stats;function onLanguageChanged(){if(root.live)root.snapshot=stats.dashboardSnapshot()}}
 
-    component LabelText: Text {
-        font.family:ui.fontFamily;font.pixelSize:12;color:ui.muted
+    component Caption: Text {
+        font.family:ui.fontFamily;font.pixelSize:12;color:ui.secondary
         textFormat:Text.PlainText;elide:Text.ElideRight;verticalAlignment:Text.AlignVCenter
+    }
+    component Digits: Caption {
+        color:ui.ink;font.family:ui.numberFont;font.weight:Font.DemiBold
+        font.features:({"tnum":1})
+    }
+    component Panel: Rectangle {
+        radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
+    }
+    component Glyph: Rectangle {
+        property string name:"cpu"
+        property color ink:ui.accent
+        implicitWidth:30;implicitHeight:30;radius:9
+        color:Qt.rgba(ink.r,ink.g,ink.b,ui.dark?.155:.09)
+        Icon {anchors.centerIn:parent;width:17;height:17;name:parent.name;ink:parent.ink}
+    }
+
+    // One draw per new sample. A small range never fills a whole card.
+    component Spark: Canvas {
+        id:spark
+        required property var samples
+        required property color tone
+        required property real spanFloor
+        property bool filled:true
+        onSamplesChanged:requestPaint()
+        onToneChanged:requestPaint()
+        onWidthChanged:requestPaint()
+        onHeightChanged:requestPaint()
+        onPaint:{
+            const c=getContext("2d")
+            c.clearRect(0,0,width,height)
+            if(width<=10 || height<=8)return
+            const points=samples || []
+            const values=points.filter(n=>Number.isFinite(n))
+            if(filled){
+                c.strokeStyle=ui.line;c.lineWidth=1
+                for(let k=1;k<4;k++){
+                    let y=Math.round(height*k/4)+.5
+                    c.beginPath();c.moveTo(1,y);c.lineTo(width-1,y);c.stroke()
+                }
+            }
+            if(!values.length)return
+            const low=Math.min(...values),high=Math.max(...values)
+            const span=Math.max(spanFloor,high-low)
+            const floor=Math.max(Math.min(0,low),low-(span-high+low)/2)
+            const px=i=>4+(width-10)*(points.length<2?1:i/(points.length-1))
+            const py=v=>height-5-(height-11)*(v-floor)/span
+            const fade=c.createLinearGradient(0,0,0,height)
+            fade.addColorStop(0,Qt.rgba(tone.r,tone.g,tone.b,ui.dark?.31:.20))
+            fade.addColorStop(1,Qt.rgba(tone.r,tone.g,tone.b,.012))
+            c.lineCap="round";c.lineJoin="round"
+            for(let i=0;i<points.length;i++){
+                if(!Number.isFinite(points[i]))continue
+                const first=i
+                c.beginPath();c.moveTo(px(i),py(points[i]))
+                while(i+1<points.length && Number.isFinite(points[i+1])){
+                    ++i
+                    c.lineTo(px(i),py(points[i]))
+                }
+                if(first===i) c.lineTo(px(i)+.2,py(points[i]))
+                c.lineWidth=filled?2:1.7
+                c.strokeStyle=tone;c.stroke()
+                if(filled && i!==first){
+                    c.lineTo(px(i),height);c.lineTo(px(first),height)
+                    c.closePath();c.fillStyle=fade;c.fill()
+                }
+                if(i===points.length-1){
+                    c.beginPath();c.arc(px(i),py(points[i]),filled?3.6:2.6,0,Math.PI*2)
+                    c.fillStyle=tone;c.fill()
+                    c.strokeStyle=ui.card;c.lineWidth=1;c.stroke()
+                }
+            }
+        }
+    }
+
+    component Readout: AbstractButton {
+        id:control
+        required property int slot
+        readonly property var entry:root.cards[slot] || ({})
+        readonly property bool cooling:slot>=3
+        readonly property color tone:[ui.chartBlue,ui.chartViolet,ui.chartMint][slot%3]
+        readonly property string main:root.number(entry.value,slot===5?0:1)
+        readonly property string unit:Number.isFinite(entry.value)?entry.unit || "":""
+        readonly property string peak:root.number(entry.peak,slot===5?0:1)
+        readonly property var values:(entry.points || []).filter(v=>Number.isFinite(v))
+        readonly property string mean:values.length?root.number(values.reduce((a,b)=>a+b,0)/values.length,slot===5?0:1):"—"
+        objectName:"overviewMetric_"+slot
+        focusPolicy:Qt.StrongFocus;hoverEnabled:true;padding:0
+        Accessible.name:[entry.label,main,unit,root.en?"History":"历史记录"].join(" ")
+        onClicked:if(entry.history)root.explore([entry.history])
+        ToolTip.visible:hovered && entry.label!==undefined
+        ToolTip.delay:600
+        ToolTip.text:(entry.label || "")+"   "+(root.en?"Average ":"均值 ")+mean+"   "+(root.en?"Peak ":"峰值 ")+peak
+        background:Rectangle {
+            radius:control.cooling?9:ui.panelRadius
+            color:control.down?ui.selection:control.hovered?ui.cardHover:control.cooling?"transparent":ui.card
+            border.width:control.visualFocus?2:1
+            border.color:control.visualFocus?ui.accent:control.hovered?ui.selectedLine:control.cooling?"transparent":ui.panelLine
+        }
+        contentItem:Item {
+            readonly property int inset:control.cooling?12:root.compact?12:18
+            RowLayout {
+                id:caption
+                x:parent.inset;y:control.cooling?8:root.compact?12:17
+                width:parent.width-2*x;spacing:8
+                Glyph {visible:!control.cooling && !root.compact;name:control.entry.icon || "sensors";ink:control.tone}
+                Icon {visible:control.cooling || root.compact;width:16;height:16;name:control.entry.icon || "sensors";ink:control.tone}
+                Caption {Layout.fillWidth:true;font.pixelSize:root.compact?12:13;color:ui.ink;font.weight:Font.Medium
+                    text:control.entry.label || "—"}
+                Icon {width:13;height:13;visible:!root.compact && !control.cooling;name:"chevron";ink:control.hovered?ui.accent:ui.secondary}
+            }
+            Row {
+                id:valueRow
+                x:parent.inset;y:caption.y+caption.height+(control.cooling?4:7);spacing:4
+                Digits {id:num;text:control.main;font.pixelSize:control.cooling?(root.compact?21:25):(root.compact?26:34)}
+                Caption {text:control.unit;anchors.baseline:num.baseline;font.pixelSize:root.compact?11:13}
+            }
+            Spark {
+                objectName:"overviewSpark_"+control.slot
+                anchors.left:parent.left
+                anchors.right:parent.right
+                anchors.leftMargin:control.cooling && !root.compact?Math.max(130,valueRow.width+26):parent.inset-3
+                anchors.rightMargin:parent.inset-2
+                y:control.cooling && !root.compact?22:valueRow.y+valueRow.height+3
+                height:control.cooling?(root.compact?30:38):Math.max(24,parent.height-y-(root.compact?31:42))
+                samples:control.entry.points || [];tone:control.tone;filled:!control.cooling
+                spanFloor:control.cooling?(control.slot===5?900:15):28
+            }
+            RowLayout {
+                visible:!control.cooling
+                x:parent.inset;width:parent.width-2*x
+                anchors.bottom:parent.bottom;anchors.bottomMargin:root.compact?10:15
+                spacing:4
+                Caption {text:root.en?"Avg":"均值";font.pixelSize:11}
+                Digits {text:control.mean;font.pixelSize:12}
+                Item {Layout.fillWidth:true}
+                Caption {text:root.en?"Max":"峰值";font.pixelSize:11}
+                Digits {text:control.peak;font.pixelSize:12}
+            }
+        }
     }
     ColumnLayout {
         id:body
         width:Math.min(1000,root.availableWidth-(root.compact?38:56))
-        x:Math.round((root.availableWidth-width)/2);y:24;spacing:14
+        x:Math.round((root.availableWidth-width)/2);y:root.compact?18:26
+        spacing:root.compact?12:17
         RowLayout {
-            Layout.fillWidth:true;spacing:12
+            Layout.fillWidth:true;spacing:8
             ColumnLayout {
-                Layout.fillWidth:true;spacing:4
-                LabelText {text:root.en?"Overview":"运行概览";color:ui.ink;font.pixelSize:23;font.weight:Font.DemiBold}
-                LabelText {Layout.fillWidth:true;text:root.en?"Last 40 samples · Select a reading for history":"最近 40 次采样 · 点击读数查看历史"}
+                Layout.fillWidth:true;spacing:5
+                Caption {text:root.en?"Overview":"运行概览";color:ui.ink;font.pixelSize:ui.pageTitle;font.weight:Font.DemiBold}
+                Caption {Layout.fillWidth:true;text:root.en?"Last 40 samples · Select a reading for history":"最近 40 次采样 · 点击读数查看历史";color:ui.muted}
             }
-            Rectangle {width:7;height:7;radius:4;color:!root.snapshot.sample_time?ui.muted:ui.dark?"#65c5ac":"#16866b"}
-            LabelText {text:root.timeLabel;font.pixelSize:13;font.weight:Font.Medium;color:ui.ink}
+            Rectangle {width:7;height:7;radius:4;color:root.snapshot.sample_time?ui.positive:ui.muted}
+            Caption {text:root.snapshot.sample_time?(root.en?"Live":"实时"):(root.en?"Waiting":"等待读数");color:ui.muted}
+            Digits {text:root.timeLabel;font.pixelSize:13}
+        }
+        RowLayout {
+            Layout.fillWidth:true;spacing:root.compact?9:14
+            Repeater {
+                model:3
+                Readout {
+                    required property int index
+                    slot:index; Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0
+                    Layout.preferredHeight:root.compact?153:Math.max(197,Math.min(236,root.height*.31))
+                }
+            }
+        }
+        Panel {
+            Layout.fillWidth:true;implicitHeight:root.compact?169:151
+            RowLayout {
+                id:thermalHeader;x:18;y:12;width:parent.width-36;spacing:10
+                Caption {text:root.en?"Cooling":"散热监测";color:ui.ink;font.pixelSize:15;font.weight:Font.DemiBold}
+                Item {Layout.fillWidth:true}
+                ActionButton {objectName:"compareCooling";text:root.en?"Compare in history":"对比温度与转速";quiet:true;implicitHeight:30
+                    enabled:root.cards.length===6
+                    onClicked:root.explore([root.cards[5].history,root.cards[3].history,root.cards[4].history])}
+            }
+            Rectangle {x:18;y:51;width:parent.width-36;height:1;color:ui.line}
+            RowLayout {
+                x:6;y:59;width:parent.width-12;height:parent.height-y-7;spacing:0
+                Repeater {
+                    model:3
+                    Readout {
+                        required property int index
+                        slot:index+3;Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.fillHeight:true
+                        Rectangle {width:1;height:parent.height-22;anchors.verticalCenter:parent.verticalCenter;color:ui.line;visible:parent.index>0}
+                    }
+                }
+            }
         }
         GridLayout {
-            Layout.fillWidth:true;columns:root.compact?2:3;columnSpacing:12;rowSpacing:12
-            Repeater {
-                model:6
-                AbstractButton {
-                    id:card
-                    required property int index
-                    readonly property var dataRow:root.cards[index] || ({})
-                    readonly property color tone:index===2 || index===5?(ui.dark?"#69c9b6":"#178777"):
-                        index===1 || index===4?(ui.dark?"#b9a3fc":"#7756c3"):ui.accent
-                    objectName:"overviewMetric_"+index
-                    Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0
-                    Layout.preferredHeight:root.compact?119:136
-                    focusPolicy:Qt.StrongFocus;hoverEnabled:true;padding:0
-                    Accessible.name:(dataRow.label || "")+" "+valueLabel.text+" "+unitLabel.text
-                    onClicked:if(dataRow.history)root.explore([dataRow.history])
-                    background:Rectangle {
-                        radius:12;color:card.down?ui.cardSelected:card.hovered?ui.cardHover:ui.card
-                        border.width:card.activeFocus?2:1;border.color:card.activeFocus?ui.accent:card.hovered?ui.selectedLine:ui.line
+            Layout.fillWidth:true;columns:root.compact?1:2;columnSpacing:14;rowSpacing:12
+            Panel {
+                Layout.fillWidth:true;Layout.preferredWidth:5;Layout.minimumWidth:0;Layout.preferredHeight:160
+                ColumnLayout {
+                    anchors.fill:parent;anchors.margins:18;spacing:10
+                    RowLayout {
+                        Layout.fillWidth:true;spacing:8
+                        Icon {width:17;height:17;name:"sensors";ink:ui.accent}
+                        Caption {Layout.fillWidth:true;text:"Desktop Stats";font.pixelSize:15;font.weight:Font.DemiBold;color:ui.ink}
+                        Caption {text:(root.en?"Uptime  ":"已运行  ")+root.duration(root.snapshot.uptime);font.pixelSize:11}
                     }
-                    contentItem:Item {
-                        RowLayout {
-                            x:15;y:12;width:parent.width-30;spacing:7
-                            Icon {name:card.dataRow.icon || "sensors";width:16;height:16;ink:card.tone}
-                            LabelText {Layout.fillWidth:true;text:card.dataRow.label || "—";font.weight:Font.Medium;color:ui.ink}
-                            LabelText {text:"›";font.pixelSize:17;color:card.hovered?ui.accent:ui.muted}
-                        }
-                        RowLayout {
-                            x:14;y:36;width:parent.width-28;spacing:5
-                            LabelText {id:valueLabel;text:root.number(card.dataRow.value,card.index===5?0:1)
-                                font.pixelSize:root.compact?23:27;font.weight:Font.DemiBold;color:ui.ink}
-                            LabelText {id:unitLabel;text:card.dataRow.unit || "";Layout.alignment:Qt.AlignBaseline}
-                            Item {Layout.fillWidth:true}
-                            LabelText {visible:card.width>252 && Number.isFinite(card.dataRow.peak)
-                                text:(root.en?"Max ":"峰值 ")+root.number(card.dataRow.peak,card.index===5?0:1);font.pixelSize:11}
-                        }
-                        Canvas {
-                            id:spark
-                            anchors {bottom:parent.bottom;left:parent.left;right:parent.right;margins:14}
-                            height:root.compact?31:39
-                            readonly property var points:card.dataRow.points || []
-                            onPointsChanged:requestPaint()
-                            onWidthChanged:requestPaint()
-                            onHeightChanged:requestPaint()
-                            Connections {target:card;function onToneChanged(){spark.requestPaint()}}
-                            onPaint:{
-                                const c=getContext("2d")
-                                c.clearRect(0,0,width,height)
-                                c.strokeStyle=ui.line;c.lineWidth=1
-                                c.beginPath();c.moveTo(0,height-1);c.lineTo(width,height-1);c.stroke()
-                                const real=points.filter(n=>Number.isFinite(n))
-                                if(!real.length)return
-                                const low=Math.min(...real),high=Math.max(...real)
-                                const range=high-low
-                                c.strokeStyle=card.tone;c.lineWidth=1.8;c.lineJoin="round";c.lineCap="round"
-                                let start=true
-                                c.beginPath()
-                                for(let i=0;i<points.length;i++){
-                                    const v=points[i]
-                                    if(!Number.isFinite(v)){start=true;continue}
-                                    const px=2+(width-4)*(points.length===1?1:i/(points.length-1))
-                                    const py=range>0?height-4-(height-8)*(v-low)/range:height/2
-                                    if(start){c.moveTo(px,py);c.lineTo(px+.1,py);start=false}
-                                    else c.lineTo(px,py)
-                                }
-                                c.stroke()
+                    GridLayout {
+                        Layout.fillWidth:true;Layout.fillHeight:true;columns:2;rowSpacing:9;columnSpacing:22
+                        Repeater {
+                            model:4
+                            RowLayout {
+                                id:stat
+                                required property int index
+                                Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;spacing:6
+                                Caption {Layout.fillWidth:true;text:(root.en?["CPU share","Memory","Sample","Visible bars"]:
+                                    ["CPU 占比","内存","采样耗时","可见顶栏"])[stat.index]}
+                                Digits {font.pixelSize:14
+                                    text:[root.number(root.snapshot.process_cpu,2)+" %",root.number(root.snapshot.memory,1)+" MiB",
+                                          root.number(root.snapshot.sample_ms,1)+" ms",root.hosts.filter(row=>row.visible).length+" / "+root.hosts.length][stat.index]}
                             }
                         }
                     }
                 }
             }
-        }
-        Rectangle {
-            Layout.fillWidth:true;implicitHeight:cooling.implicitHeight+24
-            radius:11;color:ui.selection;border.color:ui.line
-            RowLayout {
-                id:cooling;anchors.centerIn:parent;width:parent.width-30;spacing:12
-                Icon {name:"fan";width:21;height:21;ink:ui.accent}
-                ColumnLayout {
-                    Layout.fillWidth:true;spacing:4
-                    LabelText {Layout.fillWidth:true;text:root.en?"Cooling history":"散热对照";color:ui.ink;font.pixelSize:14;font.weight:Font.DemiBold}
-                    LabelText {Layout.fillWidth:true;wrapMode:Text.WordWrap
-                        text:(root.cards[5]?.label || "RPM")+(root.en?" · CPU and GPU temperature":" · CPU 温度 · GPU 温度")}
-                }
-                ActionButton {objectName:"compareCooling";text:root.en?"Compare":"查看对比";quiet:true
-                    enabled:root.cards.length===6
-                    onClicked:root.explore([root.cards[5].history,root.cards[3].history,root.cards[4].history])}
-            }
-        }
-        Rectangle {
-            Layout.fillWidth:true;implicitHeight:summary.implicitHeight+28
-            radius:12;color:ui.card;border.color:ui.line
-            ColumnLayout {
-                id:summary;anchors.centerIn:parent;width:parent.width-32;spacing:12
-                RowLayout {
-                    Layout.fillWidth:true
-                    LabelText {Layout.fillWidth:true;text:"Desktop Stats";font.pixelSize:14;font.weight:Font.DemiBold;color:ui.ink}
-                    LabelText {text:(root.en?"Uptime  ":"已运行  ")+root.duration(root.snapshot.uptime)}
-                }
-                GridLayout {
-                    Layout.fillWidth:true;columns:root.compact?2:4;rowSpacing:12;columnSpacing:10
-                    Repeater {
-                        model:4
-                        ColumnLayout {
-                            required property int index
-                            Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;spacing:4
-                            LabelText {Layout.fillWidth:true;text:(root.en?["CPU share","Working set","Sampling time","Visible bars"]:
-                                ["整机 CPU 占比","工作集内存","采样耗时","可见顶栏"])[parent.index]}
-                            LabelText {Layout.fillWidth:true;color:ui.ink;font.pixelSize:16;font.weight:Font.Medium
-                                text:[root.number(root.snapshot.process_cpu,2)+" %",root.number(root.snapshot.memory,1)+" MiB",
-                                      root.number(root.snapshot.sample_ms,1)+" ms",
-                                      root.hosts.filter(row=>row.visible).length+" / "+root.hosts.length][parent.index]}
+            AbstractButton {
+                id:codexSummary
+                objectName:"overviewCodex";hoverEnabled:true;focusPolicy:Qt.StrongFocus
+                Layout.fillWidth:true;Layout.preferredWidth:5;Layout.minimumWidth:0;Layout.preferredHeight:160;padding:0
+                onClicked:root.showCodex()
+                Accessible.name:"Codex"
+                background:Panel {color:codexSummary.hovered?ui.cardHover:ui.card
+                    border.color:codexSummary.visualFocus?ui.accent:codexSummary.hovered?ui.selectedLine:ui.panelLine}
+                contentItem:Item {
+                    ColumnLayout {
+                        anchors.fill:parent;anchors.margins:18;spacing:10
+                        RowLayout {
+                            Layout.fillWidth:true;spacing:8
+                            Icon {visible:!root.ai.icon;name:"sensors";width:18;height:18;ink:ui.ink}
+                            ToolButton {
+                                visible:!!root.ai.icon;Layout.preferredWidth:19;Layout.preferredHeight:19
+                                background:null;padding:0;enabled:false;opacity:1;focusPolicy:Qt.NoFocus
+                                icon.source:root.ai.icon || "";icon.width:19;icon.height:19;icon.color:ui.ink
+                            }
+                            Caption {text:"Codex";font.pixelSize:15;font.weight:Font.DemiBold;color:ui.ink}
+                            Item {Layout.fillWidth:true}
+                            Caption {visible:!!root.ai.enabled;text:(root.ai.total || 0)+(root.en?" active tasks":" 个任务运行中");font.pixelSize:11}
+                            Icon {name:"chevron";width:14;height:14;ink:ui.secondary}
+                        }
+                        Caption {visible:!(root.ai.accounts || []).length;Layout.fillHeight:true;Layout.fillWidth:true
+                            text:root.en?"View local profiles, activity and limits":"查看本机账号、任务和额度"}
+                        Repeater {
+                            model:Math.min(2,(root.ai.accounts || []).length)
+                            RowLayout {
+                                required property int index
+                                readonly property var profile:(root.ai.accounts || [])[index] || ({})
+                                Layout.fillWidth:true;Layout.fillHeight:true;spacing:10
+                                Rectangle {width:7;height:7;radius:4;color:parent.profile.count?ui.positive:ui.secondary}
+                                Caption {Layout.fillWidth:true;color:ui.ink;text:parent.profile.alias || "—"}
+                                Caption {text:root.en?"Week left":"本周剩余";font.pixelSize:11}
+                                Rectangle {width:Math.min(92,body.width*.09);height:5;radius:3;color:ui.line
+                                    Rectangle {height:5;radius:3;color:ui.accent;width:parent.width*(parent.parent.profile.stale?0:Math.max(0,parent.parent.profile.weekly || 0)/100)}}
+                                Digits {Layout.preferredWidth:39;horizontalAlignment:Text.AlignRight;font.pixelSize:13
+                                    text:parent.profile.stale || !(parent.profile.weekly>=0)?"—":parent.profile.weekly+"%"}
+                            }
                         }
                     }
                 }
-            }
-        }
-        AbstractButton {
-            id:codexSummary
-            objectName:"overviewCodex";hoverEnabled:true;focusPolicy:Qt.StrongFocus
-            Layout.fillWidth:true;Layout.preferredHeight:64;padding:0
-            onClicked:root.showCodex()
-            Accessible.name:"Codex"
-            background:Rectangle {radius:12;color:codexSummary.hovered?ui.cardHover:ui.card
-                border.color:codexSummary.activeFocus?ui.accent:ui.line}
-            contentItem:RowLayout {
-                spacing:12
-                Icon {Layout.leftMargin:16;visible:!root.ai.icon;name:"sensors";width:19;height:19;ink:ui.accent}
-                ToolButton {
-                    Layout.leftMargin:16;visible:!!root.ai.icon;Layout.preferredWidth:20;Layout.preferredHeight:20
-                    background:null;padding:0;enabled:false;opacity:1;focusPolicy:Qt.NoFocus
-                    icon.source:root.ai.icon || "";icon.width:20;icon.height:20;icon.color:ui.ink
-                }
-                ColumnLayout {
-                    Layout.fillWidth:true;spacing:3
-                    LabelText {Layout.fillWidth:true;text:"Codex";font.pixelSize:14;font.weight:Font.DemiBold;color:ui.ink}
-                    LabelText {
-                        Layout.fillWidth:true
-                        text:root.ai.enabled?(root.ai.total || 0)+(root.en?" active tasks":" 个任务运行中"):
-                            (root.en?"View local activity and limits":"查看本机账号、任务和额度")
-                    }
-                }
-                Repeater {
-                    model:root.compact?0:Math.min(2,(root.ai.accounts || []).length)
-                    LabelText {
-                        required property int index
-                        readonly property var profile:(root.ai.accounts || [])[index] || ({})
-                        Layout.maximumWidth:190
-                        text:(profile.alias || "—")+(root.en?" · week ":" · 周余 ")+(profile.stale || !(profile.weekly>=0)?"—":profile.weekly+"%")
-                    }
-                }
-                LabelText {Layout.rightMargin:18;text:"›";color:ui.accent;font.pixelSize:19}
             }
         }
     }

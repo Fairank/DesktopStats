@@ -1,5 +1,13 @@
 # Desktop Stats for Windows
 
+## 0.26.0-preview.30
+
+Press Ctrl+1 to see current CPU, GPU and memory readings with averages and peaks for the available samples. Select a reading for its history. Use Compare in history to plot fan speed with CPU and GPU temperatures. Blank segments indicate missing readings. Small fluctuations have a minimum display range.
+
+Press Ctrl+2 to compare Codex accounts. A check mark identifies the selected account. The task panel shows its most recent activity, elapsed time and tool calls. Dashes in the usage chart mean there is no observation for that day.
+
+In Widgets, expand a row to change display options, sources, units or placement. Preferences groups appearance, startup and sampling with links to sensors, saved layouts and previous versions.
+
 ## 0.26.0-preview.29
 
 Use Ctrl+1 for Overview or Ctrl+2 for Codex in Desktop Stats. From the command line use --overview or --codex. Select an account and use the task picker to inspect concurrent sessions. Weekly and five-hour limits are shown when available. The weekly forecast uses observations collected during this run. Account and session identifiers are included in the optional clipboard summary.
