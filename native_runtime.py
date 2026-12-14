@@ -204,6 +204,7 @@ class Runtime(QObject):
         self.stale_timer = QTimer(self)
         self.stale_timer.setInterval(5000)
         self.stale_timer.timeout.connect(self.clear_stale)
+        self.stale_timer.timeout.connect(self.top_bar.check_fan_devices)
         self.stale_timer.start()
         self.controller.start()
 
@@ -1416,6 +1417,7 @@ class LocalServer(QLocalServer):
                     "pid": os.getpid(),
                     "top_bar": dict(self.runtime.controller._top_bar_status),
                     "top_bar_details": top_bar_details,
+                    "fan_compositor": manager.fan_status() if hasattr(manager, "fan_status") else [],
                     "settings_material": dict(self.runtime.controller._material),
                     "settings_material_context": (
                         self.runtime.settings_material.status()

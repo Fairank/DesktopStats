@@ -1,8 +1,8 @@
 {
   "format": 1,
   "kind": "reviewed-current-source",
-  "version": "0.26.0-preview.25",
-  "archive_root": "DesktopStats-0.26.0-preview.25-source/",
+  "version": "0.26.0-preview.26",
+  "archive_root": "DesktopStats-0.26.0-preview.26-source/",
   "binaries_included": false,
   "binary_policy": "No executable/object/install binaries; reviewed image assets retained.",
   "dependency_preparation_required": true,
@@ -14,8 +14,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 32620,
-      "sha256": "2e59b703933a567b5c79ac3572aff79c8f83df29aecc2f6416ef007a94b71dc0"
+      "bytes": 32976,
+      "sha256": "2b626819bfbc56c96ae8280c95ab04e675b29bdb80ffe78e387d5d6c772c4093"
     },
     {
       "path": "Install.cmd",
@@ -39,8 +39,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 16737,
-      "sha256": "c634137449478d2be211d6161790e03893bd56211857d03b0da72fb0cae9988d"
+      "bytes": 16770,
+      "sha256": "5d4592089c2bcfe49ce020acd110d06a5846d9319838adae29a5b4352aa350e1"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -604,8 +604,8 @@
     },
     {
       "path": "docs/USER_GUIDE.md",
-      "bytes": 45594,
-      "sha256": "1643664b0fa9562d091c2836e2243d3d3c43785616004fbfd2f3217c1360fd3b"
+      "bytes": 46365,
+      "sha256": "ee901e096bcb61f7fd8890c0550c5d3d1eb3cd15dd6af761e5ecdf92f6f3e0c8"
     },
     {
       "path": "energy_sensor.py",
@@ -621,6 +621,11 @@
       "path": "external_sensor.py",
       "bytes": 10897,
       "sha256": "40f20b055351d4fc1e19a95092f15656291ed1a445e70684ebb3d8f5064b6d08"
+    },
+    {
+      "path": "fan_compositor.py",
+      "bytes": 14100,
+      "sha256": "b722ce9d43979f711a29194feea4276113eb235232014930b7b2100d0d2d7667"
     },
     {
       "path": "fullscreen_guard.py",
@@ -1134,13 +1139,13 @@
     },
     {
       "path": "native/MetricEffectClock.js",
-      "bytes": 7875,
-      "sha256": "2ad40e3ba9a009735ae7c5a009fc2bde346e45f8e1950d92e479533a7983c11d"
+      "bytes": 7945,
+      "sha256": "a9bfcb553e1e2bf795f8fa646cc221b153e756f3cb3d62f800e2fc60d804b6b1"
     },
     {
       "path": "native/MetricIcon.qml",
-      "bytes": 49285,
-      "sha256": "9798afa7ad05b17cc6014640fb6b886a6a61adc85554e993728c89710719c11e"
+      "bytes": 51920,
+      "sha256": "19b1158be304d6afd87c284fdcb4bfb1704e4191ed921971541dd31a4039df20"
     },
     {
       "path": "native/OptionTabs.qml",
@@ -1214,8 +1219,8 @@
     },
     {
       "path": "native/TopBar.qml",
-      "bytes": 16595,
-      "sha256": "04e83869e43b562dc1a843811e303cc8040eed6f7e1265d7637f9616c5446777"
+      "bytes": 16636,
+      "sha256": "f3e9e1afb7dd7719087964535c464865a52ac2d52194ce5598dc645e2521b908"
     },
     {
       "path": "native/TopBarChrome.qml",
@@ -1314,8 +1319,8 @@
     },
     {
       "path": "native_runtime.py",
-      "bytes": 66871,
-      "sha256": "3501fe62a3fed74e968f182cf6a28a2cd95b08ad08efbcd9c1fc83d1540bf626"
+      "bytes": 67046,
+      "sha256": "08595b1bdec173c5945ed65b263081eed71f3dffe0dba17a4a5cfb62d526dc36"
     },
     {
       "path": "native_selfcheck.py",
@@ -1360,7 +1365,7 @@
     {
       "path": "product_version.py",
       "bytes": 29,
-      "sha256": "0d59610df892b446fbcdf41049f1e1e2e45b03ddbae5cec629ff0e8ece5055ac"
+      "sha256": "e2ce1a28ad5e13acffdda02116eff65a4a976f2ecc1e85607cd76505e1e13454"
     },
     {
       "path": "profile_paths.py",
@@ -1581,6 +1586,11 @@
       "path": "tests/test_external_sensor.py",
       "bytes": 21594,
       "sha256": "b92a12cbaed9b3b5d326e9cd52a7e7a99a42876aaf59f9fb5abe6512594900b1"
+    },
+    {
+      "path": "tests/test_fan_compositor.py",
+      "bytes": 6263,
+      "sha256": "3100f3605e2f34f73ea8da1097a28177d5705287367b907acfaf6bd21bd480e6"
     },
     {
       "path": "tests/test_frame_settlement.py",
@@ -2139,8 +2149,8 @@
     },
     {
       "path": "tools/build.py",
-      "bytes": 16906,
-      "sha256": "8b840499a01380300c5c7a62eec9a83228ddb8533ac977225051d51910e334f9"
+      "bytes": 16967,
+      "sha256": "698ecdafe50880d762098dd6f5aacc7fc0121597152bd447395bf2467adc10c7"
     },
     {
       "path": "tools/build_collector.py",
@@ -2234,8 +2244,8 @@
     },
     {
       "path": "top_bar_runtime.py",
-      "bytes": 118365,
-      "sha256": "bab139bb33f4103bb067a5c74785b508c985a318dddd39250555bcfbbc184e58"
+      "bytes": 119342,
+      "sha256": "d8b5dfdb750f397adda3014347806d303fa887de725003d370940fdfa3db5080"
     },
     {
       "path": "widget_catalog.py",

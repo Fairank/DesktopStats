@@ -3,6 +3,8 @@
 // One nonvisual clock per window, owned by that window's content item.
 // Lists are replaced on subscription changes; notification itself allocates no snapshot.
 var windows = [];
+var fanSequence = 0;
+function allocateFan() { return ++fanSequence; }
 var glyphCache = new Map();
 function glyphParts(source) {
     if (glyphCache.has(source)) return glyphCache.get(source);

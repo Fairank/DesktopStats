@@ -655,6 +655,7 @@ class Host:
     geometry: object = None
     material_bridge: object = None
     foreground_hidden: bool = False
+    fans: object = None
 
 
 class NativeBarEvents(QAbstractNativeEventFilter):
@@ -683,6 +684,7 @@ class TopBarManager(QObject):
         self.runtime, self.app, self.controller = runtime, runtime.app, runtime.controller
         self.adapter = adapter if adapter is not None else WindowsTopBarAdapter()
         self._injected = adapter is not None
+        self._fan_pool = None
         self._window_factory = window_factory
         self.hosts, self.retired, self._components = {}, [], {}
         self.closed = self.paused = self._applying = self._closing = False
@@ -1085,6 +1087,12 @@ class TopBarManager(QObject):
             if host.binding.screen_name.casefold() != native_id.casefold():
                 raise AppBarError("Selected native display changed while preparing the top bar")
             host.session = self.adapter.session(host.binding)
+            if self._native_windows() and not self._window_factory:
+                from fan_compositor import FanPresenter, GraphicsPool
+                if self._fan_pool is None:
+                    self._fan_pool = GraphicsPool()
+                host.fans = FanPresenter(window, self._fan_pool, host.binding, self.adapter.backend.validate)
+                window.setProperty("fanPresenter", host.fans)
             return host
         except Exception as error:
             if isinstance(error, WindowPreparationError):
@@ -1400,6 +1408,15 @@ class TopBarManager(QObject):
                     and host.material_bridge is material and material is not None):
                 material.request("composition_changed")
 
+    def fan_status(self):
+        return [host.fans.status() for host in self.hosts.values()
+                if host.fans is not None and not host.closing]
+
+    def check_fan_devices(self):
+        for host in tuple(self.hosts.values()):
+            if host.fans is not None and not host.closing:
+                host.fans.check()
+
     def refresh_materials(self, reason="composition_changed"):
         """Recover only current owned surfaces through their existing gates."""
         panel = self._panel
@@ -1408,6 +1425,8 @@ class TopBarManager(QObject):
             if self.closed or self.paused or self._closing:
                 return
             material, binding = host.material_bridge, host.binding
+            if not host.closing and host.fans is not None:
+                host.fans.reset()
             if (not host.closing and binding is not None and material is not None
                     and self.hosts.get(host.state._host_id) is host):
                 material.request(reason)
@@ -2483,6 +2502,9 @@ class TopBarManager(QObject):
 
     def _dispose(self, host):
         host.closing = True
+        if host.fans is not None:
+            host.fans.close()
+            host.fans = None
         hide_error = None
         if host.binding is not None:
             try:

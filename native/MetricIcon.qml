@@ -162,7 +162,8 @@ Item {
     // At 2x it stays below 3.2 turns/s to avoid a four-blade stroboscopic reversal
     // during occasional delayed frames. No per-icon animation timer.
     readonly property real fanActivity:Math.max(0,Math.min(1,compositeActive?displayedSpin:displayedLevel))
-    readonly property real fanRotationsPerSecond:speed*(.08+1.52*(1-Math.exp(-3*fanActivity))/(1-Math.exp(-3)))
+    function rotorSpeed(amount) {return speed*(.08+1.52*(1-Math.exp(-3*amount))/(1-Math.exp(-3)))}
+    readonly property real fanRotationsPerSecond:rotorSpeed(fanActivity)
     readonly property real fanTrailStrength:Math.max(0,Math.min(1,(fanActivity-.2)/.6))
     readonly property real cycleDuration: resolvedEffect === "spin" ? 1000/fanRotationsPerSecond
         : resolvedEffect === "flow" && arrowFlow ? 1000/(speed*streamCadence(displayedLevel))
@@ -321,13 +322,63 @@ Item {
         // rotor step below half that pitch so it cannot appear to reverse.
         phase = (phase + (spinActive?Math.min(.1,elapsed/cycleDuration):elapsed/cycleDuration)) % 1
     }
+    // Native bars upload a blade texture on palette/size changes. A compositor
+    // curve drives its angle. Other windows keep the shared QML clock.
+    readonly property bool nativeSpin: !!fanBridge.item && fanBridge.item.accepted
+    onNativeSpinChanged: syncClock()
+    Loader {
+        id:fanBridge
+        active:root.spinActive && !!root.Window.window && !!root.Window.window.fanPresenter
+               && !root.Window.window.dragHeld
+        sourceComponent: Item {
+            id:link
+            property QtObject api: null
+            readonly property int key:EffectClock.allocateFan()
+            property bool accepted:false
+            property bool retired:false
+            readonly property var spec:{
+                if (!root.spinActive || !api) return null
+                const amount=Math.max(0,Math.min(1,root.compositeActive?root.spinTarget:root.level))
+                if (!amount) return null
+                // Follow nested group and overflow layout changes, not mouse events.
+                let x=0,y=0
+                for (let part=root;part;part=part.parent) {
+                    if (!part.visible || part.opacity<.999) return null
+                    x+=part.x
+                    y+=part.y
+                }
+                const size=Math.min(root.width,root.height)
+                return {x:x+(root.width-size)/2,y:y+(root.height-size)/2,size:size,
+                    dpi:root.Screen.devicePixelRatio, ink:root.ink,
+                    tone:root.paletteColor(root.spinColors,amount),
+                    opacity:root.channelOpacity(amount), trail:Math.max(0,Math.min(1,(amount-.2)/.6)),
+                    activity:amount,speed:root.rotorSpeed(amount)}
+            }
+            function present() {
+                if (retired || !api) return
+                if (!spec) { api.remove(key);accepted=false;return }
+                accepted=api.present(key,spec)
+                if(accepted) {
+                    root.displayedLevel=spec.activity
+                    root.displayedSpin=spec.activity
+                }
+            }
+            onSpecChanged:Qt.callLater(present)
+            Component.onCompleted:{ api=root.Window.window.fanPresenter; Qt.callLater(present) }
+            Component.onDestruction:{retired=true;if(api)api.remove(key)}
+            Connections {
+                target:link.api
+                function onInvalidated(){link.accepted=false;Qt.callLater(link.present)}
+            }
+        }
+    }
     function syncClock() {
-        if (clockSubscription && (!clockSubscription.active || !animationRunning
+        if (clockSubscription && (nativeSpin || !clockSubscription.active || !animationRunning
                 || !clockSubscription.entry || clockSubscription.entry.host !== clockHost)) {
             EffectClock.unsubscribe(clockSubscription)
             clockSubscription = null
         }
-        if (animationRunning && clockHost && !clockSubscription) {
+        if (!nativeSpin && animationRunning && clockHost && !clockSubscription) {
             clockSubscription = EffectClock.subscribe(clockHost, now => root.advanceClock(now), name === "fan")
             previousTick = EffectClock.timestamp(clockSubscription)
         }
@@ -667,7 +718,7 @@ Item {
             anchors.fill:parent;active:root.spinActive
             sourceComponent:Item {
                 Item {
-                    objectName:"metricIconRotorAssembly";anchors.fill:parent
+                    objectName:"metricIconRotorAssembly";anchors.fill:parent;visible:!root.nativeSpin
                     rotation:(root.compositeActive?root.spinPhase:root.phase)*360
                     VectorPart {
                         objectName:"metricIconRotorTrail";fragment:root.glyphParts[0] || ""

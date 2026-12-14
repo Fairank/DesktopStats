@@ -1,5 +1,10 @@
 # Changes
 
+## 0.26.0-preview.26
+
+- Rotate cached top bar fan artwork with Windows DirectComposition. Share one hardware device across displays, release it when no visible fan remains, and fall back to Qt when unavailable.
+- Keep sensor sampling and other icon cadences unchanged. Report active rotors, updates, uploads and fallback state per bar in `--status`.
+
 ## 0.26.0-preview.25
 
 - Drive visible fan rotors on rendered frames, including high-refresh and idle bars. Other effects retain a bounded cadence.

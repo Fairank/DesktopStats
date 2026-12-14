@@ -12,6 +12,7 @@ Window {
     readonly property color secondary: barState.muted
     readonly property string barDesign:["classic","capsule","instrument"].includes(barState.config.bar_design)?barState.config.bar_design:"classic"
     readonly property color barAccent:foreground.r>.5?"#67a8ff":"#006fe6"
+    property QtObject fanPresenter: null
     property bool quietBar: false
     Timer { id: rest; interval: 6000; running: root.visible && !barHover.hovered; onTriggered: root.quietBar = true }
     property bool dragHeld: false

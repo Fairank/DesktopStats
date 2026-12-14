@@ -1,5 +1,11 @@
 # Desktop Stats for Windows
 
+## 0.26.0-preview.26
+
+On supported Windows desktops, [DirectComposition](https://learn.microsoft.com/en-us/windows/win32/api/dcompanimation/nf-dcompanimation-idcompositionanimation-addrepeat) rotates cached fan artwork independently of the other top bar icons. The numeric RPM still follows the sensor interval. Blade speed is illustrative. Dragging, previews and unsupported devices use the existing Qt animation. Hiding the bar, disabling motion or a zero or missing reading stops rotation.
+
+Run `DesktopStats.exe --status` to check `fan_compositor` for each bar. The counters show active rotors, application updates and texture uploads since the bar was created. They do not count displayed frames. A nonempty `fallback` indicates an unavailable graphics path.
+
 ## 0.26.0-preview.25
 
 The History page can display a local day from the configured retention window. The oldest available day may be partial. Choose up to three additional metrics. Lines with different units use separate scales mapped to 0–100%. A constant line sits at the midpoint. Hover to see the original values. Summary statistics use the primary metric. Missing observations remain blank.
