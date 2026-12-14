@@ -16,7 +16,10 @@ ColumnLayout {
         for(const row of rows)result[row.id]=row
         return result
     }
-    spacing:10
+    readonly property bool compact:width<630
+    readonly property int sourceX:Math.round(width*.36)
+    readonly property int valueWidth:132
+    spacing:14
     Theme { id:ui }
     function filterRows(preserveViewport) {
         const q=query.trim().toLowerCase()
@@ -50,16 +53,22 @@ ColumnLayout {
     Component.onCompleted:filterRows()
     RowLayout {
         Layout.fillWidth:true; spacing:12
-        ColumnLayout {
-            Layout.fillWidth:true; spacing:4
+        GridLayout {
+            Layout.fillWidth:true;Layout.minimumWidth:0;columns:root.compact?1:2;columnSpacing:12;rowSpacing:3
             Text {
-                Layout.fillWidth:true; text:"LibreHardwareMonitor"+(root.externalInfo.version ? " · "+root.externalInfo.version : "")
-                color:ui.ink; font.family:ui.fontFamily; font.pixelSize:14; font.weight:Font.DemiBold; elide:Text.ElideRight
+                Layout.fillWidth:root.compact;Layout.minimumWidth:0;text:"LibreHardwareMonitor"+(root.externalInfo.version ? " · "+root.externalInfo.version : "")
+                color:ui.ink; font.family:ui.fontFamily; font.pixelSize:13; font.weight:Font.DemiBold; elide:Text.ElideRight
                 HoverHandler { id:sourceHover }
                 ToolTip.visible:sourceHover.hovered && !!root.externalInfo.updated_at
                 ToolTip.text:ui.t("更新时间")+" · "+(typeof root.externalInfo.updated_at==="number"?new Date(root.externalInfo.updated_at*1000).toLocaleTimeString():root.externalInfo.updated_at || "")
             }
-            Text { objectName:"externalSourceDetail"; Layout.fillWidth:true; text:ui.t(root.externalInfo.detail || "等待扩展传感器"); color:ui.muted; font.family:ui.fontFamily; font.pixelSize:12; wrapMode:Text.WordWrap }
+            Text {
+                objectName:"externalSourceDetail";Layout.fillWidth:true;Layout.minimumWidth:0
+                text:ui.t(root.externalInfo.detail || "等待扩展传感器")
+                color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;elide:Text.ElideRight
+                HoverHandler {id:statusHover}
+                ToolTip.visible:statusHover.hovered;ToolTip.text:text+"\n"+ui.t("硬件传感器的实际更新速度可能更慢。")
+            }
         }
         ActionButton {objectName:"sourceDiagnosticsButton";text:ui.t("来源诊断");quiet:true;implicitHeight:30;onClicked:diagnostics.open()}
         ActionButton { objectName:"rescanExternalButton"; text:ui.t("重新扫描"); quiet:true; implicitHeight:30; onClicked:stats.rescanExternal() }
@@ -67,7 +76,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth:true; spacing:8
         TextField {
-            id:search; objectName:"sensorSearch"; Layout.fillWidth:true; implicitHeight:36
+            id:search; objectName:"sensorSearch"; Layout.fillWidth:true;Layout.minimumWidth:0; implicitHeight:36
             text:root.query; onTextEdited:root.query=text
             placeholderText:ui.t("搜索传感器或硬件"); placeholderTextColor:ui.muted
             font.family:ui.fontFamily; font.pixelSize:12; color:ui.ink; selectByMouse:true; leftPadding:33
@@ -81,50 +90,97 @@ ColumnLayout {
             onPicked:selected=>root.category=selected
         }
     }
-    RowLayout {
-        Layout.fillWidth:true
-        Text { objectName:"sensorResultCount"; text:root.entries.length+" / "+root.rows.length+" "+ui.t("项指标"); color:ui.muted; font.family:ui.fontFamily; font.pixelSize:12 }
-        Item { Layout.fillWidth:true }
-        Text { text:(root.externalInfo.sensor_count || 0)+" "+ui.t("扩展指标")+" · "+(root.externalInfo.hardware_count || 0)+" "+ui.t("个硬件"); color:ui.muted; font.family:ui.fontFamily; font.pixelSize:12 }
-    }
-    ListView {
-        id:list; objectName:"sensorResultsList"
-        Layout.fillWidth:true; Layout.fillHeight:true; Layout.minimumHeight:70
-        model:root.entries; clip:true; spacing:6; boundsBehavior:Flickable.StopAtBounds
-        cacheBuffer:80; reuseItems:true; keyNavigationEnabled:true
-        ScrollBar.vertical:ScrollBar { }
-        delegate:ItemDelegate {
-            id:sensor
-            required property var modelData
-            required property int index
-            readonly property var live:root.byId[modelData.id] || modelData
-            objectName:"sensorRow_"+modelData.id
-            width:list.width; height:live.available || !live.hardware_name ? 57 : 74
-            padding:0; focusPolicy:Qt.StrongFocus
-            onClicked:list.currentIndex=index
-            onActiveFocusChanged:if(activeFocus) {list.currentIndex=index;if(!root.restoringFocus)list.positionViewAtIndex(index,ListView.Contain)}
-            Keys.onDownPressed:event=>{root.focusIndex(index+1);event.accepted=true}
-            Keys.onUpPressed:event=>{root.focusIndex(index-1);event.accepted=true}
-            Keys.onPressed:event=>{
-                if(event.key===Qt.Key_Home) {root.focusIndex(0);event.accepted=true}
-                else if(event.key===Qt.Key_End) {root.focusIndex(root.entries.length-1);event.accepted=true}
+    Rectangle {
+        objectName:"sensorTable";Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:116
+        radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
+        Item {
+            x:1;y:1;width:parent.width-2;height:40
+            Text {
+                x:17;anchors.verticalCenter:parent.verticalCenter;objectName:"sensorResultCount"
+                text:ui.t("传感器")+"   "+root.entries.length+" / "+root.rows.length
+                color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12
             }
-            background:Rectangle { radius:10; color:sensor.hovered || sensor.activeFocus ? ui.cardHover : ui.tile; border.color:sensor.activeFocus?ui.accent:ui.panelLine }
-            contentItem:Item {
-                Text { x:16; y:8; width:parent.width-156; text:sensor.live.label || ""; textFormat:Text.PlainText; color:ui.ink; font.family:ui.fontFamily; font.pixelSize:13; font.weight:Font.Medium; elide:Text.ElideRight }
-                Text { anchors.right:parent.right; anchors.rightMargin:18; y:7; width:118; horizontalAlignment:Text.AlignRight; text:sensor.live.available?sensor.live.value:"—"; color:sensor.live.available?ui.ink:ui.secondary; font.family:ui.numberFont; font.pixelSize:16; font.weight:Font.DemiBold; elide:Text.ElideRight }
-                Text { x:16; y:30; width:parent.width-32; text:sensor.live.hardware_name || (sensor.live.available ? sensor.live.source : sensor.live.reason) || ""; textFormat:Text.PlainText; color:ui.muted; font.family:ui.fontFamily; font.pixelSize:12; elide:Text.ElideRight }
-                Text { x:16; y:48; width:parent.width-32; visible:!sensor.live.available && !!sensor.live.hardware_name; text:sensor.live.reason || ui.t("当前设备未提供"); color:ui.muted; font.family:ui.fontFamily; font.pixelSize:12; elide:Text.ElideRight }
+            Text {
+                visible:!root.compact;x:root.sourceX;anchors.verticalCenter:parent.verticalCenter
+                text:ui.t("数据来源");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12
             }
-            Accessible.name:(live.hardware_name ? live.hardware_name+" · " : "")+live.label
-            Accessible.description:live.available ? live.value : live.reason || ""
-            ToolTip.visible:hovered
-            ToolTip.delay:600
-            ToolTip.text:[live.hardware_name,live.label,live.source,live.available?live.value:live.reason,live.note].filter(Boolean).join("\n")
+            Text {
+                anchors.right:parent.right;anchors.rightMargin:22;anchors.verticalCenter:parent.verticalCenter
+                text:ui.t("最新");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12
+            }
+            Rectangle {x:1;y:parent.height-1;width:parent.width-2;height:1;color:ui.panelLine}
         }
-        Text { anchors.centerIn:parent; visible:root.entries.length===0; text:ui.t("没有匹配的结果"); color:ui.muted; font.family:ui.fontFamily; font.pixelSize:12 }
+        ListView {
+            id:list; objectName:"sensorResultsList"
+            x:1;y:41;width:parent.width-2;height:parent.height-y-9
+            model:root.entries; clip:true;spacing:0; boundsBehavior:Flickable.StopAtBounds
+            cacheBuffer:80; reuseItems:true; keyNavigationEnabled:true
+            ScrollBar.vertical:ScrollBar { }
+            delegate:ItemDelegate {
+                id:sensor
+                required property var modelData
+                required property int index
+                readonly property var live:root.byId[modelData.id] || modelData
+                objectName:"sensorRow_"+modelData.id
+                width:list.width;height:root.compact?56:45
+                readonly property string sourceText:live.hardware_name || live.source || ""
+                readonly property string reason:live.reason && live.reason.length<=22?live.reason:ui.t("暂无读数")
+                padding:0; focusPolicy:Qt.StrongFocus
+                onClicked:list.currentIndex=index
+                onActiveFocusChanged:if(activeFocus) {list.currentIndex=index;if(!root.restoringFocus)list.positionViewAtIndex(index,ListView.Contain)}
+                Keys.onDownPressed:event=>{root.focusIndex(index+1);event.accepted=true}
+                Keys.onUpPressed:event=>{root.focusIndex(index-1);event.accepted=true}
+                Keys.onPressed:event=>{
+                    if(event.key===Qt.Key_Home) {root.focusIndex(0);event.accepted=true}
+                    else if(event.key===Qt.Key_End) {root.focusIndex(root.entries.length-1);event.accepted=true}
+                }
+                background:Rectangle {
+                    color:sensor.activeFocus?ui.selection:sensor.hovered?ui.hover:"transparent"
+                    border.color:sensor.activeFocus?ui.accent:"transparent"
+                    Rectangle {visible:sensor.index>0;x:17;width:parent.width-38;height:1;color:ui.line}
+                }
+                contentItem:Item {
+                    Text {
+                        x:17;y:root.compact?8:Math.round((parent.height-height)/2)
+                        width:(root.compact?parent.width-root.valueWidth:root.sourceX)-x-14
+                        text:sensor.live.label || "";textFormat:Text.PlainText;elide:Text.ElideRight
+                        color:ui.ink;font.family:ui.fontFamily;font.pixelSize:13;font.weight:Font.Medium
+                    }
+                    Text {
+                        x:root.compact?17:root.sourceX;y:root.compact?30:Math.round((parent.height-height)/2)
+                        width:parent.width-root.valueWidth-x-20
+                        text:sensor.live.available?sensor.sourceText:
+                            sensor.sourceText?sensor.sourceText+" · "+sensor.reason:sensor.reason
+                        textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;elide:Text.ElideRight
+                    }
+                    Text {
+                        anchors.right:parent.right;anchors.rightMargin:22;anchors.verticalCenter:parent.verticalCenter
+                        width:root.valueWidth;horizontalAlignment:Text.AlignRight
+                        text:sensor.live.available?sensor.live.value:"—";textFormat:Text.PlainText;elide:Text.ElideRight
+                        color:sensor.live.available?ui.ink:ui.secondary;font.family:ui.numberFont
+                        font.features:({"tnum":1});font.pixelSize:15;font.weight:Font.DemiBold
+                    }
+                }
+                Accessible.name:(live.hardware_name ? live.hardware_name+" · " : "")+live.label
+                Accessible.description:live.available ? live.value : live.reason || ""
+                ToolTip.visible:hovered || visualFocus
+                ToolTip.delay:450
+                ToolTip.text:[live.hardware_name,live.label,live.source,live.available?live.value:live.reason,live.note].filter(Boolean).join("\n")
+            }
+            Text { anchors.centerIn:parent; visible:root.entries.length===0; text:ui.t("没有匹配的结果"); color:ui.muted; font.family:ui.fontFamily; font.pixelSize:12 }
+        }
     }
-    Text { Layout.fillWidth:true; text:ui.t("未提供的传感器显示为 —，不会估算。"); color:ui.muted; font.family:ui.fontFamily; font.pixelSize:10; wrapMode:Text.WordWrap }
+    RowLayout {
+        Layout.fillWidth:true;spacing:12
+        Text {
+            Layout.fillWidth:true;Layout.minimumWidth:0;text:ui.t("未提供的传感器显示为 —，不会估算。")
+            color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;wrapMode:Text.WordWrap
+        }
+        Text {
+            text:(root.externalInfo.sensor_count || 0)+" "+ui.t("扩展指标")+" · "+(root.externalInfo.hardware_count || 0)+" "+ui.t("个硬件")
+            color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11
+        }
+    }
     Popup {
         id:diagnostics;objectName:"sourceDiagnosticsPopup";parent:Overlay.overlay
         width:Math.min(720,parent.width-32);height:Math.min(620,parent.height-32)

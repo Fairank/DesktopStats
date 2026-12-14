@@ -7,6 +7,7 @@ Item {
     id:root
     objectName:"historyPage"
     property var controller:stats
+    signal showSources()
     property bool active:visible
     readonly property bool uiActive:active && root.Window.window !== null
         && root.Window.window.visible && root.Window.window.visibility !== Window.Minimized
@@ -132,7 +133,7 @@ Item {
     ScrollView {
         id:scroll
         objectName:"historyPageScroll"
-        anchors.fill:parent;anchors.margins:root.narrow?19:28;anchors.topMargin:root.narrow?18:26;anchors.bottomMargin:0
+        anchors.fill:parent;anchors.margins:root.narrow?20:40;anchors.topMargin:root.narrow?18:24;anchors.bottomMargin:0
         contentWidth:availableWidth;contentHeight:content.implicitHeight+24;clip:true
         ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
         ColumnLayout {
@@ -144,30 +145,27 @@ Item {
                 ColumnLayout {
                     Layout.fillWidth:true;spacing:2
                     Text {Layout.fillWidth:true;text:ui.t("历史记录");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:ui.pageTitle;font.weight:Font.DemiBold}
-                    Text {Layout.fillWidth:true;text:ui.t("选择时段，最多同时对比四项指标。");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;wrapMode:Text.WordWrap}
                 }
-                ColumnLayout {
-                    spacing:2
-                    Toggle {objectName:"historyRecordingToggle";Layout.alignment:Qt.AlignRight;checked:root.recording;Accessible.name:ui.t("记录历史");onToggled:{root.controller.setHistoryRecording(checked);checked=Qt.binding(()=>root.recording)}}
-                    Text {text:root.recording?ui.t("正在记录"):ui.t("已暂停记录");color:root.recording?ui.positive:ui.muted;font.family:ui.fontFamily;font.pixelSize:12}
-                }
+                ActionButton {objectName:"historySourcesButton";text:ui.t("传感器与来源")+"  ›";quiet:true;onClicked:root.showSources()}
+                Rectangle {Layout.preferredWidth:1;Layout.preferredHeight:18;color:ui.panelLine}
+                Text {text:root.recording?ui.t("正在记录"):ui.t("已暂停记录");color:root.recording?ui.positive:ui.muted;font.family:ui.fontFamily;font.pixelSize:ui.captionSize}
+                Toggle {objectName:"historyRecordingToggle";checked:root.recording;Accessible.name:ui.t("记录历史");onToggled:{root.controller.setHistoryRecording(checked);checked=Qt.binding(()=>root.recording)}}
             }
             ColumnLayout {
                 Layout.fillWidth:true;spacing:10
                 GridLayout {
                     Layout.fillWidth:true;columns:root.narrow?1:2;rowSpacing:10;columnSpacing:16
                     Choice {id:metricChoice;objectName:"historyMetricChoice";Layout.fillWidth:true;Layout.minimumWidth:0;model:root.choices;value:root.selectedId;enabled:root.choices.length>0;onPicked:identifier=>root.choose(identifier);Accessible.name:ui.t("选择历史指标与设备")}
-                    RowLayout {
-                        Layout.fillWidth:true;Layout.alignment:Qt.AlignRight;spacing:4
-                        Repeater {
-                            model:[{id:"10m",label:"10 分钟"},{id:"1h",label:"1 小时"},{id:"24h",label:"24 小时"}]
-                            ActionButton {
-                                required property var modelData
-                                objectName:"historyRange_"+modelData.id
-                                Layout.fillWidth:root.narrow;Layout.minimumWidth:0
-                                text:ui.t(modelData.label);quiet:true;checked:!root.calendarOpen && root.period===modelData.id
-                                onClicked:{root.calendarDay="live";if(root.period===modelData.id)root.refresh();else root.period=modelData.id}
-                            }
+                    OptionTabs {
+                        Layout.fillWidth:root.narrow;Layout.alignment:Qt.AlignRight
+                        options:[{id:"10m",label:ui.t("10 分钟"),objectName:"historyRange_10m"},
+                                 {id:"1h",label:ui.t("1 小时"),objectName:"historyRange_1h"},
+                                 {id:"24h",label:ui.t("24 小时"),objectName:"historyRange_24h"}]
+                        value:root.calendarOpen?"":root.period
+                        onPicked:span=>{
+                            root.calendarDay="live"
+                            if(root.period===span)root.refresh()
+                            else root.period=span
                         }
                     }
                 }
@@ -233,12 +231,9 @@ Item {
                             Text {objectName:"historyDeviceLabel";Layout.fillWidth:true;text:root.selectedMetadata.device_label || ui.t("本机");textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;elide:Text.ElideRight;HoverHandler {id:deviceHover}ToolTip.visible:deviceHover.hovered && truncated;ToolTip.text:text;ToolTip.delay:500}
                         }
                         ActionButton {objectName:"historyRetryButton";visible:root.failed;text:ui.t("重试");quiet:true;onClicked:root.refresh()}
-                    }
-                    RowLayout {
-                        Layout.fillWidth:true;spacing:8;Layout.alignment:Qt.AlignLeft
                         Text {objectName:"historyLatestValue";text:root.readable?root.number(root.result.latest):"—";color:ui.ink;font.family:ui.numberFont;font.features:({"tnum":1});font.pixelSize:32;font.weight:Font.DemiBold}
                         Text {objectName:"historyLatestUnit";text:root.result.unit || root.selectedMetadata.unit || "";color:ui.muted;font.family:ui.fontFamily;font.pixelSize:13;Layout.alignment:Qt.AlignBottom;Layout.bottomMargin:5}
-                        Item {Layout.fillWidth:true}
+                        Rectangle {Layout.preferredWidth:1;Layout.preferredHeight:28;color:ui.panelLine}
                         ColumnLayout {
                             Layout.minimumWidth:0;spacing:4;Layout.alignment:Qt.AlignRight
                             Text {Layout.alignment:Qt.AlignRight;text:ui.t("最近记录");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12}
@@ -248,7 +243,7 @@ Item {
                     TrendChart {
                         id:chart
                         objectName:"historyTrendChart"
-                        Layout.fillWidth:true;Layout.preferredHeight:root.failed || root.loading || !root.result.count?156:root.narrow?194:220
+                        Layout.fillWidth:true;Layout.preferredHeight:root.failed || root.loading || !root.result.count?156:Math.max(160,Math.min(254,Math.round(root.height*(root.narrow?.27:.32))))
                         series:root.plotSeries
                         unit:root.mixedUnits?"%":root.result.unit || root.selectedMetadata.unit || ""
                         rangeStart:typeof root.result.start==="number"?root.result.start:NaN
@@ -261,7 +256,7 @@ Item {
                     }
                     Rectangle {Layout.fillWidth:true;implicitHeight:1;color:ui.panelLine;visible:!root.failed && !root.loading && root.result.count>0}
                     GridLayout {
-                        Layout.fillWidth:true;columns:3;uniformCellWidths:true;columnSpacing:18;rowSpacing:4;visible:!root.failed && !root.loading && root.result.count>0
+                        objectName:"historySummaryStats";Layout.fillWidth:true;columns:3;uniformCellWidths:true;columnSpacing:18;rowSpacing:4;visible:!root.failed && !root.loading && root.result.count>0
                         Repeater {
                             model:[{label:"平均值",value:root.result.mean},{label:"峰值",value:root.result.peak},{label:"最低值",value:root.result.minimum}]
                             ColumnLayout {

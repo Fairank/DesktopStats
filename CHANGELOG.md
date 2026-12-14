@@ -1,5 +1,12 @@
 # Changes
 
+## 0.26.0-preview.32
+
+- Give the Codex hover and pinned panels an opaque background with separate light and dark text colors. Keep strip transparency and hardware detail materials unchanged.
+- Show load and cooling readings together on Overview. Move task details and quota trends into expandable sections under each Codex account.
+- Separate readings, appearance and settings in both editors. Pause the bar style samples outside the Appearance tab.
+- Keep history statistics with the plot, consolidate preferences, and align sensor readings by source and value. Return from the sensor browser to the page that opened it.
+
 ## 0.26.0-preview.31
 
 - Drive active Codex timers and retry countdowns from a shared clock aligned to whole seconds. Elapsed time uses the turn start time, including after sleep or a delayed update.

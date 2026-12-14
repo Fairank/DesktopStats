@@ -1,5 +1,13 @@
 # Desktop Stats for Windows
 
+## 0.26.0-preview.32
+
+Hover over Codex in the top bar for details or click it to pin the panel. Its solid background follows the app theme, including when the top bar is fully transparent. Switch accounts in the panel. The main Codex page also has expandable session and quota details.
+
+Open Desktop widgets to adjust readings, dimensions and layout beside the preview. Choose Appearance for material and display options. Sources & position includes units, placement and desktop defaults. The top bar editor opens on Bar readings. Choose Appearance to compare styles, or Bar settings for display selection, motion and integrations.
+
+History shows the latest sample, plot, averages, extremes and coverage together. Open Sensors and sources to check a reading. Hover or use keyboard focus on a row for the full source and diagnostic details. The back arrow returns to the previous page.
+
 ## 0.26.0-preview.31
 
 While a Codex task runs, the top bar, hover panel and main Codex page share one clock. Running time and retry countdowns update every second independently of hardware sampling. A completed task retains its final duration. After sleep the clock returns to the elapsed time since the task started. Local task status is checked once per second. Automatic quota queries retain their separate 30-minute interval.

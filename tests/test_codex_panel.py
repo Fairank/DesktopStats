@@ -244,6 +244,47 @@ class PanelTests(unittest.TestCase):
         self.click(w,"codexClose")
         self.assertIsNone(self.manager._panel)
 
+    def test_codex_readable_over_fully_transparent_strip_in_both_themes(self):
+        def luminance(color):
+            def linear(channel):
+                c = channel / 255
+                return c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4
+            return sum(linear(c) * weight for c, weight in
+                       zip(color.getRgb()[:3], (.2126, .7152, .0722)))
+
+        for theme, pinned in (("light", True), ("dark", False)):
+            with self.subTest(theme=theme, pinned=pinned):
+                conf = fixture.config()
+                conf.update(theme=theme, skin="frost", glass_transparency=100)
+                conf["top_bar"]["ai_status"] = True
+                self.manager.apply(conf)
+                host = self.manager.hosts["DISPLAY1"]
+                host.state._native_material = True
+                host.state._detail_coating = True
+                host.state.materialChanged.emit()
+                self.manager._show_panel(host, "__codex_0__", pinned)
+                fixture.QTest.qWait(100)
+                win = self.manager._panel["window"]
+                panel = self.find(win, "codexDetailPanel")
+                self.assertTrue(host.state.detailCoatingTranslucent)
+                self.assertEqual(host.state.config["glass_transparency"], 100)
+                self.assertEqual(panel.property("dark"), theme == "dark")
+                surface = self.find(win, "codexPanelBackground").property("color")
+                self.assertEqual(surface.alpha(), 255)
+                image = win.grabWindow()
+                self.assertFalse(image.isNull())
+                scale = image.devicePixelRatio()
+                for y in (90, 182, 312):
+                    pixel = image.pixelColor(round(9 * scale), round(y * scale))
+                    self.assertEqual(pixel.getRgb(), surface.getRgb())
+                for field in ("ink", "muted", "accent", "good", "bad", "warn"):
+                    a, b = sorted((luminance(surface), luminance(panel.property(field))))
+                    self.assertGreaterEqual((b + .05) / (a + .05), 4.5, field)
+                self.manager._show_panel(host, "b_0", False)
+                fixture.QTest.qWait(60)
+                details = self.manager._panel["window"]
+                self.assertTrue(self.find(details, "topBarDetailsMaterialSurface").isVisible())
+
     def test_details_can_reuse_window_across_hardware_and_account(self):
         host=self.manager.hosts["DISPLAY1"]
         self.manager._show_panel(host,"b_0",False)

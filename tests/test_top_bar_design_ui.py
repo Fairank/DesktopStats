@@ -45,9 +45,29 @@ class TopBarDesignUiTests(unittest.TestCase):
     def sample_rows(self):
         return fixture.variant(self.item("topBarSettings").property("designExampleRows"))
 
+    def test_default_metrics_and_options_do_not_refresh_hidden_design_samples(self):
+        self.click("nav_3")
+        editor = self.item("topBarSettings")
+        timer = self.window.findChild(QObject, "topBarDesignSamplesTimer")
+        self.assertEqual(editor.property("section"), "metrics")
+        self.assertTrue(self.item("topBarItem_b_cpu_usage").isVisible())
+        self.assertFalse(self.item("topBarDesignSelector").isVisible())
+        self.assertFalse(timer.property("running"))
+        self.click("barAppearanceTab")
+        self.assertTrue(timer.property("running"))
+        self.assertFalse(self.item("topBarItem_b_cpu_usage").isVisible())
+        self.click("topBarOptionsToggle")
+        self.assertTrue(self.item("topBarSecondarySettings").isVisible())
+        self.assertFalse(timer.property("running"))
+        self.assertFalse(self.item("topBarAppearanceSettings").isVisible())
+        self.click("barMetricsTab")
+        self.assertEqual(editor.property("section"), "metrics")
+        self.assertFalse(self.ui.dirty)
+
     def test_three_real_bar_samples_are_visible_without_opening_more_options(self):
         self.resize(1280, 900)
         self.click("nav_3")
+        self.click("barAppearanceTab")
         self.assertFalse(self.item("topBarSettings").property("barOptionsOpen"))
         for design in ("classic", "capsule", "instrument"):
             tile = self.item("topBarDesign_" + design)
@@ -69,6 +89,7 @@ class TopBarDesignUiTests(unittest.TestCase):
         before = copy.deepcopy(self.ui._draft)
         saved = copy.deepcopy(self.ui._saved)
         self.click("nav_3")
+        self.click("barAppearanceTab")
         tile = self.item("topBarDesign_capsule")
         point = tile.mapToScene(QPointF(tile.width() / 2, 20)).toPoint()
         QTest.mouseClick(self.window, Qt.LeftButton, Qt.NoModifier, point)
@@ -87,6 +108,7 @@ class TopBarDesignUiTests(unittest.TestCase):
     def test_keyboard_choice_and_scoped_apply_preserve_other_pending_preferences(self):
         self.ui.change("refresh", 0.5)
         self.click("nav_3")
+        self.click("barAppearanceTab")
         self.item("topBarDesign_instrument").forceActiveFocus()
         QTest.keyClick(self.window, Qt.Key_Space)
         QTest.qWait(35)
@@ -100,6 +122,7 @@ class TopBarDesignUiTests(unittest.TestCase):
     def test_narrow_samples_and_selection_do_not_clip_or_shrink_the_type(self):
         self.resize(740, 700)
         self.click("nav_3")
+        self.click("barAppearanceTab")
         tiles = [
             self.item("topBarDesign_" + design) for design in ("classic", "capsule", "instrument")
         ]
@@ -126,6 +149,7 @@ class TopBarDesignUiTests(unittest.TestCase):
         self.ui._data = {}
         self.ui.sensorsChanged.emit()
         self.click("nav_3")
+        self.click("barAppearanceTab")
         for row in self.sample_rows():
             self.assertEqual(row["value"], "—")
             self.assertFalse(row["available"])
@@ -135,6 +159,7 @@ class TopBarDesignUiTests(unittest.TestCase):
 
     def test_hidden_samples_stop_and_active_samples_do_not_rebuild_on_each_reading(self):
         self.click("nav_3")
+        self.click("barAppearanceTab")
         editor = self.item("topBarSettings")
         before = copy.deepcopy(self.sample_rows())
         timer = self.window.findChild(QObject, "topBarDesignSamplesTimer")

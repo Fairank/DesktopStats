@@ -21,13 +21,16 @@ Item {
     readonly property int jobIndex: Math.max(0,jobs.findIndex(value=>value.key===chosenKey))
     readonly property var job: jobs[jobIndex] || ({})
     readonly property var outcomes: account.outcomes || []
-    readonly property color ink: barState.ink
-    readonly property color muted: barState.muted
-    readonly property bool dark: ink.r > 0.5
-    readonly property color accent: dark ? "#7dbbff" : "#1265bc"
-    readonly property color good: dark ? "#59dab6" : "#08795b"
-    readonly property color warn: dark ? "#ffcb73" : "#99600b"
-    readonly property color bad: dark ? "#ff9787" : "#c6423c"
+    // The strip can be fully transparent. Keep text and its backing on the same
+    // theme even when Windows supplies a dark backdrop or blur is disabled.
+    property bool nativeRounded: false
+    readonly property bool dark: barState.config.theme === "dark"
+    readonly property color ink: dark ? "#f3f6fc" : "#152237"
+    readonly property color muted: dark ? "#c0ccdf" : "#495b72"
+    readonly property color accent: dark ? "#92c4ff" : "#124eaa"
+    readonly property color good: dark ? "#64dfbf" : "#006849"
+    readonly property color warn: dark ? "#ffcb73" : "#835008"
+    readonly property color bad: dark ? "#ffa89f" : "#ab302d"
     readonly property color track: tint(ink,dark?0.13:0.09)
     readonly property color current: tone(job.phase || account.phase)
     property string notice: ""
@@ -50,12 +53,16 @@ Item {
     Timer {id: noticeTimer; interval: 2400; onTriggered: panel.notice=""}
     component LabelText: Text {
         font.family: panel.barState.fontFamily
-        font.pixelSize: 12
+        font.pixelSize: 13
         color: panel.ink
         textFormat: Text.PlainText
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
         maximumLineCount: 1
+        HoverHandler { id: textHover; enabled: parent.truncated }
+        ToolTip.visible: truncated && textHover.hovered
+        ToolTip.text: text
+        ToolTip.delay: 450
     }
     component ControlButton: Button {
         id: self
@@ -69,7 +76,7 @@ Item {
         opacity: enabled ? 1 : .55
         contentItem: LabelText {
             text: self.text; horizontalAlignment: Text.AlignHCenter
-            font.pixelSize: self.glyph?17:11
+            font.pixelSize: self.glyph?18:12
             color: self.highlight?panel.accent:panel.ink
             font.weight: self.highlight?Font.DemiBold:Font.Medium
         }
@@ -92,10 +99,9 @@ Item {
         spacing: 6
         RowLayout {
             width: parent.width; height: 16; spacing: 7
-            LabelText {text: quota.heading; font.pixelSize:11; font.weight:Font.Medium}
+            LabelText {text: quota.heading; font.pixelSize:12; font.weight:Font.Medium}
             LabelText {text: quota.value>=0?quota.value+"%":"—"; font.pixelSize:12; font.weight:Font.DemiBold}
-            Item {Layout.fillWidth:true}
-            LabelText {text:quota.resetAt!=="—"?panel.t("重置 ","Resets ")+quota.resetAt:""; color:panel.muted; font.pixelSize:10}
+            LabelText {Layout.minimumWidth:0;Layout.fillWidth:true;horizontalAlignment:Text.AlignRight;text:quota.resetAt!=="—"?panel.t("重置 ","Resets ")+quota.resetAt:""; color:panel.muted; font.pixelSize:11}
         }
         Rectangle {
             width: parent.width; height: 5; radius: 3; color: panel.track
@@ -104,6 +110,13 @@ Item {
                 width: parent.width*Math.max(0,Math.min(1,quota.value/100))
             }
         }
+    }
+    Rectangle {
+        objectName: "codexPanelBackground"
+        anchors.fill: parent
+        radius: panel.nativeRounded ? 0 : 16
+        color: panel.dark ? "#242d3d" : "#ffffff"
+        border.color: panel.dark ? "#455168" : "#d2dbea"
     }
     Flickable {
         id: scroll
@@ -126,7 +139,7 @@ Item {
                 LabelText { text:"Codex"; font.pixelSize:17; font.weight:Font.DemiBold }
                 LabelText {
                     text:(panel.info.total || 0)+panel.t(" 个任务运行中"," active tasks")
-                    color:panel.muted; font.pixelSize:11
+                    color:panel.muted; font.pixelSize:12
                 }
                 Item { Layout.fillWidth:true }
                 ControlButton {
@@ -165,7 +178,7 @@ Item {
                                 font.weight:tab.selected?Font.DemiBold:Font.Medium
                             }
                             LabelText {
-                                Layout.maximumWidth:80; font.pixelSize:10
+                                Layout.maximumWidth:80; font.pixelSize:11
                                 text:tab.profile.status || "—"; color:tab.selected?panel.accent:panel.muted
                             }
                         }
@@ -185,11 +198,11 @@ Item {
                     Layout.fillWidth:true;Layout.minimumWidth:0; font.weight:Font.Medium
                     text:panel.account.identity || "—"
                 }
-                LabelText { text:panel.account.plan || ""; color:panel.accent; font.weight:Font.DemiBold; font.pixelSize:10 }
+                LabelText { text:panel.account.plan || ""; color:panel.accent; font.weight:Font.DemiBold; font.pixelSize:11 }
                 LabelText {
                     text:panel.jobs.length>1 ? (panel.jobIndex+1)+" / "+panel.jobs.length :
                         panel.job.running ? panel.t("当前任务","Current task") : panel.t("上次任务","Last task")
-                    color:panel.muted;font.pixelSize:11
+                    color:panel.muted;font.pixelSize:12
                 }
                 ControlButton {
                     objectName:"codexNextJob"; visible:panel.jobs.length>1
@@ -198,8 +211,8 @@ Item {
                 }
             }
             Rectangle {
-                width:parent.width; height:116; radius:11
-                color:panel.tint(panel.ink,panel.dark?.065:.035)
+                width:parent.width; height:118; radius:11
+                color:panel.dark?"#303b4e":"#f1f5fa"
                 border.width:1;border.color:panel.tint(panel.ink,.065)
                 Column {
                     x:12;y:9;width:parent.width-24;spacing:5
@@ -210,7 +223,7 @@ Item {
                             objectName:"codexTaskStatus"; Layout.fillWidth:true; font.pixelSize:16; font.weight:Font.DemiBold
                             text:panel.job.status || panel.account.status || "—";color:panel.current
                         }
-                        LabelText {font.pixelSize:10;color:panel.muted;text:panel.job.running?panel.t("已用","Elapsed"):panel.t("耗时","Duration")}
+                        LabelText {font.pixelSize:11;color:panel.muted;text:panel.job.running?panel.t("已用","Elapsed"):panel.t("耗时","Duration")}
                         LabelText {
                             objectName:"codexDuration";font.pixelSize:19;font.weight:Font.DemiBold
                             font.features:{"tnum":1};text:panel.job.elapsed || "—"
@@ -222,19 +235,19 @@ Item {
                     }
                     RowLayout {
                         width:parent.width;height:18;spacing:5
-                        LabelText {font.pixelSize:11;color:panel.muted;text:panel.t("最近活动","Last event")}
+                        LabelText {font.pixelSize:12;color:panel.muted;text:panel.t("最近活动","Last event")}
                         LabelText {
-                            objectName:"codexEvent";Layout.fillWidth:true;Layout.minimumWidth:0;font.pixelSize:11
+                            objectName:"codexEvent";Layout.fillWidth:true;Layout.minimumWidth:0;font.pixelSize:12
                             text:(panel.job.lastEvent || "—")+"   "+(panel.job.lastTime || "")
                         }
-                        LabelText {font.pixelSize:11;color:panel.muted;text:panel.job.age && panel.job.age!=="—"?panel.job.age+panel.t(" 前"," ago"):""}
+                        LabelText {font.pixelSize:12;color:panel.muted;text:panel.job.age && panel.job.age!=="—"?panel.job.age+panel.t(" 前"," ago"):""}
                     }
                     RowLayout {
                         width:parent.width; height:20;spacing:9
-                        LabelText {font.pixelSize:11;color:panel.muted;text:panel.t("工具 ","Tools ")+(panel.job.tools || "—")}
-                        LabelText {font.pixelSize:11;color:panel.muted;text:panel.t("回复 ","Replies ")+(panel.job.replies || "—")}
+                        LabelText {font.pixelSize:12;color:panel.muted;text:panel.t("工具 ","Tools ")+(panel.job.tools || "—")}
+                        LabelText {font.pixelSize:12;color:panel.muted;text:panel.t("回复 ","Replies ")+(panel.job.replies || "—")}
                         Item { Layout.fillWidth:true }
-                        LabelText {font.pixelSize:11;color:panel.muted;text:panel.t("开始 ","Start ")+(panel.job.started || "—")}
+                        LabelText {font.pixelSize:12;color:panel.muted;text:panel.t("开始 ","Start ")+(panel.job.started || "—")}
                     }
                 }
             }
@@ -242,7 +255,7 @@ Item {
                 width:parent.width;spacing:6
                 RowLayout {
                     width:parent.width; height:16; spacing:6
-                    LabelText {font.pixelSize:11;text:panel.t("近 ","Last ")+panel.outcomes.length+panel.t(" 轮"," turns");font.weight:Font.DemiBold}
+                    LabelText {font.pixelSize:12;text:panel.t("近 ","Last ")+panel.outcomes.length+panel.t(" 轮"," turns");font.weight:Font.DemiBold}
                     Row {
                         spacing:3
                         Repeater {
@@ -254,10 +267,10 @@ Item {
                         }
                     }
                     Item { Layout.fillWidth:true }
-                    LabelText {font.pixelSize:11;color:panel.muted; text:panel.t("完成耗时中位数  ","Median  ")+(panel.account.median || "—")}
+                    LabelText {font.pixelSize:12;color:panel.muted; text:panel.t("完成耗时中位数  ","Median  ")+(panel.account.median || "—")}
                 }
                 LabelText {
-                    width:parent.width; height:15;font.pixelSize:11;color:panel.muted
+                    width:parent.width; height:15;font.pixelSize:12;color:panel.muted
                     text:panel.t("完成 ","Done ")+(panel.account.complete || 0)+"    "+panel.t("失败 ","Failed ")+(panel.account.failures || 0)
                         +"    "+panel.t("中断 ","Stopped ")+(panel.account.interrupted || 0)
                         +"      ·      "+panel.t("会话累计 ","Session ")+(panel.job.tokens || "—")+" tokens"
@@ -275,7 +288,7 @@ Item {
                 visible:!!trend.days && !panel.account.stale
                 objectName:"quotaTrend"
                 LabelText {
-                    width:parent.width;font.pixelSize:10;color:panel.muted
+                    width:parent.width;font.pixelSize:11;color:panel.muted
                     text:panel.t("本次运行 · 每日观察到的周额度消耗（百分点）","This session · Observed weekly usage by day (pp)")
                 }
                 Row {
@@ -285,13 +298,13 @@ Item {
                         Column {
                             required property var modelData
                             width:parent.width/7;spacing:2
-                            LabelText {width:parent.width;text:modelData.label;font.pixelSize:10;color:panel.muted}
-                            LabelText {width:parent.width;text:Number.isFinite(modelData.used)?modelData.used:"—";font.pixelSize:11;font.weight:Font.Medium}
+                            LabelText {width:parent.width;text:modelData.label;font.pixelSize:11;color:panel.muted}
+                            LabelText {width:parent.width;text:Number.isFinite(modelData.used)?modelData.used:"—";font.pixelSize:12;font.weight:Font.Medium}
                         }
                     }
                 }
                 LabelText {
-                    width:parent.width;font.pixelSize:11
+                    width:parent.width;font.pixelSize:12
                     text:panel.account.weekly===0?panel.t("本周额度已用完","Weekly limit reached"):
                          parent.trend.forecast==="reset"?panel.t("按近期用量，预计可用到重置","At this pace, quota should last until reset"):
                          parent.trend.forecast?panel.t("按近期用量，预计用完 ","Estimated exhaustion at current pace  ")+parent.trend.forecast:
@@ -310,14 +323,14 @@ Item {
                 }
                 LabelText {
                     Layout.fillWidth:true; Layout.minimumWidth:0
-                    horizontalAlignment:Text.AlignRight; font.pixelSize:10
+                    horizontalAlignment:Text.AlignRight; font.pixelSize:11
                     color:panel.notice?panel.accent:panel.muted
                     text: panel.notice || (panel.account.stale ? panel.t("额度更新失败","Limits stale") :
                           (panel.account.checked && panel.account.checked!=="—"?panel.t("额度更新于 ","Checked ")+panel.account.checked:panel.t("暂无额度数据","No quota data")))
                 }
             }
             LabelText {
-                width:parent.width;font.pixelSize:10;color:panel.muted
+                width:parent.width;font.pixelSize:11;color:panel.muted
                 text:(panel.barState.pinned?panel.t("已固定","Pinned"):panel.t("点击顶栏固定","Click bar to pin"))+"    ·    "+
                     panel.t("摘要含账号和会话编号，不含对话内容","Summary includes account and IDs, never chat text")
             }

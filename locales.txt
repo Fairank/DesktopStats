@@ -3,6 +3,8 @@
 尺寸|尺寸|Size|サイズ|크기|Größe|Taille|Tamaño
 显示组件|顯示元件|Show widget|ウィジェットを表示|위젯 표시|Widget anzeigen|Afficher le widget|Mostrar widget
 显示选项|顯示選項|Display options|表示オプション|표시 옵션|Anzeigeoptionen|Options d’affichage|Opciones de visualización
+指标与布局|指標與配置|Readings & layout|項目とレイアウト|항목 및 배치|Werte und Layout|Mesures et disposition|Datos y diseño
+数据与位置|資料與位置|Sources & position|データと位置|데이터 및 위치|Quellen und Position|Sources et position|Fuentes y posición
 桌面默认设置|桌面預設設定|Desktop defaults|デスクトップの既定値|바탕 화면 기본값|Desktop-Standardwerte|Réglages du bureau|Valores del escritorio
 常规|一般|General|一般|일반|Allgemein|Général|General
 传感器与来源|感測器與來源|Sensors and sources|センサーと取得元|센서 및 데이터 소스|Sensoren und Quellen|Capteurs et sources|Sensores y fuentes
@@ -120,6 +122,7 @@
 显示语言|顯示語言|Language|表示言語|표시 언어|Sprache|Langue|Idioma
 温度来源|溫度來源|Temperature source|温度の取得元|온도 출처|Temperaturquelle|Source de température|Fuente de temperatura
 数据来源|資料來源|Data source|データソース|데이터 출처|Datenquelle|Source des données|Fuente de datos
+暂无读数|暫無讀數|No reading yet|未取得|측정값 없음|Noch kein Messwert|Pas encore de relevé|Sin lectura aún
 未提供|未提供|Unavailable|取得不可|사용 불가|Nicht verfügbar|Indisponible|No disponible
 温度 / 使用率|溫度 / 使用率|Temperature / usage|温度 / 使用率|온도 / 사용률|Temperatur / Auslastung|Température / utilisation|Temperatura / uso
 已用 / 总容量|已用 / 總容量|Used / total|使用量 / 合計|사용량 / 전체|Belegt / gesamt|Utilisé / total|Usado / total

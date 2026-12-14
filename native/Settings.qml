@@ -10,35 +10,34 @@ Window {
         id:link
         required property string glyph
         required property string note
-        Layout.fillWidth:true;Layout.minimumWidth:0;Layout.preferredWidth:1
-        readonly property bool compact:width<225
-        implicitHeight:compact?56:78;padding:compact?9:14;hoverEnabled:true;focusPolicy:Qt.StrongFocus
-        ToolTip.visible:compact && hovered;ToolTip.text:text+" · "+note;ToolTip.delay:500
+        Layout.fillWidth:true;Layout.minimumWidth:0
+        implicitHeight:appearance.narrow?43:48;padding:10;hoverEnabled:true;focusPolicy:Qt.StrongFocus
+        ToolTip.visible:hovered;ToolTip.text:note;ToolTip.delay:500
         Accessible.name:text;Accessible.description:note
         background:Rectangle {
-            radius:ui.panelRadius;color:link.down?ui.selection:link.hovered?ui.cardHover:ui.card
-            border.color:link.visualFocus?ui.accent:link.hovered?ui.selectedLine:ui.panelLine
-            border.width:link.visualFocus?2:1
+            radius:8;color:link.down?ui.selection:link.hovered?ui.hover:"transparent"
+            border.color:link.visualFocus?ui.accent:"transparent"
         }
         contentItem:RowLayout {
-            spacing:link.compact?6:12
-            Rectangle {
-                implicitWidth:link.compact?22:32;implicitHeight:implicitWidth;radius:7;color:ui.selection
-                Icon {anchors.centerIn:parent;width:link.compact?14:18;height:width;ink:ui.accent;name:link.glyph}
-            }
-            ColumnLayout {
-                Layout.fillWidth:true;Layout.minimumWidth:0;spacing:4
-                Text {Layout.fillWidth:true;text:link.text;font.family:ui.fontFamily;font.pixelSize:13;font.weight:Font.DemiBold;color:ui.ink;elide:Text.ElideRight}
-                Text {Layout.fillWidth:true;visible:!link.compact;text:link.note;font.family:ui.fontFamily;font.pixelSize:12;color:ui.secondary;elide:Text.ElideRight}
-            }
-            Icon {name:"chevron";ink:ui.secondary;width:15;height:15;visible:!link.compact || stats.language==="zh-CN"}
+            spacing:12
+            Icon {width:17;height:17;ink:ui.muted;name:link.glyph}
+            Text {Layout.fillWidth:true;Layout.minimumWidth:0;text:link.text;font.family:ui.fontFamily;font.pixelSize:ui.bodySize;color:ui.ink;elide:Text.ElideRight}
+            Icon {name:"chevron";ink:ui.secondary;width:15;height:15}
         }
     }
     property int page: 0
+    property int sensorOrigin: 1
+    function showSensors() {
+        sensorOrigin=page
+        page=2
+    }
+    readonly property bool summaryPage:page===5 || page===6
+        || (page===4 && !stats.commitError) || (page===2 && !currentDirty && !stats.commitError)
+    readonly property int actionSpace:summaryPage?0:66
     readonly property int codexPanelProfiles:codexWorkspace.item ? codexWorkspace.item.profiles.length : 0
     function showBarOptions(){
         root.page=3
-        topBarEditor.barOptionsOpen=true
+        topBarEditor.openSection("options")
         Qt.callLater(()=>topBarEditor.revealInspector(topBarEditor.barControls))
     }
     property string selectedKey: root.draftConfig.widget_order[0] || ""
@@ -155,9 +154,11 @@ Window {
                 width:32;height:34;enabled:false;opacity:1;padding:0;background:null;focusPolicy:Qt.NoFocus
                 icon.source:"../assets/niangao-source.svg";icon.width:32;icon.height:32;icon.color:ui.dark?"#ffffff":"#000000"
             }
-            Column {width:root.railWidth-80;spacing:1
-                Text {width:parent.width;text:"Desktop Stats";color:ui.ink;font.family:ui.numberFont;font.pixelSize:15;font.weight:Font.DemiBold;elide:Text.ElideRight}
-                Text {width:parent.width;text:stats.version;color:ui.muted;font.family:ui.numberFont;font.pixelSize:11;elide:Text.ElideRight}
+            Text {
+                width:root.railWidth-80;height:34;verticalAlignment:Text.AlignVCenter;text:"Desktop Stats"
+                color:ui.ink;font.family:ui.numberFont;font.pixelSize:16;font.weight:Font.DemiBold;elide:Text.ElideRight
+                HoverHandler {id:brandHover}
+                ToolTip.visible:brandHover.hovered;ToolTip.delay:450;ToolTip.text:stats.version
             }
         }
         Item {
@@ -165,13 +166,12 @@ Window {
             Rectangle {objectName:"sidebarNavigationReadingSurface";anchors.fill:parent;radius:8;border.width:0;color:ui.railReading}
             Rectangle {
                 objectName:"sidebarSelectionSurface";width:parent.width;height:40;y:root.page===5?0:root.page===6?42:root.page===0?84:root.page===3?126:root.page===4?168:210
-                radius:9;color:ui.activeRail;border.color:ui.line
-                Rectangle {width:3;height:18;radius:1.5;anchors.verticalCenter:parent.verticalCenter;x:1;color:ui.accent}
+                radius:9;color:ui.dark?ui.activeRail:ui.selection
                 Behavior on y {NumberAnimation {duration:root.visible && stats.motionEnabled?200:0;easing.type:Easing.OutCubic}}
             }
             Column {anchors.fill:parent;spacing:2
               Repeater {
-                model:[{id:5,label:stats.language==="en"?"Overview":"运行概览",icon:"voltage"},{id:6,label:"Codex",icon:"sensors"},{id:0,label:"桌面组件",icon:"grid"},{id:3,label:"顶部栏",icon:"topbar"},{id:4,label:"历史记录",icon:"time"},{id:1,label:"偏好",icon:"sliders"}]
+                model:[{id:5,label:stats.language==="en"?"Overview":"运行概览",icon:"voltage"},{id:6,label:"Codex",icon:"sensors"},{id:0,label:root.railWidth<190 && !["zh-CN","zh-TW"].includes(stats.language)?"小组件":"桌面组件",icon:"grid"},{id:3,label:"顶部栏",icon:"topbar"},{id:4,label:"历史记录",icon:"time"},{id:1,label:"偏好",icon:"sliders"}]
                 ItemDelegate {
                     id:nav;required property var modelData;required property int index;objectName:"nav_"+modelData.id
                     width:root.railWidth-24;height:40;leftPadding:12;rightPadding:10;focusPolicy:Qt.StrongFocus;onClicked:root.page=modelData.id
@@ -187,11 +187,11 @@ Window {
                             icon.source:nav.codexInfo.icon || "";icon.width:16;icon.height:16
                             icon.color:nav.current?ui.accent:ui.muted
                         }
-                        Text {Layout.fillWidth:true;text:ui.t(nav.modelData.label);color:nav.current?ui.accent:ui.ink;font.family:ui.fontFamily;font.pixelSize:13;font.weight:nav.current?Font.DemiBold:Font.Normal;elide:Text.ElideRight}
+                        Text {Layout.fillWidth:true;text:ui.t(nav.modelData.label);color:nav.current?ui.accent:ui.ink;font.family:ui.fontFamily;font.pixelSize:14;font.weight:nav.current?Font.DemiBold:Font.Normal;elide:Text.ElideRight}
                         Rectangle {
-                            visible:(nav.codexInfo.total || 0)>0
-                            implicitWidth:22;implicitHeight:19;radius:6;color:ui.selection
-                            Text {anchors.centerIn:parent;text:nav.codexInfo.total || 0;font.family:ui.numberFont;font.weight:Font.DemiBold;font.pixelSize:12;color:ui.accent}
+                            visible:!nav.current && (nav.codexInfo.total || 0)>0
+                            implicitWidth:20;implicitHeight:19;radius:6;color:"transparent"
+                            Text {anchors.centerIn:parent;text:nav.codexInfo.total || 0;font.family:ui.numberFont;font.weight:Font.Medium;font.pixelSize:12;color:ui.muted}
                         }
                     }
                     Accessible.name:ui.t(modelData.label);ToolTip.visible:hovered;ToolTip.text:ui.t(modelData.label);ToolTip.delay:600
@@ -199,44 +199,55 @@ Window {
               }
             }
         }
-        Rectangle {objectName:"sidebarWidgetsReadingSurface";x:12;y:347;width:root.railWidth-24;height:Math.min(Math.max(0,languageSelector.y-y-12),Math.max(44,added.y-y+Math.min(added.height,instanceColumn.implicitHeight)+6));radius:8;border.width:0;color:ui.railReading}
-        RowLayout {
-            objectName:"sidebarWidgetCountContent"
-            x:22;y:355;width:root.railWidth-42;height:30
-            Text {Layout.fillWidth:true;text:root.railWidth<190 && stats.language==="en"?ui.t("小组件"):ui.t("小组件")+"  "+stats.catalog.instances.length;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;font.weight:Font.DemiBold;elide:Text.ElideRight}
-            ActionButton {objectName:"openScenesButton";text:ui.t("场景");quiet:true;implicitWidth:stats.language==="en"?52:42;implicitHeight:28;leftPadding:2;rightPadding:2;onClicked:scenePopup.open();ToolTip.visible:hovered;ToolTip.text:ui.t("场景方案")}
-            ActionButton {id:addWidgetButton;objectName:"addWidgetButton";text:"＋";quiet:true;implicitWidth:28;implicitHeight:28;leftPadding:0;rightPadding:0;enabled:!root.atWidgetLimit;Accessible.name:ui.t("添加小组件");onClicked:root.showGallery();ToolTip.visible:hovered;ToolTip.text:root.atWidgetLimit?ui.t("最多添加 24 个小组件"):ui.t("添加小组件")}
-        }
-        ScrollView {
-            id:added;objectName:"widgetListScroll";x:12;y:395;width:root.railWidth-24;height:Math.max(1,languageSelector.y-y-20)
-            contentWidth:availableWidth;contentHeight:instanceColumn.implicitHeight;clip:true;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
-            Column {
-                id:instanceColumn;width:added.availableWidth;spacing:4
-                Repeater {
-                    id:instanceRepeater;model:stats.catalog.instances
-                    ItemDelegate {
-                        id:instance;required property var modelData;objectName:"widgetRow_"+modelData.id
-                        width:instanceColumn.width
-                        height:added.height<168?Math.max(32,Math.floor((added.height-12)/4)):38
-                        leftPadding:12;rightPadding:10;focusPolicy:Qt.StrongFocus;onClicked:root.selectWidget(modelData.id);onActiveFocusChanged:if(activeFocus)root.revealInstance(instance)
-                        background:Rectangle {radius:8;color:root.page===0 && root.selectedKey===instance.modelData.id?ui.selection:instance.hovered?ui.hover:"transparent";border.color:instance.visualFocus?ui.accent:"transparent"}
-                        contentItem:RowLayout {spacing:11;Icon {width:16;height:16;name:instance.modelData.kind;ink:instance.modelData.enabled?ui.ink:ui.muted;opacity:instance.modelData.enabled?1:.65}
-                            Rectangle {Layout.preferredWidth:6;Layout.preferredHeight:6;radius:3;color:instance.modelData.color;visible:instance.modelData.enabled}
-                            Text {Layout.fillWidth:true;text:instance.modelData.label;font.family:ui.fontFamily;font.pixelSize:12;font.weight:root.page===0 && root.selectedKey===instance.modelData.id?Font.DemiBold:Font.Normal;color:instance.modelData.enabled?ui.ink:ui.muted;elide:Text.ElideRight}}
-                        Accessible.name:modelData.label;ToolTip.visible:hovered;ToolTip.text:modelData.label;ToolTip.delay:600
+        Item {
+            objectName:"editorWidgetRail";width:root.railWidth;height:parent.height;visible:root.page===0
+            Rectangle {objectName:"sidebarWidgetsReadingSurface";x:12;y:347;width:root.railWidth-24;height:Math.min(Math.max(0,languageSelector.y-y-12),Math.max(44,added.y-y+Math.min(added.height,instanceColumn.implicitHeight)+6));radius:8;border.width:0;color:ui.railReading}
+            RowLayout {
+                objectName:"sidebarWidgetCountContent"
+                x:22;y:355;width:root.railWidth-42;height:30
+                Text {Layout.fillWidth:true;text:root.railWidth<190 && stats.language==="en"?ui.t("小组件"):ui.t("小组件")+"  "+stats.catalog.instances.length;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;font.weight:Font.DemiBold;elide:Text.ElideRight}
+                ActionButton {id:addWidgetButton;objectName:"addWidgetButton";text:"＋";quiet:true;implicitWidth:28;implicitHeight:28;leftPadding:0;rightPadding:0;enabled:!root.atWidgetLimit;Accessible.name:ui.t("添加小组件");onClicked:root.showGallery();ToolTip.visible:hovered;ToolTip.text:root.atWidgetLimit?ui.t("最多添加 24 个小组件"):ui.t("添加小组件")}
+            }
+            ScrollView {
+                id:added;objectName:"widgetListScroll";x:12;y:389;width:root.railWidth-24;height:Math.max(1,languageSelector.y-y-20)
+                contentWidth:availableWidth;contentHeight:instanceColumn.implicitHeight;clip:true;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
+                Column {
+                    id:instanceColumn;width:added.availableWidth;spacing:4
+                    Repeater {
+                        id:instanceRepeater;model:stats.catalog.instances
+                        ItemDelegate {
+                            id:instance;required property var modelData;objectName:"widgetRow_"+modelData.id
+                            width:instanceColumn.width
+                            height:added.height<168?Math.max(32,Math.floor((added.height-12)/4)):38
+                            leftPadding:12;rightPadding:10;focusPolicy:Qt.StrongFocus;onClicked:root.selectWidget(modelData.id);onActiveFocusChanged:if(activeFocus)root.revealInstance(instance)
+                            background:Rectangle {radius:8;color:root.page===0 && root.selectedKey===instance.modelData.id?ui.activeRail:instance.hovered?ui.hover:"transparent";border.color:instance.visualFocus?ui.accent:"transparent"}
+                            contentItem:RowLayout {spacing:11;Icon {width:16;height:16;name:instance.modelData.kind;ink:instance.modelData.enabled?ui.ink:ui.muted;opacity:instance.modelData.enabled?1:.65}
+                                Text {Layout.fillWidth:true;text:instance.modelData.label;font.family:ui.fontFamily;font.pixelSize:12;font.weight:root.page===0 && root.selectedKey===instance.modelData.id?Font.DemiBold:Font.Normal;color:instance.modelData.enabled?ui.ink:ui.muted;elide:Text.ElideRight}}
+                            Accessible.name:modelData.label;ToolTip.visible:hovered;ToolTip.text:modelData.label;ToolTip.delay:600
+                        }
                     }
                 }
             }
         }
         Rectangle {objectName:"sidebarFooterReadingSurface";x:12;y:languageSelector.y-7;width:root.railWidth-24;height:languageSelector.height+14;radius:8;border.width:0;color:ui.railReading}
-        Column {id:languageSelector;objectName:"sidebarFooterContent";x:18;width:root.railWidth-36;anchors.bottom:parent.bottom;anchors.bottomMargin:22;spacing:7;Row {
-                spacing:7
-                Icon {width:15;height:15;name:"sensors";ink:ui.muted}
-                Text {width:languageSelector.width-22;elide:Text.ElideRight;text:ui.t("采样间隔")+"  "+(Number.isFinite(stats.saved.refresh)?stats.saved.refresh.toFixed(2)+" s":"—");font.family:ui.fontFamily;font.pixelSize:11;color:ui.muted}
-            }}
-        Item {x:root.railWidth;width:parent.width-x;height:parent.height-66-root.replacementBannerHeight;clip:true
         Item {
-            id:workspace;width:root.layoutWidth-root.railWidth;height:root.layoutHeight-root.clientY-66-root.replacementBannerHeight
+            id:languageSelector;objectName:"sidebarFooterContent"
+            x:12;width:root.railWidth-24;height:34;anchors.bottom:parent.bottom;anchors.bottomMargin:18
+            ItemDelegate {
+                id:scenesLink;objectName:"openScenesButton";anchors.fill:parent;leftPadding:12;rightPadding:12
+                focusPolicy:Qt.StrongFocus;Accessible.name:ui.t("场景方案");onClicked:scenePopup.open()
+                background:Rectangle {radius:8;color:scenesLink.hovered?ui.hover:"transparent";border.color:scenesLink.visualFocus?ui.accent:"transparent"}
+                contentItem:RowLayout {
+                    spacing:10
+                    Icon {name:"topbar";width:16;height:16;ink:ui.muted}
+                    Text {Layout.fillWidth:true;text:ui.t(root.railWidth<190 && !["zh-CN","zh-TW"].includes(stats.language)?"场景":"场景方案");font.family:ui.fontFamily;font.pixelSize:13;color:ui.muted;elide:Text.ElideRight}
+                    Icon {name:"chevron";width:14;height:14;ink:ui.muted}
+                }
+            }
+        }
+        Item {x:root.railWidth;width:parent.width-x;height:parent.height-root.actionSpace-root.replacementBannerHeight;clip:true
+        Item {
+            id:workspace;width:root.layoutWidth-root.railWidth;height:root.layoutHeight-root.clientY-root.actionSpace-root.replacementBannerHeight
             Loader {id:widgetEditorLoader;anchors.fill:parent;active:!!root.draftConfig.widgets[root.selectedKey];visible:root.page===0;sourceComponent:WidgetEditor {selectedKey:root.selectedKey;active:root.visible && root.page===0;resizing:root.resizeInProgress;onRequestApply:root.applySettings();onRequestReadings:key=>gallery.showReadings(key);onSelectKey:key=>root.selectWidget(key)}}
             Column {visible:root.page===0 && !widgetEditorLoader.active;anchors.centerIn:parent;spacing:20;Text {text:ui.t("你的桌面，从一个小组件开始。");font.family:ui.fontFamily;font.pixelSize:18;color:ui.ink}ActionButton {anchors.horizontalCenter:parent.horizontalCenter;text:"＋ "+ui.t("添加第一个小组件");accent:true;onClicked:root.showGallery()}}
             ScrollView {
@@ -245,74 +256,74 @@ Window {
                 ColumnLayout {
                     id:appearance;objectName:"appearanceContentColumn"
                     readonly property bool narrow:appearanceScroll.availableWidth<730
-                    width:Math.min(1000,appearanceScroll.availableWidth-(narrow?38:56))
-                    x:Math.round((appearanceScroll.availableWidth-width)/2);y:narrow?18:26;spacing:narrow?11:15
+                    width:Math.min(1000,appearanceScroll.availableWidth-(narrow?40:80))
+                    x:Math.round((appearanceScroll.availableWidth-width)/2);y:narrow?18:24;spacing:narrow?12:16
                     Text {text:ui.t("偏好");font.family:ui.fontFamily;font.pixelSize:ui.pageTitle;font.weight:Font.DemiBold;color:ui.ink}
                     Rectangle {
-                        Layout.fillWidth:true;implicitHeight:general.implicitHeight+(appearance.narrow?20:30)
+                        Layout.fillWidth:true;implicitHeight:general.implicitHeight+12
                         radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
                         ColumnLayout {
-                            id:general;width:parent.width-40;anchors.centerIn:parent;spacing:3
-                            Text {text:ui.t("外观与启动");font.family:ui.fontFamily;font.pixelSize:15;font.weight:Font.DemiBold;color:ui.ink}
+                            id:general;width:parent.width-40;anchors.centerIn:parent;spacing:0
+                            readonly property int rowHeight:appearance.narrow?50:54
                             SettingRow {
-                                Layout.fillWidth:true;Layout.minimumHeight:56;separator:true;label:ui.t("显示语言")
+                                Layout.fillWidth:true;Layout.minimumHeight:general.rowHeight;separator:true;label:ui.t("显示语言")
                                 Choice {objectName:"languageChoice";width:200;model:stats.catalog.languages;value:root.draftConfig.language;onPicked:selected=>stats.change("language",selected)}
                             }
                             SettingRow {
-                                Layout.fillWidth:true;Layout.minimumHeight:56;separator:true;label:ui.t("外观模式")
+                                Layout.fillWidth:true;Layout.minimumHeight:general.rowHeight;separator:true;label:ui.t("外观模式")
                                 OptionTabs {options:[{id:"light",label:ui.t("浅色")},{id:"dark",label:ui.t("深色")}];value:root.draftConfig.theme;onPicked:selected=>stats.change("theme",selected)}
                             }
                             SettingRow {
-                                Layout.fillWidth:true;label:ui.t("登录时自动启动")
+                                Layout.fillWidth:true;Layout.minimumHeight:general.rowHeight;separator:true;label:ui.t("登录时自动启动")
                                 Toggle {objectName:"autostartToggle";checked:root.draftConfig.autostart;Accessible.name:ui.t("登录时自动启动");onToggled:stats.change("autostart",checked)}
                             }
+                            SettingRow {
+                                Layout.fillWidth:true;Layout.minimumHeight:general.rowHeight+4
+                                label:ui.t("采样间隔");note:ui.t("范围：0.01–5 秒")
+                                SamplingControl {
+                                    id:frequency
+                                    HoverHandler {id:samplingHelp}
+                                    ToolTip.visible:samplingHelp.hovered;ToolTip.delay:500
+                                    ToolTip.text:ui.t("更短的间隔会增加系统开销。应用后从下一轮采样生效。")
+                                    Accessible.description:ToolTip.text
+                                }
+                            }
                         }
                     }
                     Rectangle {
-                        Layout.fillWidth:true;implicitHeight:intervalBox.implicitHeight+(appearance.narrow?22:30)
+                        Layout.fillWidth:true;implicitHeight:tools.implicitHeight+16
                         radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
                         ColumnLayout {
-                            id:intervalBox;anchors.centerIn:parent;width:parent.width-40;spacing:7
-                            RowLayout {
-                                Layout.fillWidth:true
-                                ColumnLayout {
-                                    Layout.fillWidth:true;spacing:3
-                                    Text {Layout.fillWidth:true;text:ui.t("采样间隔");font.family:ui.fontFamily;font.pixelSize:15;font.weight:Font.DemiBold;color:ui.ink}
-                                    Text {text:ui.t("范围：0.01–5 秒");font.family:ui.fontFamily;font.pixelSize:12;color:ui.secondary}
+                            id:tools;anchors.centerIn:parent;width:parent.width-20;spacing:0
+                            component Divider:Rectangle {
+                                Layout.fillWidth:true;Layout.leftMargin:10;Layout.rightMargin:10;implicitHeight:1;color:ui.line
+                            }
+                            PreferenceLink {
+                                objectName:"nav_2";text:ui.t("传感器与来源");glyph:"sensors"
+                                note:ui.t("查看实时读数，诊断来源");onClicked:root.showSensors()
+                            }
+                            Divider {}
+                            PreferenceLink {
+                                objectName:"preferenceScenesButton";text:ui.t("场景方案");glyph:"grid"
+                                note:ui.t("保存和切换布局");onClicked:scenePopup.open()
+                            }
+                            Divider {}
+                            PreferenceLink {
+                                objectName:"backupReview";text:ui.t("管理旧版本");glyph:"disk"
+                                note:ui.t("查看和清理程序备份")
+                                onClicked:{backupReview.confirming=false;backupReview.open();stats.backups.review(false)}
+                            }
+                            Divider {}
+                            GridLayout {
+                                id:settingsFiles;Layout.fillWidth:true;Layout.leftMargin:10;Layout.rightMargin:10;Layout.topMargin:10;Layout.bottomMargin:6;columns:appearance.width<470 || (appearance.narrow && stats.language!=="zh-CN")?3:4;columnSpacing:8;rowSpacing:12
+                                Text {
+                                    Layout.fillWidth:true;Layout.columnSpan:settingsFiles.columns===3?3:1
+                                    text:ui.t("设置文件");font.family:ui.fontFamily;font.pixelSize:ui.bodySize;color:ui.ink
                                 }
-                                SamplingControl {id:frequency;Layout.alignment:Qt.AlignRight}
+                                ActionButton {objectName:"importSettingsButton";text:ui.t("导入设置");quiet:true;onClicked:stats.importSettings()}
+                                ActionButton {objectName:"exportSettingsButton";text:ui.t("导出设置");quiet:true;onClicked:stats.exportSettings()}
+                                ActionButton {objectName:"resetSettingsButton";Layout.leftMargin:16;Layout.alignment:Qt.AlignRight;text:ui.t("恢复默认");quiet:true;onClicked:stats.reset()}
                             }
-                            Text {Layout.fillWidth:true;text:ui.t("更短的间隔会增加系统开销。应用后从下一轮采样生效。");font.family:ui.fontFamily;font.pixelSize:ui.captionSize;color:ui.secondary;wrapMode:Text.WordWrap}
-                        }
-                    }
-                    GridLayout {
-                        Layout.fillWidth:true;columns:appearance.narrow && !["zh-CN","zh-TW","en"].includes(stats.language)?1:3;columnSpacing:appearance.narrow?8:12;rowSpacing:8
-                        PreferenceLink {
-                            objectName:"nav_2";text:compact && stats.language==="en"?ui.t("传感器"):ui.t("传感器与来源");glyph:"sensors"
-                            note:ui.t("查看实时读数，诊断来源");onClicked:root.page=2
-                        }
-                        PreferenceLink {
-                            objectName:"preferenceScenesButton";text:ui.t("场景方案");glyph:"grid"
-                            note:ui.t("保存和切换布局");onClicked:scenePopup.open()
-                        }
-                        PreferenceLink {
-                            objectName:"backupReview";text:ui.t("管理旧版本");glyph:"disk"
-                            note:ui.t("查看和清理程序备份")
-                            onClicked:{backupReview.confirming=false;backupReview.open();stats.backups.review(false)}
-                        }
-                    }
-                    Rectangle {
-                        Layout.fillWidth:true;implicitHeight:settingsFiles.implicitHeight+32
-                        radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
-                        GridLayout {
-                            id:settingsFiles;width:parent.width-40;anchors.centerIn:parent;columns:width<430 || (appearance.narrow && stats.language!=="zh-CN")?3:4;columnSpacing:8;rowSpacing:12
-                            Text {
-                                Layout.fillWidth:true;Layout.columnSpan:settingsFiles.columns===3?3:1
-                                text:ui.t("设置文件");font.family:ui.fontFamily;font.pixelSize:15;font.weight:Font.DemiBold;color:ui.ink
-                            }
-                            ActionButton {objectName:"importSettingsButton";text:ui.t("导入设置");quiet:true;onClicked:stats.importSettings()}
-                            ActionButton {objectName:"exportSettingsButton";text:ui.t("导出设置");quiet:true;onClicked:stats.exportSettings()}
-                            ActionButton {objectName:"resetSettingsButton";Layout.leftMargin:16;Layout.alignment:Qt.AlignRight;text:ui.t("恢复默认");quiet:true;onClicked:stats.reset()}
                         }
                     }
                 }
@@ -327,38 +338,34 @@ Window {
                 id:sensorPage;visible:root.page===2;width:Math.min(1000,parent.width-(parent.width<730?38:56))
                 height:parent.height-2*y;x:Math.round((parent.width-width)/2);y:parent.width<730?18:26;spacing:16
                 RowLayout {
-                    Layout.fillWidth:true;spacing:14
-                    ColumnLayout {
-                        Layout.fillWidth:true;spacing:2
-                        Text {text:ui.t("传感器与来源");font.family:ui.fontFamily;font.pixelSize:ui.pageTitle;font.weight:Font.DemiBold;color:ui.ink}
-                        Text {Layout.fillWidth:true;text:ui.t("硬件传感器的实际更新速度可能更慢。");font.family:ui.fontFamily;font.pixelSize:ui.captionSize;color:ui.muted;wrapMode:Text.WordWrap}
+                    Layout.fillWidth:true;spacing:10
+                    IconButton {
+                        objectName:"sensorBackButton";symbol:"chevron";label:ui.t(root.sensorOrigin===4?"历史记录":root.sensorOrigin===5?"运行概览":"偏好")
+                        implicitWidth:26;implicitHeight:30;contentItem:Icon {ink:ui.muted;name:"chevron";rotation:180}
+                        onClicked:root.page=root.sensorOrigin
                     }
-                    ActionButton {objectName:"sensorBackButton";text:"‹  "+ui.t("偏好");quiet:true;onClicked:root.page=1}
+                    Text {Layout.fillWidth:true;text:ui.t("传感器与来源");font.family:ui.fontFamily;font.pixelSize:ui.pageTitle;font.weight:Font.DemiBold;color:ui.ink;elide:Text.ElideRight}
                 }
                 SensorBrowser {objectName:"sensorBrowser";active:root.visible && root.page===2;Layout.fillWidth:true;Layout.fillHeight:true}
             }
             Loader {
                 objectName:"dashboardLoader";anchors.fill:parent
                 active:root.page===5 && root.visible
-                sourceComponent:Overview {onExplore:ids=>root.openDashboardHistory(ids);onShowCodex:root.page=6}
+                sourceComponent:Overview {onExplore:ids=>root.openDashboardHistory(ids);onShowCodex:root.page=6;onShowSensors:root.showSensors();onShowBar:root.showBarOptions()}
             }
             Loader {
                 id:codexWorkspace;objectName:"codexWorkspaceLoader";anchors.fill:parent
                 active:root.page===6 && root.visible && root.visibility!==Window.Minimized
-                sourceComponent:CodexWorkspace {}
+                sourceComponent:CodexWorkspace {onGoBack:root.page=5;onShowBar:root.showBarOptions()}
             }
-            HistoryPage {id:historyPage;anchors.fill:parent;visible:root.page===4;active:root.visible && root.page===4}
+            HistoryPage {id:historyPage;anchors.fill:parent;onShowSources:root.showSensors();visible:root.page===4;active:root.visible && root.page===4}
         }}
-        Rectangle {objectName:"replacementPreviewBanner";x:root.railWidth;y:parent.height-66-root.replacementBannerHeight;width:parent.width-x;height:root.replacementBannerHeight;visible:stats.replacementPending;color:ui.selection
+        Rectangle {objectName:"replacementPreviewBanner";x:root.railWidth;y:parent.height-root.actionSpace-root.replacementBannerHeight;width:parent.width-x;height:root.replacementBannerHeight;visible:stats.replacementPending;color:ui.selection
             Text {anchors.fill:parent;anchors.leftMargin:28;anchors.rightMargin:28;text:ui.t("将替换全部设置");verticalAlignment:Text.AlignVCenter;font.family:ui.fontFamily;font.pixelSize:ui.captionSize;font.weight:Font.Medium;color:ui.ink}
         }
-        Rectangle {x:root.railWidth;y:parent.height-66;width:parent.width-x;height:1;color:ui.line}
-        RowLayout {x:root.railWidth+28;y:parent.height-51;width:parent.width-x-28;height:36;spacing:12
-            Text {objectName:"saveStateText";Layout.fillWidth:true;text:root.page===6?(stats.language==="en"?"Local activity · No chat content":"本机任务状态 · 不读取对话正文"):root.page===5?(stats.language==="en"?"Live · Uses existing samples":"概览沿用当前采样频率"):stats.commitError || (root.page===4?ui.t("历史记录与布局设置独立保存"):root.currentDirty?ui.t("设置尚未应用"):ui.t("设置已同步"));font.family:ui.fontFamily;font.pixelSize:ui.captionSize;color:stats.commitError?ui.ink:ui.muted;elide:Text.ElideRight;ToolTip.visible:saveHover.containsMouse && !!stats.commitError;ToolTip.text:stats.commitError;MouseArea {id:saveHover;anchors.fill:parent;hoverEnabled:true;acceptedButtons:Qt.NoButton}}
-            ActionButton {objectName:"codexBackToOverview";visible:root.page===6;text:stats.language==="en"?"Overview":"运行概览";quiet:true;onClicked:root.page=5}
-            ActionButton {objectName:"overviewSensors";visible:root.page===5;text:ui.t("传感器与来源")+"  ›";quiet:true;onClicked:root.page=2}
-            ActionButton {objectName:"overviewBar";visible:root.page===5 || root.page===6;text:ui.t("栏设置")+"  ›";quiet:true;onClicked:root.showBarOptions()}
-            ActionButton {objectName:"historySourcesButton";visible:root.page===4;text:ui.t("传感器与来源")+"  ›";quiet:true;onClicked:root.page=2}
+        Rectangle {visible:!root.summaryPage;x:root.railWidth;y:parent.height-66;width:parent.width-x;height:1;color:ui.line}
+        RowLayout {visible:!root.summaryPage;x:root.railWidth+(parent.width-root.railWidth-width)/2;y:parent.height-51;width:Math.min(1000,parent.width-root.railWidth-(parent.width-root.railWidth<730?40:80));height:36;spacing:12
+            Text {objectName:"saveStateText";Layout.fillWidth:true;text:stats.commitError || (root.page===4?ui.t("历史记录与布局设置独立保存"):root.currentDirty?ui.t("设置尚未应用"):ui.t("设置已同步"));font.family:ui.fontFamily;font.pixelSize:ui.captionSize;color:stats.commitError?ui.ink:ui.muted;elide:Text.ElideRight;ToolTip.visible:saveHover.containsMouse && !!stats.commitError;ToolTip.text:stats.commitError;MouseArea {id:saveHover;anchors.fill:parent;hoverEnabled:true;acceptedButtons:Qt.NoButton}}
             ActionButton {objectName:"revertButton";visible:root.page!==4 && root.page!==5 && root.page!==6;text:ui.t(stats.replacementPending?"取消全部预览":"恢复");quiet:true;enabled:root.currentDirty;onClicked:root.discardChanges();ToolTip.visible:hovered;ToolTip.text:ui.t("恢复已应用")}
             ActionButton {objectName:"applyButton";visible:root.page!==4 && root.page!==5 && root.page!==6;text:ui.t(stats.replacementPending?"应用全部设置":root.page===3?"应用顶部栏":root.currentScope==="preferences"?"应用偏好":"应用到桌面");accent:true;onClicked:root.applySettings()}
         }

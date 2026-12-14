@@ -297,6 +297,7 @@ Window {
 
     MaterialSurface {
         objectName: "topBarDetailsMaterialSurface"
+        visible: !root.codexMode
         anchors.fill: parent; config: root.barState.config
         frosted: root.barState.detailCoatingTranslucent; cornerRadius: root.nativeRounded ? 0 : 16
     }
@@ -318,6 +319,7 @@ Window {
         sourceComponent: Component {
             CodexPanel {
                 barState: root.barState
+                nativeRounded: root.nativeRounded
                 requestedAccount: root.detail.account === undefined ? -1 : root.detail.account
             }
         }
