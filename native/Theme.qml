@@ -77,7 +77,7 @@ QtObject {
     readonly property color windowTop: translucentBackdrop ? (dark ? "#d6242426" : "#a3ffffff") : fallback
     readonly property color windowBottom: windowTop
     // Match WUJI's chrome coating: 32% light / 72% dark; controls remain legible.
-    readonly property color railTop: translucentBackdrop ? (dark ? "#b81e1e22" : "#52f4f6fa") : (dark ? "#131a23" : "#edf1f6")
+    readonly property color railTop: translucentBackdrop ? (dark ? "#b81e1e22" : "#52f4f6fa") : (dark ? "#1a1e28" : "#e8ecf3")
     readonly property color railBottom: railTop
     // Only sidebar reading groups receive this second surface; blank chrome
     // keeps WUJI's thin coating. Includes contrast headroom for hover/press.

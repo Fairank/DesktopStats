@@ -8,6 +8,8 @@ Item {
     property int index:-1
     property int count:0
     property bool narrow:false
+    readonly property string groupDescription:row.group_label && row.group_label!==displayTitle ? row.group_label : ""
+    readonly property bool inlineGroup:!narrow && row.group_supported===true && groupDescription.length>0
     property string design:"classic"
     property bool galleryOpen:false
     property bool sourceOpen:false
@@ -195,28 +197,30 @@ Item {
         stats.placeTopBarMetric(item.id,before,item.prefs.placement || "right")
     }
     GlassSurface {anchors.fill:parent;tone:"card";radius:13}
-    ColumnLayout {id:content;x:12;y:12;width:parent.width-24;spacing:12
+    ColumnLayout {id:content;x:12;y:12;width:parent.width-24;spacing:root.narrow?12:6
         RowLayout {Layout.fillWidth:true;spacing:2
             Text {objectName:"topBarInspectorTitle";Layout.fillWidth:true;Layout.minimumWidth:0;text:root.displayTitle;textFormat:Text.PlainText;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:13;font.weight:Font.DemiBold;elide:Text.ElideRight}
             IconButton {objectName:"topBarItemMoveUp";symbol:"up";label:ui.t("向前移动");enabled:root.peerIndex>0;implicitWidth:28;implicitHeight:28;onClicked:root.moveWithinZone(-1)}
             IconButton {objectName:"topBarItemMoveDown";symbol:"down";label:ui.t("向后移动");enabled:root.peerIndex>=0 && root.peerIndex<root.peers.length-1;implicitWidth:28;implicitHeight:28;onClicked:root.moveWithinZone(1)}
             IconButton {objectName:"topBarItemRemove";symbol:"trash";label:ui.t("移除");danger:true;implicitWidth:28;implicitHeight:28;onClicked:stats.removeTopBarMetric(root.item.id)}
         }
-        Text {Layout.fillWidth:true;visible:!!root.row.group_label && root.row.group_label!==root.displayTitle;text:root.row.group_label || "";textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;wrapMode:Text.WordWrap}
+        Text {Layout.fillWidth:true;visible:!root.inlineGroup && root.groupDescription!=="";text:root.groupDescription;textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;wrapMode:Text.WordWrap}
         Rectangle {
-            Layout.fillWidth:true;implicitHeight:64;radius:9;color:ui.well
+            Layout.fillWidth:true;implicitHeight:root.narrow?64:50;radius:9;color:ui.well
             HoverHandler {id:currentPreviewHover}
             ToolTip.visible:currentPreviewHover.hovered;ToolTip.text:root.sampleTip(root.selectedStyle,root.selectedStyleLabel);ToolTip.delay:600
-            StyleSample {objectName:"topBarCurrentStylePreview";anchors.fill:parent;anchors.margins:10;sampleStyle:root.selectedStyle;sampleName:"topBarCurrentStyleSample"}
+            StyleSample {objectName:"topBarCurrentStylePreview";anchors.fill:parent;anchors.margins:root.narrow?10:6;sampleStyle:root.selectedStyle;sampleName:"topBarCurrentStyleSample"}
         }
         Button {
             id:groupButton;objectName:"topBarGroupButton";visible:root.row.group_supported===true
             Layout.fillWidth:true;implicitHeight:34;leftPadding:10;rightPadding:10
-            Accessible.name:ui.t("组合指标")+" · "+root.groupMetrics.length+" / 4"
+            Accessible.name:ui.t("组合指标")+(root.inlineGroup?" · "+root.groupDescription:"")+" · "+root.groupMetrics.length+" / 4"
             onClicked:root.openGroup()
             background:GlassSurface {tone:"field";radius:8;focused:groupButton.activeFocus;highlighted:groupButton.hovered}
             contentItem:RowLayout {spacing:8
-                Text {Layout.fillWidth:true;text:ui.t("组合指标");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:12}
+                Text {Layout.fillWidth:!root.inlineGroup;text:ui.t("组合指标");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:12}
+                Text {Layout.fillWidth:true;Layout.minimumWidth:0;visible:root.inlineGroup;text:root.groupDescription
+                    textFormat:Text.PlainText;elide:Text.ElideRight;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11}
                 Text {text:root.groupMetrics.length+" / 4";color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11}
                 Icon {name:"chevron";ink:ui.muted;Layout.preferredWidth:12;Layout.preferredHeight:12}
             }

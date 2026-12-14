@@ -1,5 +1,12 @@
 # Changes
 
+## 0.26.0-preview.33
+
+- Restore the Overview and Codex pages from preview.31. Keep the opaque Codex detail panel from preview.32 and the shared one-second clock.
+- Group monitoring and settings in the sidebar. Move shortcuts into the sidebar in shorter windows to keep the charts visible.
+- Place the live widget preview beside its controls in wide windows. Separate the top bar preview, metric list and selected item controls. Use a static illustrated background in both editors.
+- Group history controls above the chart. Add light and dark theme previews in Preferences and availability filters in Sensors and sources.
+
 ## 0.26.0-preview.32
 
 - Give the Codex hover and pinned panels an opaque background with separate light and dark text colors. Keep strip transparency and hardware detail materials unchanged.

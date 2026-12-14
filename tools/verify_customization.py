@@ -781,6 +781,7 @@ def main():
                 "native/SkinPicker.qml",
                 "native/ValueSlider.qml",
                 "native/Theme.qml",
+                "native/DesktopBackdrop.qml",
                 "native/DesktopWidget.qml",
                 "native/Preview.qml",
                 "native/WidgetPreview.qml",

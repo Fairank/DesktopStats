@@ -1,5 +1,13 @@
 # Desktop Stats for Windows
 
+## 0.26.0-preview.33
+
+Open Overview to see load trends and cooling together. Codex shows account cards, task details and quota history. Both pages use the preview.31 layout. In short windows, find their shortcuts in the sidebar. Hover over Codex in the top bar or click to pin it. The details keep the solid background introduced in preview.32.
+
+In Desktop widgets, the preview sits beside the controls in wide windows. Narrow the window to stack them. Open the layout editor for precise placement. In Top bar, select a reading below the preview to edit it. The illustrated background is part of the editor only.
+
+Use the controls above the history chart to choose a reading, comparison and time range. Choose a light or dark preview in Preferences to change the theme. In Sensors and sources, filter by availability and hover over a row to see its source and diagnostic details.
+
 ## 0.26.0-preview.32
 
 Hover over Codex in the top bar for details or click it to pin the panel. Its solid background follows the app theme, including when the top bar is fully transparent. Switch accounts in the panel. The main Codex page also has expandable session and quota details.

@@ -87,6 +87,54 @@ class OverviewTests(unittest.TestCase):
         self.assertTrue(canvas.isVisible())
         self.assertFalse(self.ui.dirty)
 
+    def test_widget_preview_reflows_without_resetting_the_draft(self):
+        self.window.resize(1280, 640)
+        self.click("nav_0")
+        QTest.qWait(195)
+        canvas = self.item("contentLayoutEditor")
+        metrics = self.item("widgetMetricList")
+        self.assertGreater(canvas.property("viewScale"), 1)
+        self.assertLessEqual(canvas.property("viewScale"), 1.55)
+        self.assertLess(canvas.mapToScene(canvas.boundingRect().topRight()).x(),
+                        metrics.mapToScene(metrics.boundingRect().topLeft()).x())
+        self.click("widgetLookTab")
+        self.assertFalse(metrics.isVisible())
+        self.assertTrue(self.item("widgetSkinPicker").isVisible())
+        self.assertTrue(canvas.isVisible())
+        self.click("widgetContentsTab")
+        self.click("widgetEditLayout")
+        self.assertTrue(canvas.isEnabled())
+        self.click("expandCanvasButton")
+        self.assertFalse(canvas.isEnabled())
+        for width, height, side_by_side in ((720, 600, False), (1280, 640, True)):
+            self.window.resize(width, height)
+            QTest.qWait(195)
+            self.assertTrue(metrics.isVisible())
+            self.assertTrue(canvas.isVisible())
+            self.assertEqual(self.item("widgetEditLayout").isVisible(), side_by_side)
+            self.assertEqual(self.item("expandCanvasButton").isVisible(), not side_by_side)
+        self.assertFalse(self.ui.dirty)
+
+    def test_theme_choices_and_sensor_availability_filters(self):
+        self.window.resize(1280, 640)
+        self.click("nav_1")
+        QTest.qWait(195)
+        initial = self.ui._draft["theme"]
+        for theme in ("dark" if initial == "light" else "light", initial):
+            self.click("scheme_" + theme)
+            self.assertEqual(self.ui._draft["theme"], theme)
+        self.click("nav_2")
+        QTest.qWait(195)
+        results = self.item("sensorResultsList")
+        total = results.property("count")
+        self.assertGreater(total, 0)
+        available = sum(bool(row["available"]) for row in self.ui.sensorRows)
+        for name, count in (("availableSensors", available), ("unavailableSensors", total - available),
+                            ("allSensors", total)):
+            self.click(name)
+            self.assertEqual(results.property("count"), count)
+        self.assertFalse(self.ui.dirty)
+
     def test_history_summary_fits_and_sensor_table_returns_to_origin(self):
         for width, height in ((1280, 640), (720, 600)):
             self.window.resize(width, height)
@@ -128,6 +176,16 @@ class OverviewTests(unittest.TestCase):
         view = self.ui.dashboardSnapshot()
         self.assertTrue(all(row["value"] is None and not row["points"] for row in view["cards"]))
         self.assertIsNone(view["sample_time"])
+
+    def test_default_bar_inspector_clears_the_footer(self):
+        self.window.resize(1280, 640)
+        self.click("nav_3")
+        QTest.qWait(195)
+        inspector = self.item("topBarSelectedInspector")
+        self.assertTrue(inspector.isVisible())
+        self.assertTrue(self.item("topBarPlacement").isVisible())
+        self.assertLess(inspector.mapToScene(inspector.boundingRect().bottomRight()).y(), 580)
+        self.assertFalse(self.ui.dirty)
 
     def test_bar_modes_and_individual_controls_round_trip(self):
         ui = self.ui

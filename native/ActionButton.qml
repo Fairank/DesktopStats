@@ -19,7 +19,7 @@ Button {
     Accessible.name: text
     contentItem: Text {
         text: control.text; font: control.font
-        color: !control.enabled ? ui.disabledText : control.accent ? "white" : ui.ink
+        color: !control.enabled ? ui.disabledText : control.accent ? "white" : control.flat ? ui.accent : ui.ink
         horizontalAlignment: control.disclosure ? Text.AlignLeft : Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }
@@ -42,7 +42,7 @@ Button {
         opacity: control.enabled ? 1 : .45
         GlassSurface {
             anchors.fill: parent; tone: "field"; radius: ui.controlRadius
-            visible: !control.accent && !control.checked
+            visible: !control.flat && !control.accent && !control.checked
             opacity: control.quiet && !control.hovered && !control.down ? .72 : 1
             highlighted: control.hovered || control.down
         }

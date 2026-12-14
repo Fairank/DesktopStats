@@ -122,6 +122,8 @@
 显示语言|顯示語言|Language|表示言語|표시 언어|Sprache|Langue|Idioma
 温度来源|溫度來源|Temperature source|温度の取得元|온도 출처|Temperaturquelle|Source de température|Fuente de temperatura
 数据来源|資料來源|Data source|データソース|데이터 출처|Datenquelle|Source des données|Fuente de datos
+全部类别|全部類別|All categories|すべてのカテゴリ|모든 범주|Alle Kategorien|Catégories|Categorías
+有读数|有讀數|Available|取得済み|측정값 있음|Verfügbar|Disponibles|Disponibles
 暂无读数|暫無讀數|No reading yet|未取得|측정값 없음|Noch kein Messwert|Pas encore de relevé|Sin lectura aún
 未提供|未提供|Unavailable|取得不可|사용 불가|Nicht verfügbar|Indisponible|No disponible
 温度 / 使用率|溫度 / 使用率|Temperature / usage|温度 / 使用率|온도 / 사용률|Temperatur / Auslastung|Température / utilisation|Temperatura / uso
@@ -771,6 +773,8 @@ NVMe 累计读取|NVMe 累計讀取|NVMe total read|NVMe 総読込量|NVMe 총 �
 NVMe 累计写入|NVMe 累計寫入|NVMe total written|NVMe 総書込量|NVMe 총 쓰기|NVMe geschrieben|NVMe total écrit|Escritura total NVMe
 NVMe 通电时间|NVMe 通電時間|NVMe power-on hours|NVMe 通電時間|NVMe 전원 켜짐 시간|NVMe Betriebsstunden|NVMe heures de fonctionnement|Horas de uso NVMe
 采样间隔|取樣間隔|Sampling interval|測定間隔|샘플링 간격|Abtastintervall|Intervalle de mesure|Intervalo de muestreo
+通用设置|一般設定|General|一般設定|일반 설정|Allgemein|Général|General
+工具与数据|工具與資料|Tools and data|ツールとデータ|도구 및 데이터|Werkzeuge und Daten|Outils et données|Herramientas y datos
 外观与启动|外觀與啟動|Appearance and startup|外観と起動|모양 및 시작|Aussehen und Start|Apparence et démarrage|Aspecto e inicio
 查看实时读数，诊断来源|查看即時讀數，診斷來源|Readings and diagnostics|測定値と診断|측정값 및 진단|Messwerte und Diagnose|Mesures et diagnostic|Lecturas y diagnóstico
 保存和切换布局|儲存與切換配置|Save and switch layouts|レイアウトの保存と切り替え|레이아웃 저장 및 전환|Layouts speichern und wechseln|Enregistrer et changer de disposition|Guardar y cambiar diseños

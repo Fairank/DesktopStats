@@ -60,7 +60,8 @@ Item {
     readonly property bool loading:result.state==="loading" || status.state==="loading"
     readonly property bool failed:result.state==="error" || result.state==="failed"
     readonly property bool readable:!failed && !loading && typeof result.latest==="number" && Number.isFinite(result.latest)
-    readonly property bool narrow:width<580
+    readonly property bool narrow:width<650
+    readonly property bool singleRow:width>=890
     implicitWidth:760;implicitHeight:620
     Theme {id:ui}
 
@@ -146,7 +147,7 @@ Item {
                     Layout.fillWidth:true;spacing:2
                     Text {Layout.fillWidth:true;text:ui.t("历史记录");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:ui.pageTitle;font.weight:Font.DemiBold}
                 }
-                ActionButton {objectName:"historySourcesButton";text:ui.t("传感器与来源")+"  ›";quiet:true;onClicked:root.showSources()}
+                ActionButton {objectName:"historySourcesButton";flat:true;text:ui.t("传感器与来源")+"  ›";quiet:true;onClicked:root.showSources()}
                 Rectangle {Layout.preferredWidth:1;Layout.preferredHeight:18;color:ui.panelLine}
                 Text {text:root.recording?ui.t("正在记录"):ui.t("已暂停记录");color:root.recording?ui.positive:ui.muted;font.family:ui.fontFamily;font.pixelSize:ui.captionSize}
                 Toggle {objectName:"historyRecordingToggle";checked:root.recording;Accessible.name:ui.t("记录历史");onToggled:{root.controller.setHistoryRecording(checked);checked=Qt.binding(()=>root.recording)}}
@@ -154,10 +155,16 @@ Item {
             ColumnLayout {
                 Layout.fillWidth:true;spacing:10
                 GridLayout {
-                    Layout.fillWidth:true;columns:root.narrow?1:2;rowSpacing:10;columnSpacing:16
-                    Choice {id:metricChoice;objectName:"historyMetricChoice";Layout.fillWidth:true;Layout.minimumWidth:0;model:root.choices;value:root.selectedId;enabled:root.choices.length>0;onPicked:identifier=>root.choose(identifier);Accessible.name:ui.t("选择历史指标与设备")}
+                    Layout.fillWidth:true;columns:root.singleRow?4:root.width<440?1:2;rowSpacing:10;columnSpacing:10
+                    Choice {id:metricChoice;objectName:"historyMetricChoice";Layout.fillWidth:true;Layout.preferredWidth:280;Layout.minimumWidth:0;model:root.choices;value:root.selectedId;enabled:root.choices.length>0;onPicked:identifier=>root.choose(identifier);Accessible.name:ui.t("选择历史指标与设备")}
+                    Choice {
+                        id:addChoice;objectName:"historyAddCompare";Layout.fillWidth:true;Layout.preferredWidth:190;Layout.minimumWidth:0
+                        model:root.addChoices;value:"";enabled:root.compareIds.length<3 && root.addChoices.length>1
+                        Accessible.name:ui.t("＋ 对比指标")
+                        onPicked:key=>{root.toggleCompare(key);currentIndex=0}
+                    }
                     OptionTabs {
-                        Layout.fillWidth:root.narrow;Layout.alignment:Qt.AlignRight
+                        Layout.fillWidth:true;Layout.minimumWidth:0;Layout.preferredWidth:root.singleRow?245:285
                         options:[{id:"10m",label:ui.t("10 分钟"),objectName:"historyRange_10m"},
                                  {id:"1h",label:ui.t("1 小时"),objectName:"historyRange_1h"},
                                  {id:"24h",label:ui.t("24 小时"),objectName:"historyRange_24h"}]
@@ -168,11 +175,8 @@ Item {
                             else root.period=span
                         }
                     }
-                }
-                GridLayout {
-                    Layout.fillWidth:true;columns:root.width<400?1:2;columnSpacing:10;rowSpacing:8
                     RowLayout {
-                        Layout.fillWidth:true;spacing:4
+                        Layout.fillWidth:true;Layout.preferredWidth:228;Layout.minimumWidth:0;spacing:4
                         ActionButton {
                             text:"‹";quiet:true;Layout.preferredWidth:34;Accessible.name:ui.t("前一天")
                             enabled:dayChoice.currentIndex<root.dateChoices.length-1
@@ -188,12 +192,6 @@ Item {
                             enabled:dayChoice.currentIndex>0
                             onClicked:root.selectDay(root.dateChoices[dayChoice.currentIndex-1].id)
                         }
-                    }
-                    Choice {
-                        id:addChoice;objectName:"historyAddCompare";Layout.fillWidth:true;Layout.minimumWidth:0
-                        model:root.addChoices;value:"";enabled:root.compareIds.length<3 && root.addChoices.length>1
-                        Accessible.name:ui.t("＋ 对比指标")
-                        onPicked:key=>{root.toggleCompare(key);currentIndex=0}
                     }
                 }
                 RowLayout {
@@ -219,19 +217,19 @@ Item {
             Rectangle {
                 objectName:"historyPlotFrame";Layout.fillWidth:true
                 radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
-                implicitHeight:historyPlot.implicitHeight+30
+                implicitHeight:historyPlot.implicitHeight+(root.narrow?28:40)
                 ColumnLayout {
-                    id:historyPlot;anchors.centerIn:parent;width:parent.width-(root.narrow?24:36);spacing:12
+                    id:historyPlot;anchors.centerIn:parent;width:parent.width-(root.narrow?28:44);spacing:12
                     RowLayout {
                         Layout.fillWidth:true;spacing:12
-                        Rectangle {Layout.preferredWidth:36;Layout.preferredHeight:36;radius:10;color:ui.selection;Icon {anchors.centerIn:parent;width:18;height:18;name:root.selectedMetadata.icon || "sensors";ink:ui.accent}}
+                        Rectangle {visible:root.width>=444;Layout.preferredWidth:36;Layout.preferredHeight:36;radius:10;color:ui.selection;Icon {anchors.centerIn:parent;width:18;height:18;name:root.selectedMetadata.icon || "sensors";ink:ui.accent}}
                         ColumnLayout {
                             Layout.fillWidth:true;Layout.minimumWidth:0;spacing:4
                             Text {objectName:"historyMetricLabel";Layout.fillWidth:true;text:root.result.label || root.selectedMetadata.label || ui.t("选择一个指标");textFormat:Text.PlainText;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:16;font.weight:Font.DemiBold;elide:Text.ElideRight}
                             Text {objectName:"historyDeviceLabel";Layout.fillWidth:true;text:root.selectedMetadata.device_label || ui.t("本机");textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;elide:Text.ElideRight;HoverHandler {id:deviceHover}ToolTip.visible:deviceHover.hovered && truncated;ToolTip.text:text;ToolTip.delay:500}
                         }
                         ActionButton {objectName:"historyRetryButton";visible:root.failed;text:ui.t("重试");quiet:true;onClicked:root.refresh()}
-                        Text {objectName:"historyLatestValue";text:root.readable?root.number(root.result.latest):"—";color:ui.ink;font.family:ui.numberFont;font.features:({"tnum":1});font.pixelSize:32;font.weight:Font.DemiBold}
+                        Text {objectName:"historyLatestValue";text:root.readable?root.number(root.result.latest):"—";color:ui.ink;font.family:ui.numberFont;font.features:({"tnum":1});font.pixelSize:root.narrow?28:36;font.weight:Font.DemiBold}
                         Text {objectName:"historyLatestUnit";text:root.result.unit || root.selectedMetadata.unit || "";color:ui.muted;font.family:ui.fontFamily;font.pixelSize:13;Layout.alignment:Qt.AlignBottom;Layout.bottomMargin:5}
                         Rectangle {Layout.preferredWidth:1;Layout.preferredHeight:28;color:ui.panelLine}
                         ColumnLayout {
@@ -243,7 +241,7 @@ Item {
                     TrendChart {
                         id:chart
                         objectName:"historyTrendChart"
-                        Layout.fillWidth:true;Layout.preferredHeight:root.failed || root.loading || !root.result.count?156:Math.max(160,Math.min(254,Math.round(root.height*(root.narrow?.27:.32))))
+                        Layout.fillWidth:true;Layout.preferredHeight:root.failed || root.loading || !root.result.count?156:Math.max(158,Math.min(305,Math.round(root.height*(root.singleRow?.38:root.narrow?.27:.31))))
                         series:root.plotSeries
                         unit:root.mixedUnits?"%":root.result.unit || root.selectedMetadata.unit || ""
                         rangeStart:typeof root.result.start==="number"?root.result.start:NaN
@@ -256,14 +254,24 @@ Item {
                     }
                     Rectangle {Layout.fillWidth:true;implicitHeight:1;color:ui.panelLine;visible:!root.failed && !root.loading && root.result.count>0}
                     GridLayout {
-                        objectName:"historySummaryStats";Layout.fillWidth:true;columns:3;uniformCellWidths:true;columnSpacing:18;rowSpacing:4;visible:!root.failed && !root.loading && root.result.count>0
+                        objectName:"historySummaryStats";Layout.fillWidth:true;columns:3;uniformCellWidths:true;columnSpacing:root.narrow?6:14;rowSpacing:4;visible:!root.failed && !root.loading && root.result.count>0
                         Repeater {
                             model:[{label:"平均值",value:root.result.mean},{label:"峰值",value:root.result.peak},{label:"最低值",value:root.result.minimum}]
-                            ColumnLayout {
+                            Rectangle {
+                                id:summaryCell
                                 required property var modelData
-                                Layout.fillWidth:true;Layout.minimumWidth:0;spacing:2
-                                Text {text:ui.t(modelData.label);color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12}
-                                Text {Layout.fillWidth:true;text:root.failed || root.loading?"—":root.number(modelData.value)+(typeof modelData.value==="number" && Number.isFinite(modelData.value)?" "+(root.result.unit || ""):"");color:ui.ink;font.family:ui.numberFont;font.pixelSize:18;font.weight:Font.DemiBold;elide:Text.ElideRight;HoverHandler {id:statHover}ToolTip.visible:statHover.hovered && truncated;ToolTip.text:text;ToolTip.delay:500}
+                                required property int index
+                                Layout.fillWidth:true;Layout.minimumWidth:0;implicitHeight:root.narrow?63:70
+                                color:ui.soft;radius:10
+                                ColumnLayout {
+                                    anchors.centerIn:parent;width:parent.width-(root.narrow?18:32);spacing:4
+                                    RowLayout {
+                                        spacing:7
+                                        Rectangle {width:7;height:7;radius:4;color:[ui.chartBlue,ui.chartViolet,ui.chartMint][summaryCell.index]}
+                                        Text {text:ui.t(summaryCell.modelData.label);color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12}
+                                    }
+                                Text {Layout.fillWidth:true;text:root.failed || root.loading?"—":root.number(summaryCell.modelData.value)+(typeof summaryCell.modelData.value==="number" && Number.isFinite(summaryCell.modelData.value)?" "+(root.result.unit || ""):"");color:ui.ink;font.family:ui.numberFont;font.pixelSize:root.narrow?16:20;font.weight:Font.DemiBold;elide:Text.ElideRight;HoverHandler {id:statHover}ToolTip.visible:statHover.hovered && truncated;ToolTip.text:text;ToolTip.delay:500}
+                                }
                             }
                         }
                     }
@@ -275,8 +283,11 @@ Item {
                     Text {objectName:"historyAggregationNote";Layout.fillWidth:true;visible:chart.hasRanges && !root.failed && !root.loading;text:ui.t("折线表示区间均值，细线保留最低值与峰值。");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;wrapMode:Text.WordWrap}
                 }
             }
-            ColumnLayout {
-                Layout.fillWidth:true;spacing:12
+            Rectangle {
+                Layout.fillWidth:true;implicitHeight:storage.implicitHeight+32
+                radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
+                ColumnLayout {
+                id:storage;width:parent.width-36;anchors.centerIn:parent;spacing:12
                 Text {objectName:"historyStorageStatus";Layout.fillWidth:true;text:root.status.detail || ui.t("记录仅保存在这台电脑上。暂停后会保留已有记录。");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;wrapMode:Text.WordWrap}
                 RowLayout {
                     Layout.fillWidth:true;spacing:6
@@ -313,6 +324,7 @@ Item {
                             ActionButton {objectName:"historyConfirmClear";text:ui.t("确认清空");onClicked:{root.controller.clearHistory();root.clearArmed=false;root.refresh()}}
                         }
                     }
+                }
                 }
             }
         }

@@ -35,11 +35,12 @@ Item {
     property var selectedIds:selectedMetric?[selectedMetric]:[]
     property bool snapEnabled:true
     property real zoom:0
+    property real previewLimit:1
     // Only the interactive editor needs space for its drag handles.
     readonly property int fitInset:enabled?64:28
     readonly property real fitScale:Math.max(.01,Math.min(3,(viewport.width-fitInset)/Math.max(1,designWidth),(viewport.height-fitInset)/Math.max(1,designHeight)))
     property real frozenScale:0
-    readonly property real viewScale:frozenScale>0?frozenScale:zoom>0?zoom:Math.min(1,fitScale)
+    readonly property real viewScale:frozenScale>0?frozenScale:enabled && zoom>0?zoom:Math.min(enabled?1:previewLimit,fitScale)
     property var ghost:null
     property var ghostPositions:null
     property var assist:({valid:true,guides:[]})
@@ -138,7 +139,7 @@ ghostPositions=all}
         objectName:"workbenchCanvasScroll";anchors.fill:parent;clip:true
         ScrollBar.horizontal.policy:ScrollBar.AsNeeded;ScrollBar.vertical.policy:ScrollBar.AsNeeded
         contentItem:Flickable {
-            id:viewport;objectName:"workbenchCanvasViewport";clip:true;contentWidth:Math.max(width,root.designWidth*root.viewScale+64);contentHeight:Math.max(height,root.designHeight*root.viewScale+64)
+            id:viewport;objectName:"workbenchCanvasViewport";clip:true;contentWidth:Math.max(width,root.designWidth*root.viewScale+(root.enabled?64:root.fitInset));contentHeight:Math.max(height,root.designHeight*root.viewScale+(root.enabled?64:root.fitInset))
             interactive:!root.ghost && !root.widgetResizing;boundsBehavior:Flickable.StopAtBounds
             MouseArea {anchors.fill:parent;acceptedButtons:Qt.LeftButton;onClicked:{root.selectedIds=[];root.selectedMetric="";root.selectionEdited()}}
             WheelHandler {target:null;acceptedModifiers:Qt.KeyboardModifierMask;onWheel:event=>{if(event.modifiers&Qt.ControlModifier){root.setZoom(root.viewScale*(event.angleDelta.y>0?1.15:1/1.15));event.accepted=true}else if(viewport.contentWidth>viewport.width+1 && viewport.contentHeight<=viewport.height+1){viewport.contentX=Math.max(0,Math.min(viewport.contentWidth-viewport.width,viewport.contentX-event.angleDelta.y));event.accepted=true}else event.accepted=false}}

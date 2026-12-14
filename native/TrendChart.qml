@@ -211,10 +211,14 @@ Item {
                 if(segment.length)segments.push(segment)
                 for(const segment of segments) {
                     if(segment.length>1) {
-                        ctx.globalAlpha=ui.dark ? 0.09 : 0.065
+                        const wash=ctx.createLinearGradient(0,p.y,0,p.y+p.height)
+                        const line=Qt.color(series.color || root.colorAt(row))
+                        wash.addColorStop(0,Qt.rgba(line.r,line.g,line.b,ui.dark?.33:.23))
+                        wash.addColorStop(1,Qt.rgba(line.r,line.g,line.b,.015))
+                        ctx.fillStyle=wash
                         ctx.beginPath();ctx.moveTo(root.pointX(segment[0].timestamp),p.y+p.height)
                         for(const point of segment)ctx.lineTo(root.pointX(point.timestamp),root.pointY(point.value))
-                        ctx.lineTo(root.pointX(segment[segment.length-1].timestamp),p.y+p.height);ctx.closePath();ctx.fill();ctx.globalAlpha=1
+                        ctx.lineTo(root.pointX(segment[segment.length-1].timestamp),p.y+p.height);ctx.closePath();ctx.fill();ctx.fillStyle=ctx.strokeStyle;ctx.globalAlpha=1
                     }
                     ctx.beginPath()
                     for(let at=0;at<segment.length;++at) {

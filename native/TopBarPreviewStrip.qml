@@ -12,6 +12,7 @@ ColumnLayout {
     property bool unapplied: false
     property var appearanceConfig: stats.draft
     property bool sampleOnly:false
+    property bool framed:false
     property bool interactivePreview:true
     readonly property string barDesign:["classic","capsule","instrument"].includes(appearanceConfig.bar_design)?appearanceConfig.bar_design:"classic"
     readonly property bool darkMaterial: appearanceConfig.theme==="dark" || appearanceConfig.skin==="graphite"
@@ -134,7 +135,7 @@ ColumnLayout {
         }
     }
     RowLayout {
-        visible:!root.sampleOnly
+        visible:!root.sampleOnly && !root.framed
         Layout.fillWidth: true
         Text {
             objectName: root.sampleOnly?root.objectName+"State":"topBarPreviewState"

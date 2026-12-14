@@ -8,6 +8,7 @@ Item {
     required property string widgetKey
     required property var canvas
     property bool inlineMode:false
+    property bool separatePreview:false
     property string pageMode:"contents"
     property bool active:visible
     property bool devicesOpen:false
@@ -71,7 +72,7 @@ Item {
                     visible:(root.inlineMode?root.pageMode==="look":root.section==="style") && !root.canvas.enabled;Layout.fillWidth:true;spacing:10
                     SkinPicker {objectName:"widgetSkinPicker";Layout.fillWidth:true;allowGlobal:true;compact:root.inlineMode;widgetKey:root.widgetKey;value:root.prefs.skin || "global";onPicked:selected=>stats.changeWidget(root.widgetKey,"skin",selected==="global"?null:selected)}
                     Text {objectName:"glassControlsApplicability";visible:!root.glassSkin;Layout.fillWidth:true;text:ui.t("当前皮肤不使用玻璃参数。");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;wrapMode:Text.WordWrap}
-                    GridLayout {Layout.fillWidth:true;columns:root.inlineMode && width>=430?2:1;uniformCellWidths:true;columnSpacing:24;rowSpacing:12
+                    GridLayout {Layout.fillWidth:true;columns:root.inlineMode && !root.separatePreview && width>=430?2:1;uniformCellWidths:true;columnSpacing:24;rowSpacing:12
                     Repeater {
                         model:root.glassSkin?[{field:"glass_transparency",label:"玻璃透明度"},{field:"glass_curvature",label:"圆角曲率"}]:[]
                         ColumnLayout {
@@ -91,7 +92,7 @@ Item {
                         }
                     }}
                 }
-                Item {id:previewHost;visible:!root.inlineMode || root.pageMode!=="more";objectName:"widgetPreviewHost";Layout.fillWidth:true;implicitHeight:childrenRect.height}
+                Item {id:previewHost;visible:!root.inlineMode || root.pageMode!=="more";objectName:"widgetPreviewHost";Layout.fillWidth:true;Layout.maximumHeight:root.separatePreview && root.pageMode!=="contents"?0:Infinity;implicitHeight:childrenRect.height}
                 ActionButton {objectName:"displayOptionsToggle";visible:!root.inlineMode || root.pageMode==="look";Layout.fillWidth:true;text:ui.t("显示选项");sectionIcon:"sliders";sectionExpanded:root.displayOpen;onClicked:root.displayOpen=!root.displayOpen}
                 ColumnLayout {visible:root.displayOpen && (!root.inlineMode || root.pageMode==="look");Layout.fillWidth:true;spacing:10
                     SettingRow {Layout.fillWidth:true;label:ui.t("显示图表");Toggle {objectName:"showChartToggle";checked:root.prefs.chart || false;onToggled:stats.changeWidget(root.widgetKey,"chart",checked)}}

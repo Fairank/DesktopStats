@@ -6,6 +6,7 @@ ColumnLayout {
     property bool active:true
     property string query:""
     property string category:"all"
+    property string availability:"all"
     property var rows:{const revision=stats.sensorRevision;return active?stats.sensorRows:[]}
     property var entries:[]
     property var externalInfo:active?stats.externalStatus:({})
@@ -17,13 +18,14 @@ ColumnLayout {
         return result
     }
     readonly property bool compact:width<630
-    readonly property int sourceX:Math.round(width*.36)
+    readonly property int sourceX:Math.round(width*.40)
     readonly property int valueWidth:132
     spacing:14
     Theme { id:ui }
     function filterRows(preserveViewport) {
         const q=query.trim().toLowerCase()
-        const next=rows.filter(row=>(category==="all" || row.category===category) && (!q || [row.search,row.label,row.hardware_name,row.source,row.unit].filter(Boolean).join(" ").toLowerCase().includes(q)))
+        const next=rows.filter(row=>(availability==="all" || Boolean(row.available)===(availability==="yes"))
+            && (category==="all" || row.category===category) && (!q || [row.search,row.label,row.hardware_name,row.source,row.unit].filter(Boolean).join(" ").toLowerCase().includes(q)))
         if(next.map(row=>row.id).join(",")!==entries.map(row=>row.id).join(",")) {
             const y=list.contentY
             const focused=!!list.currentItem && list.currentItem.activeFocus
@@ -47,16 +49,25 @@ ColumnLayout {
         list.positionViewAtIndex(list.currentIndex,ListView.Contain)
         Qt.callLater(()=>{if(list.currentItem)list.currentItem.forceActiveFocus()})
     }
+    onAvailabilityChanged:filterRows()
     onQueryChanged:filterRows()
     onCategoryChanged:filterRows()
     onRowsChanged:filterRows(true)
     Component.onCompleted:filterRows()
-    RowLayout {
-        Layout.fillWidth:true; spacing:12
-        GridLayout {
-            Layout.fillWidth:true;Layout.minimumWidth:0;columns:root.compact?1:2;columnSpacing:12;rowSpacing:3
+    Rectangle {
+        Layout.fillWidth:true;implicitHeight:root.compact?61:72
+        color:ui.card;radius:ui.panelRadius;border.color:ui.panelLine
+        RowLayout {
+            anchors.fill:parent;anchors.leftMargin:root.compact?12:18;anchors.rightMargin:16;spacing:root.compact?7:14
+            Rectangle {
+                visible:!root.compact;Layout.preferredWidth:38;Layout.preferredHeight:38
+                radius:11;color:ui.dark?"#193f3e":"#e0f4ef"
+                Icon {anchors.centerIn:parent;width:22;height:22;name:"sensors";ink:ui.positive}
+            }
+            ColumnLayout {
+            Layout.fillWidth:true;Layout.minimumWidth:0;spacing:4
             Text {
-                Layout.fillWidth:root.compact;Layout.minimumWidth:0;text:"LibreHardwareMonitor"+(root.externalInfo.version ? " · "+root.externalInfo.version : "")
+                Layout.fillWidth:true;Layout.minimumWidth:0;text:"LibreHardwareMonitor"+(root.externalInfo.version ? " · "+root.externalInfo.version : "")
                 color:ui.ink; font.family:ui.fontFamily; font.pixelSize:13; font.weight:Font.DemiBold; elide:Text.ElideRight
                 HoverHandler { id:sourceHover }
                 ToolTip.visible:sourceHover.hovered && !!root.externalInfo.updated_at
@@ -70,11 +81,12 @@ ColumnLayout {
                 ToolTip.visible:statusHover.hovered;ToolTip.text:text+"\n"+ui.t("硬件传感器的实际更新速度可能更慢。")
             }
         }
-        ActionButton {objectName:"sourceDiagnosticsButton";text:ui.t("来源诊断");quiet:true;implicitHeight:30;onClicked:diagnostics.open()}
+        ActionButton {objectName:"sourceDiagnosticsButton";flat:true;text:ui.t("来源诊断");quiet:true;implicitHeight:30;onClicked:diagnostics.open()}
         ActionButton { objectName:"rescanExternalButton"; text:ui.t("重新扫描"); quiet:true; implicitHeight:30; onClicked:stats.rescanExternal() }
+        }
     }
-    RowLayout {
-        Layout.fillWidth:true; spacing:8
+    GridLayout {
+        Layout.fillWidth:true;columns:root.width>=786?3:2;columnSpacing:10;rowSpacing:10
         TextField {
             id:search; objectName:"sensorSearch"; Layout.fillWidth:true;Layout.minimumWidth:0; implicitHeight:36
             text:root.query; onTextEdited:root.query=text
@@ -86,8 +98,17 @@ ColumnLayout {
         }
         Choice {
             objectName:"sensorCategoryChoice"; Layout.preferredWidth:140
-            model:stats.catalog.categories; value:root.category
+            model:stats.catalog.categories;value:root.category
+            displayText:root.category==="all"?ui.t("全部类别"):currentText
             onPicked:selected=>root.category=selected
+        }
+        OptionTabs {
+            objectName:"sensorAvailability";Layout.columnSpan:root.width>=786?1:2
+            Layout.fillWidth:root.width<786;Layout.minimumWidth:0
+            options:[{id:"all",label:ui.t("全部"),objectName:"allSensors"},
+                     {id:"yes",label:ui.t("有读数"),objectName:"availableSensors"},
+                     {id:"no",label:ui.t("暂无读数"),objectName:"unavailableSensors"}]
+            value:root.availability;onPicked:value=>root.availability=value
         }
     }
     Rectangle {
@@ -140,25 +161,29 @@ ColumnLayout {
                     Rectangle {visible:sensor.index>0;x:17;width:parent.width-38;height:1;color:ui.line}
                 }
                 contentItem:Item {
+                    Rectangle {
+                        x:18;width:7;height:7;radius:4;anchors.verticalCenter:parent.verticalCenter
+                        color:sensor.live.available?ui.positive:"transparent"
+                        border.width:sensor.live.available?0:1;border.color:ui.secondary
+                    }
                     Text {
-                        x:17;y:root.compact?8:Math.round((parent.height-height)/2)
+                        x:38;y:root.compact?8:Math.round((parent.height-height)/2)
                         width:(root.compact?parent.width-root.valueWidth:root.sourceX)-x-14
                         text:sensor.live.label || "";textFormat:Text.PlainText;elide:Text.ElideRight
                         color:ui.ink;font.family:ui.fontFamily;font.pixelSize:13;font.weight:Font.Medium
                     }
                     Text {
-                        x:root.compact?17:root.sourceX;y:root.compact?30:Math.round((parent.height-height)/2)
+                        x:root.compact?38:root.sourceX;y:root.compact?30:Math.round((parent.height-height)/2)
                         width:parent.width-root.valueWidth-x-20
-                        text:sensor.live.available?sensor.sourceText:
-                            sensor.sourceText?sensor.sourceText+" · "+sensor.reason:sensor.reason
+                        text:sensor.sourceText || (sensor.live.available?"":sensor.reason)
                         textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;elide:Text.ElideRight
                     }
                     Text {
                         anchors.right:parent.right;anchors.rightMargin:22;anchors.verticalCenter:parent.verticalCenter
                         width:root.valueWidth;horizontalAlignment:Text.AlignRight
-                        text:sensor.live.available?sensor.live.value:"—";textFormat:Text.PlainText;elide:Text.ElideRight
+                        text:sensor.live.available?sensor.live.value:ui.t("暂无读数");textFormat:Text.PlainText;elide:Text.ElideRight
                         color:sensor.live.available?ui.ink:ui.secondary;font.family:ui.numberFont
-                        font.features:({"tnum":1});font.pixelSize:15;font.weight:Font.DemiBold
+                        font.features:({"tnum":1});font.pixelSize:sensor.live.available?15:12;font.weight:sensor.live.available?Font.DemiBold:Font.Normal
                     }
                 }
                 Accessible.name:(live.hardware_name ? live.hardware_name+" · " : "")+live.label
@@ -173,7 +198,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth:true;spacing:12
         Text {
-            Layout.fillWidth:true;Layout.minimumWidth:0;text:ui.t("未提供的传感器显示为 —，不会估算。")
+            Layout.fillWidth:true;Layout.minimumWidth:0;text:ui.t("硬件传感器的实际更新速度可能更慢。")
             color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;wrapMode:Text.WordWrap
         }
         Text {

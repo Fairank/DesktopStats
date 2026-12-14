@@ -1,8 +1,8 @@
 {
   "format": 1,
   "kind": "reviewed-current-source",
-  "version": "0.26.0-preview.32",
-  "archive_root": "DesktopStats-0.26.0-preview.32-source/",
+  "version": "0.26.0-preview.33",
+  "archive_root": "DesktopStats-0.26.0-preview.33-source/",
   "binaries_included": false,
   "binary_policy": "No executable/object/install binaries; reviewed image assets retained.",
   "dependency_preparation_required": true,
@@ -14,8 +14,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 35528,
-      "sha256": "546cc2413d25bb4f9b4d0e94dfa0cb01dc1b72c4daf70d8f587a7467f0d1cbda"
+      "bytes": 36157,
+      "sha256": "bcb65fbd02a16d8d7ba5b985de1a09f1212abf6c310fd0aad24fe119fac26685"
     },
     {
       "path": "Install.cmd",
@@ -39,8 +39,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 18331,
-      "sha256": "03ad927243f88cd43d9c800b305e0d093cfef7baf85c10438747249b46f9c3bf"
+      "bytes": 18370,
+      "sha256": "f1a9f017ad470bfe758f6cae2238ccff2b1c442768e19f143c217ac5efa9b039"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -604,8 +604,8 @@
     },
     {
       "path": "docs/USER_GUIDE.md",
-      "bytes": 50440,
-      "sha256": "c53475203cc14eb7d3319282853756e041c84f17031300ce76ac9c088161147c"
+      "bytes": 51329,
+      "sha256": "297d77b26f2760204af6250b0d57f9d3f1a4d49059564122e4c51610d463c291"
     },
     {
       "path": "energy_sensor.py",
@@ -989,8 +989,8 @@
     },
     {
       "path": "locales.txt",
-      "bytes": 152179,
-      "sha256": "2909ac173cbd3dc005e497583a01eb8443b7618f4b497245a134f99a6f0d7cb2"
+      "bytes": 152637,
+      "sha256": "3659fd8df6fa364ae5dd8bb551a15fb5d56f06f089e70248aedc81e4dcaa2204"
     },
     {
       "path": "localization.py",
@@ -1024,8 +1024,8 @@
     },
     {
       "path": "native/ActionButton.qml",
-      "bytes": 2577,
-      "sha256": "eb98e22cf89d658e7a628de94669d5b4abd55331cfb76199cdca8a75eaf52000"
+      "bytes": 2621,
+      "sha256": "76a28d9155b228888702abe377e8ecfa4622172e964eb76a0ac66e628c73cde4"
     },
     {
       "path": "native/Appearance.qml",
@@ -1054,18 +1054,23 @@
     },
     {
       "path": "native/CodexWorkspace.qml",
-      "bytes": 23448,
-      "sha256": "490b3971dc1369e30787073c61946932f3eea56cc27be8813f87cac3784b2c75"
+      "bytes": 20822,
+      "sha256": "ed7c4aef30693370d3dc32466952b46af83cefb4511416ca1811298943ad8c9f"
     },
     {
       "path": "native/ContentCanvas.qml",
-      "bytes": 20146,
-      "sha256": "ca38e20a03addb67e52dfbd4080fea68dd34a0e886a00190d3bef3338e6c16a3"
+      "bytes": 20270,
+      "sha256": "c45128f01751cbb58d51d37c271e3524704c504e7162d561e9b5a97a267afee8"
     },
     {
       "path": "native/ContentLayoutEditor.qml",
       "bytes": 33,
       "sha256": "fb84300c94fb52eb2a12da904b177a1af0ae5f83f431a7e95fbe8a7dc728b7b7"
+    },
+    {
+      "path": "native/DesktopBackdrop.qml",
+      "bytes": 2839,
+      "sha256": "c9ed9afd0f72dd354f9d7a0334b95827fd05adb41cb60ea20ac557631d245f54"
     },
     {
       "path": "native/DesktopWidget.qml",
@@ -1114,8 +1119,8 @@
     },
     {
       "path": "native/HistoryPage.qml",
-      "bytes": 22439,
-      "sha256": "44daecf7b15202aaebf1e3e914c45f4db4fde441e08e3976e308ec4322b9292b"
+      "bytes": 23553,
+      "sha256": "b08adfef17fbe6ddb3c892493916b54a4fd5b8caf41f3d295afad5a6801fcf53"
     },
     {
       "path": "native/Icon.qml",
@@ -1159,8 +1164,8 @@
     },
     {
       "path": "native/Overview.qml",
-      "bytes": 15357,
-      "sha256": "bfaa31ae472f914dd07020d6a94d76fd474da259fffcd8a20dab37cc70b9b191"
+      "bytes": 17284,
+      "sha256": "25884ddc673dae665ca381c41e6487ef074364af861ab2d1a07cbbaeeacf595b"
     },
     {
       "path": "native/Preview.qml",
@@ -1194,8 +1199,8 @@
     },
     {
       "path": "native/SensorBrowser.qml",
-      "bytes": 11254,
-      "sha256": "506902b3ce7431564d5eef02d7e87b06e934d38b899593875394340ed581c292"
+      "bytes": 12863,
+      "sha256": "ae46d9b11f5931ccbe1500e8067c367a64ce1c0d12529c4b5722bd3a4313d3ec"
     },
     {
       "path": "native/SettingRow.qml",
@@ -1204,8 +1209,8 @@
     },
     {
       "path": "native/Settings.qml",
-      "bytes": 37019,
-      "sha256": "a327e63639ad6e44d168e9008be468508dee194283bc035fc252d3454311dc6a"
+      "bytes": 48021,
+      "sha256": "de8f02d5863c5022c1a4778312a4d428fdfdf88d548f7134d2ed9ace18913b28"
     },
     {
       "path": "native/SettingsGroup.qml",
@@ -1220,7 +1225,7 @@
     {
       "path": "native/Theme.qml",
       "bytes": 6542,
-      "sha256": "761144ac51689c1613ffa4ed25bab11007dd439c50914f416242b8aac8bb7319"
+      "sha256": "cd39f84fbab5407d31c86f41fb14ad46517b0e23f1d5c5e561ed8561678f4247"
     },
     {
       "path": "native/Toggle.qml",
@@ -1249,8 +1254,8 @@
     },
     {
       "path": "native/TopBarItemInspector.qml",
-      "bytes": 33699,
-      "sha256": "2b3b2ae0495de51a96f477a325517e6ba37e4940e35771bff6c77b563a5aa8d0"
+      "bytes": 34257,
+      "sha256": "27ac1613a66db0098866c9ddbb44be771cbc0d39728f18c2428a6f3df60634b0"
     },
     {
       "path": "native/TopBarMetricContent.qml",
@@ -1259,18 +1264,18 @@
     },
     {
       "path": "native/TopBarPreviewStrip.qml",
-      "bytes": 14401,
-      "sha256": "833298681122294ad1aba22a7ff8ee065fe38f50e2d6402e421e7cd2f93c149b"
+      "bytes": 14448,
+      "sha256": "af7393cc9b2f09136fd826748e80bebef8061dab8f16aa8ba9fcf6bb2ee8f5b1"
     },
     {
       "path": "native/TopBarSettings.qml",
-      "bytes": 42989,
-      "sha256": "6b958a4bf4de51007b62a800ce2b81713388aafab99d177fa9ac77d1469bc5d9"
+      "bytes": 44510,
+      "sha256": "9c24835d97adc1b910556e74fc9358d390ba0ac44ff57a5dde7f8ae73e44d696"
     },
     {
       "path": "native/TrendChart.qml",
-      "bytes": 17345,
-      "sha256": "9472921d0f44d55b3aabc1826bd28f33f3a664bf77c5bacf07ebeae7b0b03b65"
+      "bytes": 17687,
+      "sha256": "0be17bf9697b6a3e25e444c7d221552d220f44e26c4db0b7d29febcc607fb8f8"
     },
     {
       "path": "native/ValueSlider.qml",
@@ -1279,13 +1284,13 @@
     },
     {
       "path": "native/WidgetEditor.qml",
-      "bytes": 22796,
-      "sha256": "e2f4a09de24e0bba4d1a8717a1cf77412787a600460bcde4b0ca0bfc83c8d978"
+      "bytes": 26283,
+      "sha256": "48c19bedbf792e6fe6232bd790acbed137604ea83f41c766a39cf51a4ac2e7fb"
     },
     {
       "path": "native/WidgetInspector.qml",
-      "bytes": 20624,
-      "sha256": "7c53bfb7bb030483c3ac095c2f47b1019df6f7e658872f63f685ed21ca5da6a1"
+      "bytes": 20773,
+      "sha256": "88124cccfc62daa5ecd010593fb63754bda91bb0cbe49b95ae3296e03210fcd0"
     },
     {
       "path": "native/WidgetPreview.qml",
@@ -1375,7 +1380,7 @@
     {
       "path": "product_version.py",
       "bytes": 29,
-      "sha256": "9f5c221399697ee8cda2e8acc6a898e73665b235c673fde4110576eecf9c8fed"
+      "sha256": "e7fd83b532117133a45a5d09e4d08f3223c3293b54a2fe76b12b7ff1b6a34a4c"
     },
     {
       "path": "profile_paths.py",
@@ -1729,8 +1734,8 @@
     },
     {
       "path": "tests/test_monitor_overview.py",
-      "bytes": 11633,
-      "sha256": "9353cd6cc70d6cfd6cbd60a0438ca73354485735290bba40b25ca8bc76baa3e3"
+      "bytes": 14439,
+      "sha256": "c7ccf28bdbd298b9d56cec485e0a585aba90fad87e073d6d4f4e311e5fb9c273"
     },
     {
       "path": "tests/test_monitoring_upgrade.py",
@@ -2174,8 +2179,8 @@
     },
     {
       "path": "tools/export_source.py",
-      "bytes": 21071,
-      "sha256": "e53773812c01ce1a8ee5f1b32163420cb2c4dd3a5a1c2141891fa5859744ddd3"
+      "bytes": 21091,
+      "sha256": "75c223f11ef363be85e8f9156bc1b828ac7a22612b441bb1daf837d6aa367197"
     },
     {
       "path": "tools/fetch_qt_licenses.py",
@@ -2214,8 +2219,8 @@
     },
     {
       "path": "tools/verify_customization.py",
-      "bytes": 37604,
-      "sha256": "f509f5f787c2d3a2b60c20de5709fb0e30d5e3e59d5169d999cb1233d3a38995"
+      "bytes": 37650,
+      "sha256": "7560eabd0a98094b87b7dfcedb1c87b9f817437cecc9927381ae03658f3571c2"
     },
     {
       "path": "tools/verify_native.py",
