@@ -783,7 +783,8 @@ class Runtime(QObject):
     def show_settings(self, key=""):
         if self.shutting_down or getattr(self, "_settings_loading", False):
             return
-        if self.settings is None:
+        first_open = self.settings is None
+        if first_open:
             self._create_settings()
             if self.settings is None:
                 return
@@ -797,7 +798,11 @@ class Runtime(QObject):
 
         if not current():
             return  # A queued tray/IPC request must not recreate a released host.
-        if key == "__top_bar__":
+        if key == "__codex__":
+            self.settings.setProperty("page", 6)
+        elif key == "__overview__" or (first_open and not key):
+            self.settings.setProperty("page", 5)
+        elif key == "__top_bar__":
             self.settings.setProperty("page", 3)
         elif key == "__history__":
             self.settings.setProperty("page", 4)
@@ -1349,7 +1354,9 @@ class LocalServer(QLocalServer):
                 raise ValueError("Local command must be a JSON object")
             action = message.get("command")
             if self.runtime and action == "show":
-                self.runtime.show_settings("")
+                page = message.get("page")
+                key = {"codex": "__codex__", "overview": "__overview__"}.get(page, "")
+                self.runtime.show_settings(key)
                 response = {"ok": True}
             elif action == "quit":
                 response = {"ok": True}
@@ -1410,6 +1417,9 @@ class LocalServer(QLocalServer):
                         for item in self.runtime.controller._saved["top_bar"]["items"]
                     ],
                     "settings_loaded": self.runtime.settings is not None,
+                    "settings_page": self.runtime.settings.property("page") if self.runtime.settings else None,
+                    "codex_panel_profiles": (self.runtime.settings.property("codexPanelProfiles") or 0)
+                    if self.runtime.settings else 0,
                     "session_notifications": getattr(self.runtime, "session_notifications", None) is not None,
                     "settings_visible": bool(self.runtime.settings and Runtime._settings_window(self.runtime).isVisible()),
                     "dirty": self.runtime.controller.dirty

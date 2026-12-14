@@ -7,6 +7,12 @@ Window {
     readonly property var draftConfig:stats.draft
     objectName: "settingsWindow"
     property int page: 0
+    readonly property int codexPanelProfiles:codexWorkspace.item ? codexWorkspace.item.profiles.length : 0
+    function showBarOptions(){
+        root.page=3
+        topBarEditor.barOptionsOpen=true
+        Qt.callLater(()=>topBarEditor.revealInspector(topBarEditor.barControls))
+    }
     property string selectedKey: root.draftConfig.widget_order[0] || ""
     Popup {
         id:backupReview; objectName:"backupReviewDialog"; parent:Overlay.overlay
@@ -89,6 +95,7 @@ Window {
         historyPage.choose(ids[0])
         page=4
     }
+    Shortcut {sequence:"Ctrl+2";enabled:!gallery.opened && !scenePopup.opened && !topBarEditor.groupPopupOpen;onActivated:root.page=6}
     Shortcut {sequence:"Ctrl+1";enabled:!gallery.opened && !scenePopup.opened && !topBarEditor.groupPopupOpen;onActivated:root.page=5}
     function showGallery(){if(!atWidgetLimit)gallery.showWidgets()}
     function selectNext(){if(!root.draftConfig.widget_order.includes(selectedKey))selectedKey=root.draftConfig.widget_order[0] || ""}
@@ -100,10 +107,10 @@ Window {
     function textEditing(){const item=root.activeFocusItem;return !!item && item.cursorPosition!==undefined && item.text!==undefined}
     function undo(redo){if(widgetEditorLoader.item)widgetEditorLoader.item.cancelEditing();if(redo)stats.redoDraft();else stats.undoDraft()}
     Connections {target:stats;function onDraftChanged(){root.selectNext()}}
-    Shortcut {sequence:"Ctrl+S";enabled:root.page!==4 && root.page!==5 && !gallery.opened && !scenePopup.opened && !topBarEditor.groupPopupOpen;onActivated:root.applySettings()}
+    Shortcut {sequence:"Ctrl+S";enabled:root.page!==4 && root.page!==5 && root.page!==6 && !gallery.opened && !scenePopup.opened && !topBarEditor.groupPopupOpen;onActivated:root.applySettings()}
     Shortcut {sequence:"Ctrl+N";enabled:!root.atWidgetLimit && !gallery.opened && !scenePopup.opened && !topBarEditor.groupPopupOpen;onActivated:root.showGallery()}
-    Shortcut {sequence:"Ctrl+Z";enabled:root.page!==4 && root.page!==5 && !gallery.opened && !scenePopup.opened && !topBarEditor.groupPopupOpen && !root.textEditing();onActivated:root.undo(false)}
-    Shortcut {sequence:"Ctrl+Shift+Z";enabled:root.page!==4 && root.page!==5 && !gallery.opened && !scenePopup.opened && !topBarEditor.groupPopupOpen && !root.textEditing();onActivated:root.undo(true)}
+    Shortcut {sequence:"Ctrl+Z";enabled:root.page!==4 && root.page!==5 && root.page!==6 && !gallery.opened && !scenePopup.opened && !topBarEditor.groupPopupOpen && !root.textEditing();onActivated:root.undo(false)}
+    Shortcut {sequence:"Ctrl+Shift+Z";enabled:root.page!==4 && root.page!==5 && root.page!==6 && !gallery.opened && !scenePopup.opened && !topBarEditor.groupPopupOpen && !root.textEditing();onActivated:root.undo(true)}
     Shortcut {sequence:"Escape";enabled:!gallery.opened && !scenePopup.opened && !topBarEditor.groupPopupOpen;onActivated:{if(root.page===4 && historyPage.cancelInspection())return;if(!widgetEditorLoader.item || !widgetEditorLoader.item.cancelEditing())root.hide()}}
     Timer {interval:3000;running:root.visible && (root.page===2 || stats.dirty);repeat:true;triggeredOnStart:true;onTriggered:stats.inspect()}
     Item {
@@ -116,40 +123,59 @@ Window {
         Row {
             id:brandIdentity;objectName:"sidebarBrandContent"
             x:20;y:26;spacing:10
-            Image {source:"../assets/icon-32.svg";width:27;height:27;mipmap:true}
+            ToolButton {
+                width:28;height:28;enabled:false;opacity:1;padding:0;background:null;focusPolicy:Qt.NoFocus
+                icon.source:"../assets/niangao-source.svg";icon.width:28;icon.height:28;icon.color:ui.dark?"#ffffff":"#000000"
+            }
             Column {width:root.railWidth-76;spacing:4;Text {width:parent.width;text:"Desktop Stats";color:ui.ink;font.family:ui.fontFamily;font.pixelSize:13;font.weight:Font.DemiBold;elide:Text.ElideRight}Text {width:parent.width;text:"Windows";color:ui.muted;font.family:ui.fontFamily;font.pixelSize:9;font.letterSpacing:.3;elide:Text.ElideRight}}
         }
         Item {
-            id:mainNavigation;x:12;y:90;width:root.railWidth-24;height:220
+            id:mainNavigation;x:12;y:86;width:root.railWidth-24;height:250
             Rectangle {objectName:"sidebarNavigationReadingSurface";anchors.fill:parent;radius:8;border.width:0;color:ui.railReading}
             Rectangle {
-                objectName:"sidebarSelectionSurface";width:parent.width;height:40;y:root.page===5?0:root.page===0?45:root.page===3?90:root.page===4?135:180
+                objectName:"sidebarSelectionSurface";width:parent.width;height:40;y:root.page===5?0:root.page===6?42:root.page===0?84:root.page===3?126:root.page===4?168:210
                 radius:7;color:ui.selection;border.color:ui.line
                 Behavior on y {NumberAnimation {duration:root.visible && stats.motionEnabled?200:0;easing.type:Easing.OutCubic}}
             }
-            Column {anchors.fill:parent;spacing:5
+            Column {anchors.fill:parent;spacing:2
               Repeater {
-                model:[{id:5,label:stats.language==="en"?"Overview":"运行概览",icon:"gauge"},{id:0,label:"桌面组件",icon:"grid"},{id:3,label:"顶部栏",icon:"topbar"},{id:4,label:"历史记录",icon:"time"},{id:1,label:"偏好",icon:"sliders"}]
+                model:[{id:5,label:stats.language==="en"?"Overview":"运行概览",icon:"voltage"},{id:6,label:"Codex",icon:"sensors"},{id:0,label:"桌面组件",icon:"grid"},{id:3,label:"顶部栏",icon:"topbar"},{id:4,label:"历史记录",icon:"time"},{id:1,label:"偏好",icon:"sliders"}]
                 ItemDelegate {
                     id:nav;required property var modelData;required property int index;objectName:"nav_"+modelData.id
                     width:root.railWidth-24;height:40;leftPadding:12;rightPadding:10;focusPolicy:Qt.StrongFocus;onClicked:root.page=modelData.id
                     background:Rectangle {radius:7;color:nav.hovered && root.page!==nav.modelData.id?ui.hover:"transparent";border.color:nav.activeFocus?ui.accent:"transparent"}
-                    contentItem:RowLayout {spacing:10;Icon {name:nav.modelData.icon;width:16;height:16;ink:root.page===nav.modelData.id?ui.accent:ui.muted}Text {Layout.fillWidth:true;text:ui.t(nav.modelData.label);color:ui.ink;font.family:ui.fontFamily;font.pixelSize:13;font.weight:root.page===nav.modelData.id || (root.page===2 && nav.modelData.id===1)?Font.DemiBold:Font.Normal;elide:Text.ElideRight}}
+                    readonly property var codexInfo:modelData.id===6 && root.visible && stats.codexService ? stats.codexService.content.ai || ({}) : ({})
+                    contentItem:RowLayout {
+                        spacing:10
+                        Icon {visible:!nav.codexInfo.icon;name:nav.modelData.icon;width:16;height:16;ink:root.page===nav.modelData.id?ui.accent:ui.muted}
+                        ToolButton {
+                            visible:!!nav.codexInfo.icon;Layout.preferredWidth:16;Layout.preferredHeight:16
+                            background:null;padding:0;enabled:false;opacity:1;focusPolicy:Qt.NoFocus
+                            icon.source:nav.codexInfo.icon || "";icon.width:16;icon.height:16
+                            icon.color:root.page===nav.modelData.id?ui.accent:ui.muted
+                        }
+                        Text {Layout.fillWidth:true;text:ui.t(nav.modelData.label);color:ui.ink;font.family:ui.fontFamily;font.pixelSize:13;font.weight:root.page===nav.modelData.id || (root.page===2 && nav.modelData.id===1)?Font.DemiBold:Font.Normal;elide:Text.ElideRight}
+                        Rectangle {
+                            visible:(nav.codexInfo.total || 0)>0
+                            implicitWidth:22;implicitHeight:18;radius:6;color:ui.accentFill
+                            Text {anchors.centerIn:parent;text:nav.codexInfo.total || 0;font.family:ui.fontFamily;font.pixelSize:11;color:"#ffffff"}
+                        }
+                    }
                     Accessible.name:ui.t(modelData.label);ToolTip.visible:hovered;ToolTip.text:ui.t(modelData.label);ToolTip.delay:600
                 }
               }
             }
         }
-        Rectangle {objectName:"sidebarWidgetsReadingSurface";x:12;y:324;width:root.railWidth-24;height:Math.min(Math.max(0,languageSelector.y-y-12),Math.max(44,added.y-y+Math.min(added.height,instanceColumn.implicitHeight)+6));radius:8;border.width:0;color:ui.railReading}
+        Rectangle {objectName:"sidebarWidgetsReadingSurface";x:12;y:347;width:root.railWidth-24;height:Math.min(Math.max(0,languageSelector.y-y-12),Math.max(44,added.y-y+Math.min(added.height,instanceColumn.implicitHeight)+6));radius:8;border.width:0;color:ui.railReading}
         RowLayout {
             objectName:"sidebarWidgetCountContent"
-            x:22;y:332;width:root.railWidth-42;height:30
+            x:22;y:355;width:root.railWidth-42;height:30
             Text {Layout.fillWidth:true;text:stats.catalog.instances.length+" "+ui.t("个小组件");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:10;elide:Text.ElideRight}
             ActionButton {objectName:"openScenesButton";text:ui.t("场景");quiet:true;implicitWidth:42;implicitHeight:28;leftPadding:2;rightPadding:2;onClicked:scenePopup.open();ToolTip.visible:hovered;ToolTip.text:ui.t("场景方案")}
             ActionButton {id:addWidgetButton;objectName:"addWidgetButton";text:"＋";quiet:true;implicitWidth:28;implicitHeight:28;leftPadding:0;rightPadding:0;enabled:!root.atWidgetLimit;Accessible.name:ui.t("添加小组件");onClicked:root.showGallery();ToolTip.visible:hovered;ToolTip.text:root.atWidgetLimit?ui.t("最多添加 24 个小组件"):ui.t("添加小组件")}
         }
         ScrollView {
-            id:added;objectName:"widgetListScroll";x:12;y:372;width:root.railWidth-24;height:Math.max(1,languageSelector.y-y-20)
+            id:added;objectName:"widgetListScroll";x:12;y:395;width:root.railWidth-24;height:Math.max(1,languageSelector.y-y-20)
             contentWidth:availableWidth;contentHeight:instanceColumn.implicitHeight;clip:true;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
             Column {
                 id:instanceColumn;width:added.availableWidth;spacing:4
@@ -210,7 +236,12 @@ Window {
             Loader {
                 objectName:"dashboardLoader";anchors.fill:parent
                 active:root.page===5 && root.visible
-                sourceComponent:Overview {onExplore:ids=>root.openDashboardHistory(ids)}
+                sourceComponent:Overview {onExplore:ids=>root.openDashboardHistory(ids);onShowCodex:root.page=6}
+            }
+            Loader {
+                id:codexWorkspace;objectName:"codexWorkspaceLoader";anchors.fill:parent
+                active:root.page===6 && root.visible && root.visibility!==Window.Minimized
+                sourceComponent:CodexWorkspace {}
             }
             HistoryPage {id:historyPage;anchors.fill:parent;visible:root.page===4;active:root.visible && root.page===4}
         }}
@@ -219,12 +250,13 @@ Window {
         }
         Rectangle {x:root.railWidth;y:parent.height-72;width:parent.width-x;height:1;color:ui.line}
         RowLayout {x:root.railWidth+28;y:parent.height-54;width:parent.width-x-28;height:36;spacing:12
-            Text {objectName:"saveStateText";Layout.fillWidth:true;text:root.page===5?(stats.language==="en"?"Live · Uses existing samples":"概览沿用当前采样频率"):stats.commitError || (root.page===4?ui.t("历史记录与布局设置独立保存"):root.currentDirty?ui.t("设置尚未应用"):ui.t("设置已同步"));font.family:ui.fontFamily;font.pixelSize:ui.captionSize;color:stats.commitError?ui.ink:ui.muted;elide:Text.ElideRight;ToolTip.visible:saveHover.containsMouse && !!stats.commitError;ToolTip.text:stats.commitError;MouseArea {id:saveHover;anchors.fill:parent;hoverEnabled:true;acceptedButtons:Qt.NoButton}}
+            Text {objectName:"saveStateText";Layout.fillWidth:true;text:root.page===6?(stats.language==="en"?"Local activity · No chat content":"本机任务状态 · 不读取对话正文"):root.page===5?(stats.language==="en"?"Live · Uses existing samples":"概览沿用当前采样频率"):stats.commitError || (root.page===4?ui.t("历史记录与布局设置独立保存"):root.currentDirty?ui.t("设置尚未应用"):ui.t("设置已同步"));font.family:ui.fontFamily;font.pixelSize:ui.captionSize;color:stats.commitError?ui.ink:ui.muted;elide:Text.ElideRight;ToolTip.visible:saveHover.containsMouse && !!stats.commitError;ToolTip.text:stats.commitError;MouseArea {id:saveHover;anchors.fill:parent;hoverEnabled:true;acceptedButtons:Qt.NoButton}}
+            ActionButton {objectName:"codexBackToOverview";visible:root.page===6;text:stats.language==="en"?"Overview":"运行概览";quiet:true;onClicked:root.page=5}
             ActionButton {objectName:"overviewSensors";visible:root.page===5;text:ui.t("传感器与来源")+"  ›";quiet:true;onClicked:root.page=2}
-            ActionButton {objectName:"overviewBar";visible:root.page===5;text:ui.t("栏设置")+"  ›";quiet:true;onClicked:{root.page=3;topBarEditor.barOptionsOpen=true;Qt.callLater(()=>topBarEditor.revealInspector(topBarEditor.barControls))}}
+            ActionButton {objectName:"overviewBar";visible:root.page===5 || root.page===6;text:ui.t("栏设置")+"  ›";quiet:true;onClicked:root.showBarOptions()}
             ActionButton {objectName:"historySourcesButton";visible:root.page===4;text:ui.t("传感器与来源")+"  ›";quiet:true;onClicked:root.page=2}
-            ActionButton {objectName:"revertButton";visible:root.page!==4 && root.page!==5;text:ui.t(stats.replacementPending?"取消全部预览":"恢复");quiet:true;enabled:root.currentDirty;onClicked:root.discardChanges();ToolTip.visible:hovered;ToolTip.text:ui.t("恢复已应用")}
-            ActionButton {objectName:"applyButton";visible:root.page!==4 && root.page!==5;text:ui.t(stats.replacementPending?"应用全部设置":root.page===3?"应用顶部栏":root.currentScope==="preferences"?"应用偏好":"应用到桌面");accent:true;onClicked:root.applySettings()}
+            ActionButton {objectName:"revertButton";visible:root.page!==4 && root.page!==5 && root.page!==6;text:ui.t(stats.replacementPending?"取消全部预览":"恢复");quiet:true;enabled:root.currentDirty;onClicked:root.discardChanges();ToolTip.visible:hovered;ToolTip.text:ui.t("恢复已应用")}
+            ActionButton {objectName:"applyButton";visible:root.page!==4 && root.page!==5 && root.page!==6;text:ui.t(stats.replacementPending?"应用全部设置":root.page===3?"应用顶部栏":root.currentScope==="preferences"?"应用偏好":"应用到桌面");accent:true;onClicked:root.applySettings()}
         }
     }
     WindowChrome {anchors.fill:parent;visible:!root.nativeHosted;enabled:visible;targetWindow:root;titleText:"Desktop Stats"}

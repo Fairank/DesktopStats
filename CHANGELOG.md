@@ -1,5 +1,11 @@
 # Changes
 
+## 0.26.0-preview.29
+
+- Open the main window to Overview on first use. Add a full Codex page and an overview summary with account limits, live activity, concurrent task selection, session diagnostics and observed daily consumption.
+- Share the existing Codex service. Allow temporary access from the main window without enabling the bar. Add direct navigation with Ctrl+1, Ctrl+2, --overview and --codex.
+- Display the monochrome Niangao mark in the sidebar and use the local Codex vector when available.
+
 ## 0.26.0-preview.27
 
 - Use the original monochrome Niangao mark on the top bar and its previews.

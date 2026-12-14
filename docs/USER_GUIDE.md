@@ -1,5 +1,11 @@
 # Desktop Stats for Windows
 
+## 0.26.0-preview.29
+
+Use Ctrl+1 for Overview or Ctrl+2 for Codex in Desktop Stats. From the command line use --overview or --codex. Select an account and use the task picker to inspect concurrent sessions. Weekly and five-hour limits are shown when available. The weekly forecast uses observations collected during this run. Account and session identifiers are included in the optional clipboard summary.
+
+The page and the bar share one source. When Codex status is off, choose Read on this page for temporary access. Leaving the page ends the temporary reader and keeps the previous bar configuration intact.
+
 ## 0.26.0-preview.27
 
 Open Overview with Ctrl+1 in the main window. Each graph uses its own scale for up to 40 existing samples. Select a card to view ten minutes of history. Compare opens the displayed fan, CPU temperature and GPU temperature together. The overview updates only while shown. CPU share for Desktop Stats is normalized across logical processors.

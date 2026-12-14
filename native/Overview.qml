@@ -7,6 +7,8 @@ ScrollView {
     id:root
     objectName:"systemDashboard"
     signal explore(var identifiers)
+    signal showCodex()
+    readonly property var ai:stats.codexService ? (stats.codexService.content.ai || {}) : ({})
     readonly property bool en:stats.language==="en"
     readonly property bool live:visible && !!root.Window.window && root.Window.window.visible
                                 && root.Window.window.visibility!==Window.Minimized
@@ -167,6 +169,43 @@ ScrollView {
                         }
                     }
                 }
+            }
+        }
+        AbstractButton {
+            id:codexSummary
+            objectName:"overviewCodex";hoverEnabled:true;focusPolicy:Qt.StrongFocus
+            Layout.fillWidth:true;Layout.preferredHeight:64;padding:0
+            onClicked:root.showCodex()
+            Accessible.name:"Codex"
+            background:Rectangle {radius:12;color:codexSummary.hovered?ui.cardHover:ui.card
+                border.color:codexSummary.activeFocus?ui.accent:ui.line}
+            contentItem:RowLayout {
+                spacing:12
+                Icon {Layout.leftMargin:16;visible:!root.ai.icon;name:"sensors";width:19;height:19;ink:ui.accent}
+                ToolButton {
+                    Layout.leftMargin:16;visible:!!root.ai.icon;Layout.preferredWidth:20;Layout.preferredHeight:20
+                    background:null;padding:0;enabled:false;opacity:1;focusPolicy:Qt.NoFocus
+                    icon.source:root.ai.icon || "";icon.width:20;icon.height:20;icon.color:ui.ink
+                }
+                ColumnLayout {
+                    Layout.fillWidth:true;spacing:3
+                    LabelText {Layout.fillWidth:true;text:"Codex";font.pixelSize:14;font.weight:Font.DemiBold;color:ui.ink}
+                    LabelText {
+                        Layout.fillWidth:true
+                        text:root.ai.enabled?(root.ai.total || 0)+(root.en?" active tasks":" 个任务运行中"):
+                            (root.en?"View local activity and limits":"查看本机账号、任务和额度")
+                    }
+                }
+                Repeater {
+                    model:root.compact?0:Math.min(2,(root.ai.accounts || []).length)
+                    LabelText {
+                        required property int index
+                        readonly property var profile:(root.ai.accounts || [])[index] || ({})
+                        Layout.maximumWidth:190
+                        text:(profile.alias || "—")+(root.en?" · week ":" · 周余 ")+(profile.stale || !(profile.weekly>=0)?"—":profile.weekly+"%")
+                    }
+                }
+                LabelText {Layout.rightMargin:18;text:"›";color:ui.accent;font.pixelSize:19}
             }
         }
     }

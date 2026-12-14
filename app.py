@@ -16,6 +16,8 @@ def main():
     parser.add_argument("--install", action="store_true", help="Install for the current user")
     parser.add_argument("--uninstall", action="store_true", help="Uninstall; keep preferences")
     parser.add_argument("--quit", action="store_true", help="Close the running app")
+    parser.add_argument("--codex", action="store_true", help="Open the Codex page in Desktop Stats")
+    parser.add_argument("--overview", action="store_true", help="Open the live overview in Desktop Stats")
     parser.add_argument("--status", action="store_true", help="Report the running native instance")
     parser.add_argument("--diagnose", metavar="JSON", help="Save private native-render diagnostics")
     parser.add_argument("--storage-read", metavar="JSON", help=argparse.SUPPRESS)
@@ -89,6 +91,8 @@ def main():
     }
     if args.diagnose:
         command["path"] = args.diagnose
+    if command["command"] == "show" and (args.codex or args.overview):
+        command["page"] = "codex" if args.codex else "overview"
     existing = send(command, timeout=600)
     if args.status or args.quit or args.diagnose:
         print(json.dumps(existing or {"ok": False, "running": False}))
@@ -99,15 +103,18 @@ def main():
 
     server = LocalServer(application)
     if not server.start():
-        send({"command": "show"})
+        send(command)
         return
     runtime = pid_file = None
     try:
         from legacy_migration import migrate
 
         migrate()
-        runtime = Runtime(application, background=args.background, headless=args.headless)
+        direct = command.get("page")
+        runtime = Runtime(application, background=args.background or bool(direct), headless=args.headless)
         server.runtime = runtime
+        if direct:
+            runtime.show_settings("__" + direct + "__")
         pid_file = BASE / "app.pid"
         pid_file.write_text(str(os.getpid()), encoding="ascii")
         application.exec()

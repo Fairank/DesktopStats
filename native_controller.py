@@ -196,6 +196,15 @@ class Controller(WorkspaceTools):
     material = Property("QVariantMap", lambda self: self._material, notify=materialChanged)
     motionEnabled = Property(bool, lambda self: self._motion_enabled, notify=motionChanged)
 
+    codexService = Property(QObject, lambda self: self.insights, constant=True)
+
+    @Slot(bool)
+    def setCodexPanelActive(self, active):
+        if self.insights.panel_active != active:
+            self.insights.panel_active = active
+            if not self.stop.is_set() and not getattr(self, "_headless", False):
+                self.insights.update(self._saved, self._data)
+
     def set_motion_enabled(self, enabled):
         enabled = bool(enabled)
         if enabled != self._motion_enabled:

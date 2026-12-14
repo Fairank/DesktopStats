@@ -97,6 +97,45 @@ class OverviewTests(unittest.TestCase):
             ui.stage_bar_layout(doc)
         self.assertEqual(before, ui._draft)
 
+    def test_codex_page_receives_profiles_switches_and_unloads(self):
+        from codex_activity import project
+        now = time.time()
+        rows = [
+            dict(email="test1@example.org", ok=True, weekly=64, count=0),
+            dict(email="test2@example.org", ok=True, weekly=21, five=70, count=0),
+        ]
+        self.ui._saved["top_bar"]["ai_status"] = True
+        self.click("nav_5")
+        self.click("overviewCodex")
+        svc = self.ui.codexService
+        self.assertIs(svc, self.ui.insights)
+        self.assertTrue(svc.panel_active)
+        self.assertIsNone(svc._stop)
+        svc._value = dict(ai=dict(project(rows, now), enabled=True))
+        svc.changed.emit()
+        QTest.qWait(80)
+        self.assertEqual(self.window.property("page"), 6)
+        self.assertEqual(self.window.property("codexPanelProfiles"), 2)
+        self.click("codexProfile_1")
+        self.assertEqual(self.item("codexWorkspace").property("accountIndex"), 1)
+        self.click("codexBackToOverview")
+        self.assertEqual(self.window.property("codexPanelProfiles"), 0)
+        self.assertFalse(svc.panel_active)
+        self.assertFalse(self.ui._saved["top_bar"]["enabled"])
+
+    def test_disabled_codex_requires_one_page_read_without_enabling_bar(self):
+        self.click("nav_6")
+        svc = self.ui.codexService
+        self.assertFalse(svc.panel_active)
+        self.click("enableCodexPage")
+        self.assertTrue(svc.panel_active)
+        self.assertFalse(self.ui.dirty)
+        self.assertFalse(self.ui._saved["top_bar"]["ai_status"])
+        self.window.hide()
+        QTest.qWait(80)
+        self.assertFalse(svc.panel_active)
+        self.assertEqual(self.window.property("codexPanelProfiles"), 0)
+
     def test_invalid_modes_rejected(self):
         for value in [{"game_mode":1}, {"motion_mode":None}, {"motion_mode":"always"}]:
             with self.assertRaises(ValueError):

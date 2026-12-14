@@ -240,6 +240,7 @@ class Insights(QObject):
         self._value, self._power, self._rows = {}, {}, []
         self._generation = 0
         self._quota_windows = {}
+        self.panel_active = False
         self._presentation_key = None
         self._icon = ""
         self._checking = False
@@ -255,7 +256,7 @@ class Insights(QObject):
         self._en = config.get("language") == "en"
         enabled = bar.get("enabled")
         self._power = power_text(data, self._en) if enabled and bar.get("power_summary") else {}
-        ai = enabled and bar.get("ai_status") and not os.environ.get("DESKTOP_STATS_DATA")
+        ai = (self.panel_active or enabled and bar.get("ai_status")) and not os.environ.get("DESKTOP_STATS_DATA")
         if ai and self._stop is None:
             self._stop, self._refresh, self._wake = threading.Event(), threading.Event(), threading.Event()
             self._icon = installed_icon()

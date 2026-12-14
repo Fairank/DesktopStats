@@ -360,7 +360,7 @@ class ThemeMaterialTests(unittest.TestCase):
                 widgets = find("sidebarWidgetsReadingSurface")
                 footer = find("sidebarFooterReadingSurface")
                 covered(find("sidebarBrandContent"), brand)
-                for name in ("nav_0", "nav_1", "nav_3"):
+                for name in ("nav_0", "nav_1", "nav_3", "nav_4", "nav_5", "nav_6"):
                     covered(find(name), nav)
                 covered(find("sidebarWidgetCountContent"), widgets)
                 for key in config["widget_order"]:
