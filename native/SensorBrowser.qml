@@ -3,10 +3,13 @@ import QtQuick.Controls
 import QtQuick.Layouts
 ColumnLayout {
     id:root
+    signal historyRequested(string identifier)
     property bool active:true
     property string query:""
     property string category:"all"
     property string availability:"all"
+    property int matchingCount:0
+    property int availableCount:0
     property var rows:{const revision=stats.sensorRevision;return active?stats.sensorRows:[]}
     property var entries:[]
     property var externalInfo:active?stats.externalStatus:({})
@@ -19,25 +22,62 @@ ColumnLayout {
     }
     readonly property bool compact:width<630
     readonly property int sourceX:Math.round(width*.40)
-    readonly property int valueWidth:132
+    readonly property int valueWidth:compact?116:132
+    readonly property int actionWidth:Math.max(74,historyHeading.implicitWidth+30)
     spacing:14
     Theme { id:ui }
+    function focusSearch() {
+        search.forceActiveFocus(Qt.ShortcutFocusReason)
+        search.selectAll()
+    }
+    function cancelSearch() {
+        if(!query || diagnostics.visible || categoryPicker.popup.visible)return false
+        query=""
+        focusSearch()
+        return true
+    }
+    function resetFilters() {
+        category="all"
+        availability="all"
+        query=""
+        focusSearch()
+    }
+    Shortcut {
+        sequence:"Ctrl+F"
+        enabled:root.active && !diagnostics.visible && !categoryPicker.popup.visible
+        onActivated:root.focusSearch()
+    }
     function filterRows(preserveViewport) {
-        const q=query.trim().toLowerCase()
-        const next=rows.filter(row=>(availability==="all" || Boolean(row.available)===(availability==="yes"))
-            && (category==="all" || row.category===category) && (!q || [row.search,row.label,row.hardware_name,row.source,row.unit].filter(Boolean).join(" ").toLowerCase().includes(q)))
+        const words=query.toLowerCase().split(/\s+/).filter(Boolean)
+        const next=[]
+        let total=0, available=0
+        for(const row of rows) {
+            if(category!=="all" && row.category!==category)continue
+            if(words.length) {
+                const text=[row.search,row.label,row.hardware_name,row.source,row.unit].join(" ").toLowerCase()
+                if(!words.every(word=>text.includes(word)))continue
+            }
+            total++
+            if(row.available)available++
+            if(availability==="all" || Boolean(row.available)===(availability==="yes"))next.push(row)
+        }
+        matchingCount=total
+        availableCount=available
         if(next.map(row=>row.id).join(",")!==entries.map(row=>row.id).join(",")) {
             const y=list.contentY
             const focused=!!list.currentItem && list.currentItem.activeFocus
             const current=list.currentItem ? list.currentItem.modelData.id : ""
+            const oldIndex=list.currentIndex
             const generation=++modelGeneration
             entries=next
             const index=entries.findIndex(row=>row.id===current)
-            list.currentIndex=index>=0 ? index : Math.min(list.currentIndex,entries.length-1)
+            const nearest=preserveViewport?Math.max(0,oldIndex):0
+            list.currentIndex=preserveViewport && index>=0 ? index : Math.min(nearest,entries.length-1)
+            if(!preserveViewport)list.positionViewAtBeginning()
             if(preserveViewport)Qt.callLater(()=>{
                 if(generation!==root.modelGeneration)return
                 root.restoringFocus=true
-                if(focused && list.currentItem)list.currentItem.forceActiveFocus()
+                if(focused && root.active && list.activeFocus && list.currentItem)list.currentItem.forceActiveFocus()
                 root.restoringFocus=false
                 list.contentY=Math.max(0,Math.min(y,Math.max(0,list.contentHeight-list.height)))
             })
@@ -47,7 +87,7 @@ ColumnLayout {
         if(!entries.length)return
         list.currentIndex=Math.max(0,Math.min(entries.length-1,index))
         list.positionViewAtIndex(list.currentIndex,ListView.Contain)
-        Qt.callLater(()=>{if(list.currentItem)list.currentItem.forceActiveFocus()})
+        Qt.callLater(()=>{if(root.active && list.currentItem)list.currentItem.forceActiveFocus(Qt.TabFocusReason)})
     }
     onAvailabilityChanged:filterRows()
     onQueryChanged:filterRows()
@@ -92,12 +132,35 @@ ColumnLayout {
             text:root.query; onTextEdited:root.query=text
             placeholderText:ui.t("搜索传感器或硬件"); placeholderTextColor:ui.muted
             font.family:ui.fontFamily; font.pixelSize:12; color:ui.ink; selectByMouse:true; leftPadding:33
+            rightPadding:clearSearch.visible?36:shortcutHint.visible?66:10
+            Accessible.name:placeholderText;Accessible.description:"Ctrl+F"
             background:GlassSurface { tone:"field"; focused:search.activeFocus }
             Icon { x:10; anchors.verticalCenter:parent.verticalCenter; width:14; height:14; name:"search"; ink:ui.muted }
-            Keys.onDownPressed:event=>{root.focusIndex(0);event.accepted=true}
+            Rectangle {
+                id:shortcutHint
+                visible:!search.activeFocus && !search.text && search.width>=315
+                anchors.verticalCenter:parent.verticalCenter;anchors.right:parent.right;anchors.rightMargin:8
+                width:45;height:19;radius:5;color:ui.soft
+                Text {anchors.centerIn:parent;text:"Ctrl+F";font.family:ui.numberFont;font.pixelSize:11;color:ui.secondary}
+            }
+            IconButton {
+                id:clearSearch;objectName:"clearSensorSearch";visible:!!root.query
+                anchors.verticalCenter:parent.verticalCenter;anchors.right:parent.right;anchors.rightMargin:4
+                implicitWidth:28;implicitHeight:28;symbol:"close";label:ui.t("清除搜索")+"  Esc"
+                onClicked:root.cancelSearch()
+            }
+            Keys.onDownPressed:event=>{
+                event.accepted=!search.inputMethodComposing
+                if(event.accepted)root.focusIndex(0)
+            }
+            onAccepted:{
+                const row=root.entries.length===1 ? root.byId[root.entries[0].id] : null
+                if(row && row.history)root.historyRequested(row.history)
+                else root.focusIndex(0)
+            }
         }
         Choice {
-            objectName:"sensorCategoryChoice"; Layout.preferredWidth:140
+            id:categoryPicker; objectName:"sensorCategoryChoice"; Layout.preferredWidth:140
             model:stats.catalog.categories;value:root.category
             displayText:root.category==="all"?ui.t("全部类别"):currentText
             onPicked:selected=>root.category=selected
@@ -105,9 +168,9 @@ ColumnLayout {
         OptionTabs {
             objectName:"sensorAvailability";Layout.columnSpan:root.width>=786?1:2
             Layout.fillWidth:root.width<786;Layout.minimumWidth:0
-            options:[{id:"all",label:ui.t("全部"),objectName:"allSensors"},
-                     {id:"yes",label:ui.t("有读数"),objectName:"availableSensors"},
-                     {id:"no",label:ui.t("暂无读数"),objectName:"unavailableSensors"}]
+            options:[{id:"all",label:ui.t("全部")+"  "+root.matchingCount,objectName:"allSensors"},
+                     {id:"yes",label:ui.t("有读数")+"  "+root.availableCount,objectName:"availableSensors"},
+                     {id:"no",label:ui.t("暂无读数")+"  "+(root.matchingCount-root.availableCount),objectName:"unavailableSensors"}]
             value:root.availability;onPicked:value=>root.availability=value
         }
     }
@@ -126,8 +189,13 @@ ColumnLayout {
                 text:ui.t("数据来源");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12
             }
             Text {
-                anchors.right:parent.right;anchors.rightMargin:22;anchors.verticalCenter:parent.verticalCenter
+                anchors.right:parent.right;anchors.rightMargin:root.actionWidth;anchors.verticalCenter:parent.verticalCenter
                 text:ui.t("最新");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12
+            }
+            Text {
+                id:historyHeading
+                anchors.right:parent.right;anchors.rightMargin:16;anchors.verticalCenter:parent.verticalCenter
+                text:ui.t("历史记录");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12
             }
             Rectangle {x:1;y:parent.height-1;width:parent.width-2;height:1;color:ui.panelLine}
         }
@@ -146,14 +214,23 @@ ColumnLayout {
                 width:list.width;height:root.compact?56:45
                 readonly property string sourceText:live.hardware_name || live.source || ""
                 readonly property string reason:live.reason && live.reason.length<=22?live.reason:ui.t("暂无读数")
+                readonly property bool hasHistory:!!live.history
                 padding:0; focusPolicy:Qt.StrongFocus
-                onClicked:list.currentIndex=index
+                onClicked:{
+                    list.currentIndex=index
+                    if(hasHistory)root.historyRequested(live.history)
+                }
+                HoverHandler {enabled:sensor.hasHistory;cursorShape:Qt.PointingHandCursor}
                 onActiveFocusChanged:if(activeFocus) {list.currentIndex=index;if(!root.restoringFocus)list.positionViewAtIndex(index,ListView.Contain)}
                 Keys.onDownPressed:event=>{root.focusIndex(index+1);event.accepted=true}
-                Keys.onUpPressed:event=>{root.focusIndex(index-1);event.accepted=true}
+                Keys.onUpPressed:event=>{if(index)root.focusIndex(index-1);else root.focusSearch();event.accepted=true}
                 Keys.onPressed:event=>{
                     if(event.key===Qt.Key_Home) {root.focusIndex(0);event.accepted=true}
                     else if(event.key===Qt.Key_End) {root.focusIndex(root.entries.length-1);event.accepted=true}
+                    else if(sensor.hasHistory && (event.key===Qt.Key_Return || event.key===Qt.Key_Enter)) {
+                        event.accepted=true
+                        if(!event.isAutoRepeat)root.historyRequested(sensor.live.history)
+                    }
                 }
                 background:Rectangle {
                     color:sensor.activeFocus?ui.selection:sensor.hovered?ui.hover:"transparent"
@@ -168,31 +245,46 @@ ColumnLayout {
                     }
                     Text {
                         x:38;y:root.compact?8:Math.round((parent.height-height)/2)
-                        width:(root.compact?parent.width-root.valueWidth:root.sourceX)-x-14
+                        width:(root.compact?parent.width-root.valueWidth-root.actionWidth:root.sourceX)-x-14
                         text:sensor.live.label || "";textFormat:Text.PlainText;elide:Text.ElideRight
                         color:ui.ink;font.family:ui.fontFamily;font.pixelSize:13;font.weight:Font.Medium
                     }
                     Text {
                         x:root.compact?38:root.sourceX;y:root.compact?30:Math.round((parent.height-height)/2)
-                        width:parent.width-root.valueWidth-x-20
+                        width:parent.width-root.valueWidth-root.actionWidth-x-14
                         text:sensor.sourceText || (sensor.live.available?"":sensor.reason)
                         textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;elide:Text.ElideRight
                     }
                     Text {
-                        anchors.right:parent.right;anchors.rightMargin:22;anchors.verticalCenter:parent.verticalCenter
+                        anchors.right:parent.right;anchors.rightMargin:root.actionWidth;anchors.verticalCenter:parent.verticalCenter
                         width:root.valueWidth;horizontalAlignment:Text.AlignRight
                         text:sensor.live.available?sensor.live.value:ui.t("暂无读数");textFormat:Text.PlainText;elide:Text.ElideRight
                         color:sensor.live.available?ui.ink:ui.secondary;font.family:ui.numberFont
                         font.features:({"tnum":1});font.pixelSize:sensor.live.available?15:12;font.weight:sensor.live.available?Font.DemiBold:Font.Normal
                     }
+                    Icon {
+                        visible:sensor.hasHistory;name:"time";width:16;height:16
+                        anchors.verticalCenter:parent.verticalCenter;anchors.right:parent.right
+                        anchors.rightMargin:Math.round((root.actionWidth-width)/2)
+                        ink:sensor.hovered || sensor.activeFocus?ui.accent:ui.secondary
+                    }
                 }
                 Accessible.name:(live.hardware_name ? live.hardware_name+" · " : "")+live.label
-                Accessible.description:live.available ? live.value : live.reason || ""
+                Accessible.description:(live.available ? live.value : live.reason || "")+(hasHistory?" · "+ui.t("查看历史记录"):"")
                 ToolTip.visible:hovered || visualFocus
                 ToolTip.delay:450
-                ToolTip.text:[live.hardware_name,live.label,live.source,live.available?live.value:live.reason,live.note].filter(Boolean).join("\n")
+                ToolTip.text:[live.hardware_name,live.label,live.source,live.available?live.value:live.reason,live.note,
+                              hasHistory?ui.t("查看历史记录")+"  Enter":""].filter(Boolean).join("\n")
             }
-            Text { anchors.centerIn:parent; visible:root.entries.length===0; text:ui.t("没有匹配的结果"); color:ui.muted; font.family:ui.fontFamily; font.pixelSize:12 }
+        }
+        RowLayout {
+            anchors.centerIn:list;spacing:12;visible:root.entries.length===0
+            Text {text:ui.t("没有匹配的结果");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:13}
+            ActionButton {
+                objectName:"resetSensorFilters";text:ui.t("重置筛选");flat:true;quiet:true
+                visible:!!root.query || root.category!=="all" || root.availability!=="all"
+                onClicked:root.resetFilters()
+            }
         }
     }
     RowLayout {

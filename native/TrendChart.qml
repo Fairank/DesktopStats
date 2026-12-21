@@ -46,6 +46,7 @@ Item {
             const sample = point && point.raw ? point.raw : point
             const actualUnit = row.sourceUnit || root.unit
             return {label:row.label || row.id || "", value:sample ? formatValue(sample.value) : "—", unit:actualUnit, color:row.color || colorAt(index),
+                plotValue:point?point.value:NaN,
                 range:validRange(sample) && sample.peak>sample.minimum?formatValue(sample.minimum)+" – "+formatValue(sample.peak)+(actualUnit?" "+actualUnit:""):""}
         })
     }
@@ -151,19 +152,6 @@ Item {
             horizontalAlignment:Text.AlignRight; visible:root.hasData
         }
     }
-    Row {
-        x:root.plotRect.x;y:0;width:root.plotRect.width;spacing:12;visible:root.series.length>1 && root.hasData
-        Repeater {
-            model:root.series
-            Row {
-                required property var modelData
-                required property int index
-                width:Math.min((root.plotRect.width-12*(root.series.length-1))/root.series.length,label.implicitWidth+12);spacing:6
-                Rectangle {width:6;height:6;radius:3;color:modelData.color || root.colorAt(index);anchors.verticalCenter:parent.verticalCenter}
-                Text {id:label;width:parent.width-12;text:modelData.label || modelData.id || "";color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;elide:Text.ElideRight}
-            }
-        }
-    }
     Repeater {
         model:3
         Text {
@@ -188,7 +176,8 @@ Item {
             for(let row=0;row<3;++row) { const y=p.y+p.height*row/2;ctx.beginPath();ctx.moveTo(p.x,y);ctx.lineTo(p.x+p.width,y);ctx.stroke() }
             for(let col=1;col<4;++col) { const x=p.x+p.width*col/4;ctx.beginPath();ctx.moveTo(x,p.y);ctx.lineTo(x,p.y+p.height);ctx.stroke() }
             ctx.save();ctx.beginPath();ctx.rect(p.x-2,p.y-2,p.width+4,p.height+4);ctx.clip()
-            for(let row=0;row<root.series.length;++row) {
+            // Paint the selected curve last so it stays visible at crossings.
+            for(let row=root.series.length-1;row>=0;--row) {
                 const series=root.series[row], points=series.points || []
                 ctx.strokeStyle=series.color || root.colorAt(row);ctx.fillStyle=ctx.strokeStyle;ctx.lineWidth=1;ctx.lineJoin="miter";ctx.miterLimit=3;ctx.lineCap="butt"
                 // A bin's extrema are real observations, not extra trend samples.
@@ -198,7 +187,7 @@ Item {
                     const x=root.pointX(point.timestamp)
                     ctx.moveTo(x,root.pointY(point.minimum));ctx.lineTo(x,root.pointY(point.peak))
                 }
-                ctx.stroke();ctx.globalAlpha=1;ctx.lineWidth=2
+                ctx.stroke();ctx.globalAlpha=1;ctx.lineWidth=row===0?2:1.5
                 let segments=[],segment=[],previous=null,last=null
                 for(const point of points) {
                     if(!root.validPoint(point) || previous && point.timestamp<previous.timestamp) {
@@ -210,7 +199,7 @@ Item {
                 }
                 if(segment.length)segments.push(segment)
                 for(const segment of segments) {
-                    if(segment.length>1) {
+                    if(row===0 && segment.length>1) {
                         const wash=ctx.createLinearGradient(0,p.y,0,p.y+p.height)
                         const line=Qt.color(series.color || root.colorAt(row))
                         wash.addColorStop(0,Qt.rgba(line.r,line.g,line.b,ui.dark?.33:.23))
@@ -236,10 +225,23 @@ Item {
         }
     }
     Rectangle {
+        id:cursor
         objectName:"trendCursor"
         visible:root.hasData && Number.isFinite(root.hoverTimestamp) && !root.loading && !root.errorText
-        x:root.pointX(root.hoverTimestamp);y:root.plotRect.y;width:1;height:root.plotRect.height
+        x:visible?root.pointX(root.hoverTimestamp):0;y:root.plotRect.y;width:1;height:root.plotRect.height
         color:ui.dark?"#5affffff":"#45000000"
+        Repeater {
+            model:root.hoverRows
+            Rectangle {
+                required property var modelData
+                required property int index
+                visible:Number.isFinite(modelData.plotValue)
+                z:index===0?1:0
+                x:-4;y:visible?root.pointY(modelData.plotValue)-cursor.y-4:0
+                width:9;height:9;radius:5;color:ui.card
+                border.color:modelData.color;border.width:2
+            }
+        }
     }
     HoverHandler {
         id:hover
@@ -259,19 +261,23 @@ Item {
     Rectangle {
         id:reading
         objectName:"trendHoverReadout"
-        visible:root.hasData && Number.isFinite(root.hoverTimestamp) && !root.loading && !root.errorText
-        x:Math.max(root.plotRect.x,Math.min(root.width-width,root.pointX(root.hoverTimestamp)+12))
-        y:root.plotRect.y+6;width:Math.min(242,root.plotRect.width);height:readingColumn.implicitHeight+18
+        visible:cursor.visible
+        readonly property bool compact:root.hoverRows.length>=3 && root.height<225
+        readonly property bool alignLeft:cursor.x>root.width/2 && cursor.x+254>root.width
+        x:alignLeft?Math.max(0,cursor.x-width-12):Math.min(root.width-width,cursor.x+12)
+        y:Math.max(0,Math.min(root.plotRect.y+6,root.height-height))
+        width:Math.min(242,root.plotRect.width,Math.max(174,(alignLeft?cursor.x:root.width-cursor.x)-12))
+        height:readingColumn.implicitHeight+2*readingColumn.anchors.margins
         radius:8;color:ui.popupTop;border.color:ui.line
         Column {
             id:readingColumn
-            anchors.fill:parent;anchors.margins:9;spacing:7
+            anchors.fill:parent;anchors.margins:reading.compact?6:9;spacing:reading.compact?2:7
             Text {width:parent.width;text:root.timeLabel(root.hoverTimestamp,true);color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;elide:Text.ElideRight}
             Repeater {
                 model:root.hoverRows
                 Column {
                     required property var modelData
-                    width:readingColumn.width;spacing:3
+                    width:readingColumn.width;spacing:reading.compact?0:3
                     Row {
                         width:parent.width;spacing:7
                         Rectangle {width:6;height:6;radius:3;color:modelData.color;anchors.verticalCenter:parent.verticalCenter}

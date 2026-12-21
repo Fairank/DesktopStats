@@ -1,5 +1,15 @@
 # Desktop Stats for Windows
 
+## 0.26.0-preview.34
+
+Press Ctrl+K to find a page, widget or history metric. Try `cpu temp`, select a result with the arrow keys and press Enter. Ctrl+1 through Ctrl+6 follow the sidebar order. A dot beside an editor means changes are waiting to be applied. Opening a different page keeps the draft intact.
+
+On Overview, hover over a chart to see all six readings at the same instant. With a card focused, use Left, Right, Home or End. Move the pointer away or press Esc to return to live readings. Compare usage opens CPU, GPU and memory history together.
+
+In History, choose a label in the legend to make that reading the primary series. The summary follows the primary series. Click its peak or minimum to inspect the corresponding time bucket, then press Esc to dismiss the readout. Use × to remove a comparison.
+
+In Sensors and sources, press Ctrl+F and separate search terms with spaces. A clock identifies readings with a matching history series. Click the row or use Down and Enter. Esc clears the search first. With the search clear, Esc or Alt+Left returns to the page that opened the browser.
+
 ## 0.26.0-preview.33
 
 Open Overview to see load trends and cooling together. Codex shows account cards, task details and quota history. Both pages use the preview.31 layout. In short windows, find their shortcuts in the sidebar. Hover over Codex in the top bar or click to pin it. The details keep the solid background introduced in preview.32.

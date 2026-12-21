@@ -12,21 +12,20 @@ from collections import deque
 from dataclasses import asdict
 from pathlib import Path
 
-from PySide6.QtCore import Property, QObject, QCoreApplication, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QCoreApplication, QObject, QTimer, Signal, Slot
 from PySide6.QtQml import QJSValue
 from PySide6.QtWidgets import QFileDialog
 
 import process_usage
-from bar_insights import Insights
-from backup_manager import BackupManager
 import sensors
+from backup_manager import BackupManager
+from bar_insights import Insights
 from compact_labels import label_options
 from configuration_scopes import SCOPE_FIELDS as CONFIGURATION_SCOPES
 from configuration_scopes import merge_scope, rebase_saved_changes, scope_dirty
 from desktop_placement import desktop_plan
 from external_sensor import EXTERNAL_SLOTS, PROVIDER, inventory_display, sensor_binding
 from history_store import DEFAULT_METRICS
-from top_bar_config import screen_defaults
 from installer import set_autostart
 from layout_assist import (
     align_layout,
@@ -53,6 +52,7 @@ from responsive_layout import (
 from sensor_diagnostics import cooling_noise_rows, reading_source, source_rows, unavailable_reason
 from skin_styles import GLASS_SKINS, effective_skin
 from stats_config import DEFAULT, MAX_WIDGETS, MODULES, SKINS, load, save, validate
+from top_bar_config import screen_defaults
 from top_bar_feedback import hardware_feedback
 from top_bar_layout import present_metric
 from top_bar_profiles import (
@@ -1283,6 +1283,7 @@ class Controller(WorkspaceTools):
         if language != self._notified_language:
             self._notified_language = language
             self.languageChanged.emit()
+            self.historyOptionsChanged.emit()
             self.sensorsChanged.emit()
 
     @Slot()
@@ -2856,6 +2857,14 @@ class Controller(WorkspaceTools):
     def sensor_rows(self, prefs=None, *, discovered=True):
         data = self._data
         rows = []
+        # Only the source browser links to history. Match its live reading to
+        # an existing series by exact device identity, never by display label.
+        history = {}
+        if prefs is None:
+            if not self._history_choices:
+                self.historyMetricChoices
+            history = {series: identifier for identifier, series in self._history_choices.items()}
+        targets = {"gpus": "0", "storages": "0", "networks": data.get("network_active")}
         for key in METRICS:
             if key in EXTERNAL_SLOTS and sensor_binding(key, prefs) is None:
                 continue
@@ -2863,11 +2872,21 @@ class Controller(WorkspaceTools):
             value, unit = formatted(data, key, prefs)
             source = reading_source(data, key, prefs)
             reason = ""
+            history_id = ""
             if value == "—":
                 reason = self.tr(unavailable_reason(data, key, prefs))
+            elif history:
+                scope = meta["scope"] or ""
+                if not scope:
+                    history_id = history.get((key, "", ""), "")
+                elif target := targets.get(scope):
+                    device = data.get(scope, {}).get(target, {})
+                    if numeric(device.get(key)) and device[key] == data.get(key):
+                        history_id = history.get((key, scope, target), "")
             rows.append(
                 dict(
                     id=key,
+                    history=history_id,
                     label=self.metric_label(key, prefs),
                     value=value + (" " + unit if value != "—" else ""),
                     source=source,

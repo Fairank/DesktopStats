@@ -1,5 +1,12 @@
 # Changes
 
+## 0.26.0-preview.34
+
+- Search pages, widgets and history metrics with Ctrl+K. Jump to the six sidebar pages with Ctrl+1 through Ctrl+6. Mark editors that have pending changes.
+- Inspect six overview readings at the same sample using the mouse or arrow keys. Open a ten-minute comparison of CPU, GPU and memory usage in one click.
+- Switch the primary series in the history legend without losing comparison lines or their colors. Select a peak or minimum to inspect its time bucket. Keep gaps in mixed-unit charts.
+- Filter sensors with multiple terms and availability counts. Open the matching device history from supported readings. Clear the search or return to the previous page with Esc.
+
 ## 0.26.0-preview.33
 
 - Restore the Overview and Codex pages from preview.31. Keep the opaque Codex detail panel from preview.32 and the shared one-second clock.

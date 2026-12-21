@@ -1,8 +1,8 @@
 {
   "format": 1,
   "kind": "reviewed-current-source",
-  "version": "0.26.0-preview.33",
-  "archive_root": "DesktopStats-0.26.0-preview.33-source/",
+  "version": "0.26.0-preview.34",
+  "archive_root": "DesktopStats-0.26.0-preview.34-source/",
   "binaries_included": false,
   "binary_policy": "No executable/object/install binaries; reviewed image assets retained.",
   "dependency_preparation_required": true,
@@ -14,8 +14,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 36157,
-      "sha256": "bcb65fbd02a16d8d7ba5b985de1a09f1212abf6c310fd0aad24fe119fac26685"
+      "bytes": 36858,
+      "sha256": "fc575da55ee26247b40246a5dd93bad75e53faaead73deb8df71e75b193b69ab"
     },
     {
       "path": "Install.cmd",
@@ -39,8 +39,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 18370,
-      "sha256": "f1a9f017ad470bfe758f6cae2238ccff2b1c442768e19f143c217ac5efa9b039"
+      "bytes": 19283,
+      "sha256": "a0c85bc14d170b2ce59f0c5d7261cae351d812d5a4d3ab04a5f27d3a6b62788e"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -604,8 +604,8 @@
     },
     {
       "path": "docs/USER_GUIDE.md",
-      "bytes": 51329,
-      "sha256": "297d77b26f2760204af6250b0d57f9d3f1a4d49059564122e4c51610d463c291"
+      "bytes": 52445,
+      "sha256": "d12a5eaf0170a45ecc4ea2dcf592f5b28dca4f96be26030aab4e8697f5eeeeca"
     },
     {
       "path": "energy_sensor.py",
@@ -989,8 +989,8 @@
     },
     {
       "path": "locales.txt",
-      "bytes": 152637,
-      "sha256": "3659fd8df6fa364ae5dd8bb551a15fb5d56f06f089e70248aedc81e4dcaa2204"
+      "bytes": 153874,
+      "sha256": "8fa4a44ca79672c530dee0e9749f922472dff5edcab85221e7a830729fcd44ec"
     },
     {
       "path": "localization.py",
@@ -1119,8 +1119,8 @@
     },
     {
       "path": "native/HistoryPage.qml",
-      "bytes": 23553,
-      "sha256": "b08adfef17fbe6ddb3c892493916b54a4fd5b8caf41f3d295afad5a6801fcf53"
+      "bytes": 30686,
+      "sha256": "2730ccc5d528b2f95c96bd4ace78b14a0a6867c52d66980cb488eb45f6e7be40"
     },
     {
       "path": "native/Icon.qml",
@@ -1164,8 +1164,8 @@
     },
     {
       "path": "native/Overview.qml",
-      "bytes": 17284,
-      "sha256": "25884ddc673dae665ca381c41e6487ef074364af861ab2d1a07cbbaeeacf595b"
+      "bytes": 21464,
+      "sha256": "f31852e63c02dcbb2064c5348b9dc992b9c33aad0f1bde61e68a435104a270ba"
     },
     {
       "path": "native/Preview.qml",
@@ -1176,6 +1176,11 @@
       "path": "native/ProcessUsageCard.qml",
       "bytes": 8486,
       "sha256": "ff17693076ff22a80b5e398833957f004fed8a0d90412934d4dcbb7bddbe649f"
+    },
+    {
+      "path": "native/QuickFind.qml",
+      "bytes": 6817,
+      "sha256": "d94b7c477ba53af1d26b45b99a14cf9ee01981709541c16e42e2f3d4258a9888"
     },
     {
       "path": "native/SamplingControl.qml",
@@ -1199,8 +1204,8 @@
     },
     {
       "path": "native/SensorBrowser.qml",
-      "bytes": 12863,
-      "sha256": "ae46d9b11f5931ccbe1500e8067c367a64ce1c0d12529c4b5722bd3a4313d3ec"
+      "bytes": 17432,
+      "sha256": "584f8c250f3c26a6fa5eb9964fd68d139eed3be1c2c367c9316fd41e26190be8"
     },
     {
       "path": "native/SettingRow.qml",
@@ -1209,8 +1214,8 @@
     },
     {
       "path": "native/Settings.qml",
-      "bytes": 48021,
-      "sha256": "de8f02d5863c5022c1a4778312a4d428fdfdf88d548f7134d2ed9ace18913b28"
+      "bytes": 53153,
+      "sha256": "d0243a3ab0d189fffdddf387c03e9b8fcb0155c6730fb6ff47f9b736304ab161"
     },
     {
       "path": "native/SettingsGroup.qml",
@@ -1274,8 +1279,8 @@
     },
     {
       "path": "native/TrendChart.qml",
-      "bytes": 17687,
-      "sha256": "0be17bf9697b6a3e25e444c7d221552d220f44e26c4db0b7d29febcc607fb8f8"
+      "bytes": 17869,
+      "sha256": "1e92afaac1be3f37614d24e4b14017da57fa5c60b9d4cfd83525008b6eee70be"
     },
     {
       "path": "native/ValueSlider.qml",
@@ -1309,8 +1314,8 @@
     },
     {
       "path": "native_controller.py",
-      "bytes": 134284,
-      "sha256": "152b18bccc0b6f3a95b15c2ce902cd9b5f8358ec2535d749be3203167723b960"
+      "bytes": 135330,
+      "sha256": "28ebfc29495257a45daf2284c231e901e632686ebe808f01a285d3afff85226d"
     },
     {
       "path": "native_glass.py",
@@ -1379,8 +1384,8 @@
     },
     {
       "path": "product_version.py",
-      "bytes": 29,
-      "sha256": "e7fd83b532117133a45a5d09e4d08f3223c3293b54a2fe76b12b7ff1b6a34a4c"
+      "bytes": 30,
+      "sha256": "30e562920c68da518b408925586ac1529cbdd1d2f2bf7d81e68955301acf362a"
     },
     {
       "path": "profile_paths.py",
@@ -1623,6 +1628,11 @@
       "sha256": "022ec0137a9e6420e4288a5bbab11f55dc265b3c8868dc188516338df9351e91"
     },
     {
+      "path": "tests/test_history_interactions.py",
+      "bytes": 5071,
+      "sha256": "fe668da8088abb71a99c8fae89b018f5c68f61fcb72bcec2ca61cf7ea397030f"
+    },
+    {
       "path": "tests/test_history_options_qml.py",
       "bytes": 5572,
       "sha256": "52d16b1f992057c90ed075acd2ae6156df0555138038efbac00128ab4990ba14"
@@ -1813,6 +1823,11 @@
       "sha256": "3544114ef9f08d329d3de1c3d4c3f956dde1645126c5321fea63349535346fad"
     },
     {
+      "path": "tests/test_quick_navigation.py",
+      "bytes": 5572,
+      "sha256": "be895a1743348231a7d5589072262ba9945d0968dabab6d451f362fa5f2fe1ad"
+    },
+    {
       "path": "tests/test_raster_blur_material.py",
       "bytes": 28406,
       "sha256": "4358417d038f5a2d976724062cd7577fe0f90cf2e929064f048c837e0bc6b640"
@@ -1861,6 +1876,11 @@
       "path": "tests/test_selfcheck.py",
       "bytes": 4035,
       "sha256": "6dd0aa1d2f442c7d2fe699c2e4f413143d211d3e34000259ccb0146f7767928f"
+    },
+    {
+      "path": "tests/test_sensor_browser_interactions.py",
+      "bytes": 5858,
+      "sha256": "04b247e87186ff15ca6de8ce336ddf64158ca94aec8be99dfe2429597af89911"
     },
     {
       "path": "tests/test_sensor_channel.py",
@@ -2169,8 +2189,8 @@
     },
     {
       "path": "tools/build.py",
-      "bytes": 17005,
-      "sha256": "2fd645ef7202f8859cdb730e77ffb312f8a38fe9e19080f60482bc38fcd1df5f"
+      "bytes": 17134,
+      "sha256": "d05c46f9bdf9ba229411e65df78f5fde0a8c2a994f81043a9f017af3d94a5fbb"
     },
     {
       "path": "tools/build_collector.py",
@@ -2179,8 +2199,8 @@
     },
     {
       "path": "tools/export_source.py",
-      "bytes": 21091,
-      "sha256": "75c223f11ef363be85e8f9156bc1b828ac7a22612b441bb1daf837d6aa367197"
+      "bytes": 21105,
+      "sha256": "8a31d30231ab446840603e98d532a3f11757d8754b27b32b911d043fe194f9bc"
     },
     {
       "path": "tools/fetch_qt_licenses.py",
@@ -2284,8 +2304,8 @@
     },
     {
       "path": "workspace_tools.py",
-      "bytes": 21928,
-      "sha256": "658a9d4949a906bd582b5a60310d5aa956484fc7cc8d1aaa2340c3dc821546e3"
+      "bytes": 22007,
+      "sha256": "5a78f08a6c71c54ea806a375af78663283c338473a5373a40f102462fff4e5f9"
     }
   ],
   "manifest_note": "This manifest describes every other archive member; no self-hash."

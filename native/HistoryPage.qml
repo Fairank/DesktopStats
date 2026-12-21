@@ -17,6 +17,10 @@ Item {
     property string todayKey:Qt.formatDate(new Date(),"yyyy-MM-dd")
     property var compareIds:[]
     property var comparisons:[]
+    // Keep a metric's line colour when it becomes the primary series.
+    property var colorOrder:[0,1,2,3]
+    property bool openingSeries:false
+    readonly property bool en:stats.language==="en"
     readonly property bool mixedUnits:comparisons.some(entry=>entry.unit && entry.unit!==root.result.unit)
     readonly property bool calendarOpen:calendarDay!=="live"
     readonly property bool staticDay:calendarOpen && calendarDay!==todayKey
@@ -35,14 +39,17 @@ Item {
     readonly property var plotSeries:[result].concat(comparisons).map((entry,i)=>{
         const key=i===0?selectedId:compareIds[i-1]
         const meta=i===0?selectedMetadata:entry
-        const row={id:key,label:(entry.label || meta.label || "")+(meta.device_label?" · "+meta.device_label:""),
+        const row={id:key,color:chart.colorAt(colorOrder[i]),label:(entry.label || meta.label || "")+(meta.device_label?" · "+meta.device_label:""),
                    unit:entry.unit || meta.unit || "",points:entry.points || []}
         if(!mixedUnits)return row
         const lo=entry.minimum,hi=entry.peak
-        function scaled(v) { return hi>lo ? (v-lo)*100/(hi-lo) : 50 }
+        function scaled(v) {
+            if(!Number.isFinite(v) || !Number.isFinite(lo) || !Number.isFinite(hi))return NaN
+            return hi>lo ? (v-lo)*100/(hi-lo) : 50
+        }
         row.sourceUnit=row.unit
         row.unit="%"
-        row.points=row.points.map(pt=>!pt?null:({timestamp:pt.timestamp,value:scaled(pt.value),
+        row.points=row.points.map(pt=>!pt || pt.available===false || !Number.isFinite(pt.value)?null:({timestamp:pt.timestamp,value:scaled(pt.value),
             minimum:scaled(pt.minimum),peak:scaled(pt.peak),raw:pt}))
         return row
     })
@@ -70,11 +77,32 @@ Item {
         if(value===0)return "0"
         return Math.abs(value)>=100000 || Math.abs(value)<.01?value.toExponential(2):Number(value.toPrecision(4)).toString()
     }
+    function openSeries(ids) {
+        const keys=Array.from(new Set(ids.filter(key=>!!key))).slice(0,4)
+        if(!keys.length)return
+        openingSeries=true
+        calendarDay="live"
+        period="10m"
+        colorOrder=[0,1,2,3]
+        compareIds=keys.slice(1)
+        chart.hoverTimestamp=NaN
+        scroll.contentItem.contentY=0
+        openingSeries=false
+        choose(keys[0])
+    }
     function choose(identifier) {
-        if(compareIds.includes(identifier))compareIds=compareIds.filter(key=>key!==identifier)
+        const peer=compareIds.indexOf(identifier)
+        if(peer>=0) {
+            const colors=colorOrder.slice()
+            colors[peer+1]=colorOrder[0]
+            colors[0]=colorOrder[peer+1]
+            colorOrder=colors
+            compareIds=compareIds.map((key,i)=>i===peer?selectedId:key)
+        }
         selectedId=identifier
         const choice=options.find(row=>row.id===identifier)
         if(choice)selectedMetadata=Object.assign({},choice)
+        else if(selectedMetadata.id!==identifier)selectedMetadata={}
         clearArmed=false
         refresh()
     }
@@ -105,10 +133,22 @@ Item {
     }
     function toggleCompare(key) {
         if(!key || key===selectedId)return
-        if(compareIds.includes(key))compareIds=compareIds.filter(id=>id!==key)
+        if(compareIds.includes(key)) {
+            const slot=1+compareIds.indexOf(key)
+            compareIds=compareIds.filter(id=>id!==key)
+            colorOrder=compareIds.length?colorOrder.filter((_,i)=>i!==slot).concat(colorOrder[slot]):[0,1,2,3]
+        }
         else if(compareIds.length<3)compareIds=compareIds.concat([key])
+        else return
         chart.hoverTimestamp=NaN
         refresh()
+    }
+    function extremeTime(field) {
+        const value=result[field]
+        if(!Number.isFinite(value))return NaN
+        // Extrema belong to a bucket. Do not invent a raw sample time.
+        const bucket=(result.points || []).find(point=>chart.validRange(point) && point[field]===value)
+        return bucket?bucket.timestamp:NaN
     }
     function timeText(timestamp) {
         return Number.isFinite(timestamp)?new Date(timestamp*1000).toLocaleString(Qt.locale(),"MM/dd hh:mm:ss"):""
@@ -121,7 +161,7 @@ Item {
     onOptionsChanged:ensureSelection()
     onUiActiveChanged:if(uiActive){todayKey=Qt.formatDate(new Date(),"yyyy-MM-dd");ensureSelection();refresh()}else clearArmed=false
     onDateChoicesChanged:if(componentReady && calendarOpen && !dateChoices.some(row=>row.id===calendarDay))selectDay("live")
-    onPeriodChanged:refresh()
+    onPeriodChanged:if(!openingSeries)refresh()
     Component.onCompleted:{componentReady=true;ensureSelection();refresh()}
     Connections {
         target:root.controller
@@ -194,17 +234,55 @@ Item {
                         }
                     }
                 }
-                RowLayout {
-                    Layout.fillWidth:true;visible:root.compareIds.length>0;spacing:6
+                GridLayout {
+                    Layout.fillWidth:true;visible:root.compareIds.length>0
+                    columns:width<600?2:4;columnSpacing:8;rowSpacing:6;uniformCellWidths:true
                     Repeater {
-                        model:root.compareIds
-                        ActionButton {
-                            required property string modelData
-                            readonly property var opt:root.choices.find(row=>row.id===modelData)
-                            Layout.fillWidth:true;Layout.minimumWidth:0;Layout.preferredWidth:1;quiet:true
-                            text:"×  "+(opt?opt.label:"—")
-                            onClicked:root.toggleCompare(modelData)
-                            ToolTip.visible:hovered;ToolTip.text:text;ToolTip.delay:450
+                        model:root.compareIds.length?root.compareIds.length+1:0
+                        Rectangle {
+                            id:chip
+                            required property int index
+                            readonly property bool primary:index===0
+                            readonly property var row:root.plotSeries[index] || ({})
+                            readonly property var latest:primary?root.result.latest:(root.comparisons[index-1] || {}).latest
+                            readonly property string label:row.label || "—"
+                            readonly property string action:primary?(root.en?"Primary metric":"主指标"):(root.en?"Make primary":"设为主指标")
+                            Layout.fillWidth:true;Layout.minimumWidth:0
+                            implicitHeight:34;radius:ui.controlRadius
+                            color:primary?ui.selection:selectSeries.hovered?ui.cardHover:ui.card
+                            border.color:selectSeries.visualFocus?ui.accent:primary?ui.selectedLine:ui.controlBorder
+                            RowLayout {
+                                anchors.fill:parent;anchors.rightMargin:2;spacing:0
+                                AbstractButton {
+                                    id:selectSeries
+                                    objectName:"historyPrimary_"+chip.index
+                                    Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumWidth:0
+                                    hoverEnabled:true;focusPolicy:Qt.StrongFocus;leftPadding:11;rightPadding:4
+                                    Accessible.name:chip.action+" · "+chip.label;Accessible.selected:chip.primary
+                                    ToolTip.visible:hovered;ToolTip.delay:400;ToolTip.text:Accessible.name
+                                    onClicked:if(!chip.primary)root.choose(chip.row.id)
+                                    contentItem:RowLayout {
+                                        spacing:7
+                                        Rectangle {width:8;height:8;radius:4;color:chip.row.color || ui.accent}
+                                        Text {
+                                            Layout.fillWidth:true;Layout.minimumWidth:0;text:chip.label;textFormat:Text.PlainText
+                                            color:ui.ink;font.family:ui.fontFamily;font.pixelSize:12
+                                            font.weight:chip.primary?Font.DemiBold:Font.Medium;elide:Text.ElideRight
+                                        }
+                                        Text {
+                                            visible:chip.width>=208
+                                            text:root.number(chip.latest)+(Number.isFinite(chip.latest)?" "+(chip.row.sourceUnit || chip.row.unit || ""):"")
+                                            font.family:ui.numberFont;font.pixelSize:13;font.weight:Font.DemiBold;color:ui.ink
+                                        }
+                                    }
+                                }
+                                Icon {visible:chip.primary;Layout.leftMargin:5;Layout.rightMargin:8;width:16;height:16;name:"check";ink:ui.accent}
+                                IconButton {
+                                    objectName:"historyRemove_"+chip.index;visible:!chip.primary
+                                    symbol:"close";label:ui.t("移除")+" · "+chip.label
+                                    onClicked:root.toggleCompare(chip.row.id)
+                                }
+                            }
                         }
                     }
                 }
@@ -222,7 +300,12 @@ Item {
                     id:historyPlot;anchors.centerIn:parent;width:parent.width-(root.narrow?28:44);spacing:12
                     RowLayout {
                         Layout.fillWidth:true;spacing:12
-                        Rectangle {visible:root.width>=444;Layout.preferredWidth:36;Layout.preferredHeight:36;radius:10;color:ui.selection;Icon {anchors.centerIn:parent;width:18;height:18;name:root.selectedMetadata.icon || "sensors";ink:ui.accent}}
+                        Rectangle {
+                            visible:root.width>=444;Layout.preferredWidth:36;Layout.preferredHeight:36;radius:10
+                            readonly property color tone:chart.colorAt(root.colorOrder[0])
+                            color:Qt.rgba(tone.r,tone.g,tone.b,ui.dark?.16:.10)
+                            Icon {anchors.centerIn:parent;width:18;height:18;name:root.selectedMetadata.icon || "sensors";ink:parent.tone}
+                        }
                         ColumnLayout {
                             Layout.fillWidth:true;Layout.minimumWidth:0;spacing:4
                             Text {objectName:"historyMetricLabel";Layout.fillWidth:true;text:root.result.label || root.selectedMetadata.label || ui.t("选择一个指标");textFormat:Text.PlainText;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:16;font.weight:Font.DemiBold;elide:Text.ElideRight}
@@ -241,7 +324,9 @@ Item {
                     TrendChart {
                         id:chart
                         objectName:"historyTrendChart"
-                        Layout.fillWidth:true;Layout.preferredHeight:root.failed || root.loading || !root.result.count?156:Math.max(158,Math.min(305,Math.round(root.height*(root.singleRow?.38:root.narrow?.27:.31))))
+                        Layout.fillWidth:true
+                        Layout.preferredHeight:root.failed || root.loading || !root.result.count?156:
+                            Math.max(158,Math.min(305,Math.round(root.height*(root.singleRow?.38:root.narrow?.27:.31))-(root.compareIds.length?42:0)))
                         series:root.plotSeries
                         unit:root.mixedUnits?"%":root.result.unit || root.selectedMetadata.unit || ""
                         rangeStart:typeof root.result.start==="number"?root.result.start:NaN
@@ -256,21 +341,50 @@ Item {
                     GridLayout {
                         objectName:"historySummaryStats";Layout.fillWidth:true;columns:3;uniformCellWidths:true;columnSpacing:root.narrow?6:14;rowSpacing:4;visible:!root.failed && !root.loading && root.result.count>0
                         Repeater {
-                            model:[{label:"平均值",value:root.result.mean},{label:"峰值",value:root.result.peak},{label:"最低值",value:root.result.minimum}]
-                            Rectangle {
+                            model:[{label:"平均值",field:"mean"},{label:"峰值",field:"peak"},{label:"最低值",field:"minimum"}]
+                            AbstractButton {
                                 id:summaryCell
                                 required property var modelData
                                 required property int index
+                                objectName:"historyStat_"+modelData.field
+                                readonly property var reading:root.result[modelData.field]
+                                readonly property real stamp:index?root.extremeTime(modelData.field):NaN
+                                readonly property string tip:root.en?"Locate interval":"定位所在区间"
+                                readonly property string valueText:Number.isFinite(reading)?root.number(reading)+" "+(root.result.unit || ""):"—"
                                 Layout.fillWidth:true;Layout.minimumWidth:0;implicitHeight:root.narrow?63:70
-                                color:ui.soft;radius:10
-                                ColumnLayout {
-                                    anchors.centerIn:parent;width:parent.width-(root.narrow?18:32);spacing:4
+                                enabled:Number.isFinite(stamp);hoverEnabled:true;focusPolicy:Qt.StrongFocus
+                                Accessible.name:ui.t(modelData.label)+" "+valueText
+                                Accessible.description:enabled?tip+" · "+root.timeText(stamp):""
+                                ToolTip.visible:hovered && enabled;ToolTip.delay:400;ToolTip.text:Accessible.description
+                                onClicked:{
+                                    chart.forceActiveFocus()
+                                    chart.hoverTimestamp=stamp
+                                }
+                                background:Rectangle {
+                                    radius:10;color:summaryCell.hovered && summaryCell.enabled?ui.selection:ui.soft
+                                    border.color:summaryCell.visualFocus?ui.accent:"transparent"
+                                }
+                                leftPadding:root.narrow?9:16;rightPadding:leftPadding
+                                contentItem:ColumnLayout {
+                                    spacing:4
+                                    Item {Layout.fillHeight:true}
                                     RowLayout {
+                                        Layout.fillWidth:true
                                         spacing:7
-                                        Rectangle {width:7;height:7;radius:4;color:[ui.chartBlue,ui.chartViolet,ui.chartMint][summaryCell.index]}
-                                        Text {text:ui.t(summaryCell.modelData.label);color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12}
+                                        Rectangle {visible:!root.compareIds.length;width:7;height:7;radius:4;color:[ui.chartBlue,ui.chartViolet,ui.chartMint][summaryCell.index]}
+                                        Text {Layout.fillWidth:true;Layout.minimumWidth:0;text:ui.t(summaryCell.modelData.label);color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;elide:Text.ElideRight}
+                                        Icon {visible:summaryCell.enabled;width:14;height:14;name:"time";ink:ui.accent}
+                                        Text {
+                                            visible:summaryCell.enabled && summaryCell.width>=178
+                                            text:summaryCell.enabled?Qt.formatTime(new Date(summaryCell.stamp*1000),"HH:mm:ss"):""
+                                            font.family:ui.numberFont;font.pixelSize:12;color:ui.accent
+                                        }
                                     }
-                                Text {Layout.fillWidth:true;text:root.failed || root.loading?"—":root.number(summaryCell.modelData.value)+(typeof summaryCell.modelData.value==="number" && Number.isFinite(summaryCell.modelData.value)?" "+(root.result.unit || ""):"");color:ui.ink;font.family:ui.numberFont;font.pixelSize:root.narrow?16:20;font.weight:Font.DemiBold;elide:Text.ElideRight;HoverHandler {id:statHover}ToolTip.visible:statHover.hovered && truncated;ToolTip.text:text;ToolTip.delay:500}
+                                    Text {
+                                        Layout.fillWidth:true;elide:Text.ElideRight;text:summaryCell.valueText
+                                        color:ui.ink;font.family:ui.numberFont;font.pixelSize:root.narrow?16:20;font.weight:Font.DemiBold
+                                    }
+                                    Item {Layout.fillHeight:true}
                                 }
                             }
                         }

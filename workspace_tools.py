@@ -1,12 +1,12 @@
 """Qt-facing history, scene and diagnostic actions, isolated from native windows."""
 import copy
-from datetime import date, datetime, timedelta
 import hashlib
 import json
 import logging
 import tempfile
 import threading
 import time
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
@@ -123,7 +123,7 @@ class WorkspaceTools(QObject):
             key = _history_choice_id(metric, scope, identifier)
             prefs = {SCOPE_FIELDS[scope]: identifier} if scope else {}
             meta = METRICS[metric]
-            rows.append(dict(id=key, label=self.tr(meta["label"]), unit=meta["unit"], scope=scope,
+            rows.append(dict(id=key, metric=metric, label=self.tr(meta["label"]), unit=meta["unit"], scope=scope,
                              device_id=identifier, device_label=label, icon=metric_icon(metric),
                              available=numeric(metric_value(self._data, metric, prefs))))
             choices[key] = (metric, scope, identifier)
@@ -181,6 +181,7 @@ class WorkspaceTools(QObject):
         else:
             cpu = None
         return dict(cards=cards, sample_time=stamp if fresh else None, process_cpu=cpu,
+                    times=[row.get("time") for row in history],
                     memory=reading("process_rss_mb"), sample_ms=reading("sample_ms"),
                     uptime=reading("uptime_seconds"), failures=reading("sample_failures"))
 

@@ -13,10 +13,31 @@ ScrollView {
     readonly property bool live:visible && !!root.Window.window && root.Window.window.visible
                                 && root.Window.window.visibility!==Window.Minimized
     property var snapshot:({})
-    readonly property var cards:snapshot.cards || []
+    // Keep the inspected window stable even when the live buffer rolls over.
+    property var inspected:null
+    property int sampleIndex:-1
+    property int ownerSlot:-1
+    readonly property bool inspecting:inspected!==null && sampleIndex>=0
+    readonly property var cards:(inspecting?inspected:snapshot).cards || []
+    readonly property var times:(inspecting?inspected:snapshot).times || []
     readonly property bool compact:availableWidth<730
     readonly property var hosts:(stats.topBarStatus || {}).hosts || []
-    readonly property string timeLabel:snapshot.sample_time?Qt.formatTime(new Date(snapshot.sample_time*1000),"HH:mm:ss"):"—"
+    readonly property real displayedTime:inspecting?(times[sampleIndex] || 0):(snapshot.sample_time || 0)
+    readonly property string timeLabel:displayedTime?Qt.formatTime(new Date(displayedTime*1000),"HH:mm:ss"):"—"
+    function inspect(slot,index) {
+        if(!times.length)return
+        if(!inspecting)inspected=snapshot
+        ownerSlot=slot
+        sampleIndex=Math.max(0,Math.min(times.length-1,index))
+    }
+    function clearInspection() {
+        if(!inspecting)return false
+        sampleIndex=-1
+        inspected=null
+        ownerSlot=-1
+        return true
+    }
+    onLiveChanged:if(!live)clearInspection()
     function number(value, places) {return Number.isFinite(value)?value.toFixed(places):"—"}
     function duration(seconds) {
         if(!Number.isFinite(seconds))return "—"
@@ -34,7 +55,7 @@ ScrollView {
     ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
     Theme {id:ui}
     Timer {objectName:"dashboardTick";running:root.live;interval:1000;repeat:true;triggeredOnStart:true;onTriggered:root.refresh()}
-    Connections {target:stats;function onLanguageChanged(){if(root.live)root.snapshot=stats.dashboardSnapshot()}}
+    Connections {target:stats;function onLanguageChanged(){root.clearInspection();if(root.live)root.snapshot=stats.dashboardSnapshot()}}
 
     component Caption: Text {
         font.family:ui.fontFamily;font.pixelSize:12;color:ui.secondary
@@ -61,7 +82,34 @@ ScrollView {
         required property var samples
         required property color tone
         required property real spanFloor
+        required property int slot
         property bool filled:true
+        readonly property var valid:samples.filter(n=>Number.isFinite(n))
+        readonly property real low:valid.length?Math.min(...valid):0
+        readonly property real high:valid.length?Math.max(...valid):0
+        readonly property real span:Math.max(spanFloor,high-low)
+        readonly property real base:Math.max(Math.min(0,low),low-(span-high+low)/2)
+        function px(i){return 4+(width-10)*(samples.length<2?1:i/(samples.length-1))}
+        function py(v){return height-5-(height-11)*(v-base)/span}
+        HoverHandler {
+            id:track
+            cursorShape:Qt.CrossCursor
+            onPointChanged:if(hovered && spark.samples.length>1)
+                root.inspect(spark.slot,Math.round((point.position.x-4)*(spark.samples.length-1)/Math.max(1,spark.width-10)))
+            onHoveredChanged:if(!hovered && root.ownerSlot===spark.slot)root.clearInspection()
+        }
+        // The cursor moves independently of the painted chart.
+        Rectangle {
+            visible:root.inspecting
+            width:1;height:parent.height;x:Math.round(spark.px(root.sampleIndex))
+            color:spark.tone;opacity:.55
+        }
+        Rectangle {
+            readonly property var value:spark.samples[root.sampleIndex]
+            visible:root.inspecting && Number.isFinite(value)
+            width:9;height:9;radius:5;color:spark.tone;border.color:ui.card;border.width:1.5
+            x:spark.px(root.sampleIndex)-4.5;y:visible?spark.py(value)-4.5:0
+        }
         onSamplesChanged:requestPaint()
         onToneChanged:requestPaint()
         onWidthChanged:requestPaint()
@@ -71,7 +119,6 @@ ScrollView {
             c.clearRect(0,0,width,height)
             if(width<=10 || height<=8)return
             const points=samples || []
-            const values=points.filter(n=>Number.isFinite(n))
             if(filled){
                 c.strokeStyle=ui.line;c.lineWidth=1
                 for(let k=1;k<4;k++){
@@ -79,12 +126,7 @@ ScrollView {
                     c.beginPath();c.moveTo(1,y);c.lineTo(width-1,y);c.stroke()
                 }
             }
-            if(!values.length)return
-            const low=Math.min(...values),high=Math.max(...values)
-            const span=Math.max(spanFloor,high-low)
-            const floor=Math.max(Math.min(0,low),low-(span-high+low)/2)
-            const px=i=>4+(width-10)*(points.length<2?1:i/(points.length-1))
-            const py=v=>height-5-(height-11)*(v-floor)/span
+            if(!valid.length)return
             const fade=c.createLinearGradient(0,0,0,height)
             fade.addColorStop(0,Qt.rgba(tone.r,tone.g,tone.b,ui.dark?.31:.20))
             fade.addColorStop(1,Qt.rgba(tone.r,tone.g,tone.b,.012))
@@ -119,8 +161,9 @@ ScrollView {
         readonly property var entry:root.cards[slot] || ({})
         readonly property bool cooling:slot>=3
         readonly property color tone:[ui.chartBlue,ui.chartViolet,ui.chartMint][slot%3]
-        readonly property string main:root.number(entry.value,slot===5?0:1)
-        readonly property string unit:Number.isFinite(entry.value)?entry.unit || "":""
+        readonly property var reading:root.inspecting?(entry.points || [])[root.sampleIndex]:entry.value
+        readonly property string main:root.number(reading,slot===5?0:1)
+        readonly property string unit:Number.isFinite(reading)?entry.unit || "":""
         readonly property string peak:root.number(entry.peak,slot===5?0:1)
         readonly property var values:(entry.points || []).filter(v=>Number.isFinite(v))
         readonly property string mean:values.length?root.number(values.reduce((a,b)=>a+b,0)/values.length,slot===5?0:1):"—"
@@ -128,7 +171,19 @@ ScrollView {
         focusPolicy:Qt.StrongFocus;hoverEnabled:true;padding:0
         Accessible.name:[entry.label,main,unit,root.en?"History":"历史记录"].join(" ")
         onClicked:if(entry.history)root.explore([entry.history])
-        ToolTip.visible:hovered && entry.label!==undefined
+        onActiveFocusChanged:if(!activeFocus && root.ownerSlot===slot)root.clearInspection()
+        Keys.onPressed:event=>{
+            if(event.modifiers!==Qt.NoModifier || !root.times.length)return
+            const last=root.times.length-1
+            const current=root.inspecting?root.sampleIndex:last
+            if(event.key===Qt.Key_Left)root.inspect(slot,current-1)
+            else if(event.key===Qt.Key_Right)root.inspect(slot,current+1)
+            else if(event.key===Qt.Key_Home)root.inspect(slot,0)
+            else if(event.key===Qt.Key_End)root.inspect(slot,last)
+            else return
+            event.accepted=true
+        }
+        ToolTip.visible:hovered && !root.inspecting && entry.label!==undefined
         ToolTip.delay:600
         ToolTip.text:(entry.label || "")+"   "+(root.en?"Average ":"均值 ")+mean+"   "+(root.en?"Peak ":"峰值 ")+peak
         background:Rectangle {
@@ -152,11 +207,12 @@ ScrollView {
             Row {
                 id:valueRow
                 x:parent.inset;y:caption.y+caption.height+(control.cooling?4:7);spacing:4
-                Digits {id:num;text:control.main;font.pixelSize:control.cooling?(root.compact?21:25):(root.compact?26:34)}
+                Digits {id:num;text:control.main;color:root.inspecting?control.tone:ui.ink;font.pixelSize:control.cooling?(root.compact?21:25):(root.compact?26:34)}
                 Caption {text:control.unit;anchors.baseline:num.baseline;font.pixelSize:root.compact?11:13}
             }
             Spark {
                 objectName:"overviewSpark_"+control.slot
+                slot:control.slot
                 anchors.left:parent.left
                 anchors.right:parent.right
                 anchors.leftMargin:control.cooling && !root.compact?Math.max(130,valueRow.width+26):parent.inset-3
@@ -189,11 +245,30 @@ ScrollView {
             ColumnLayout {
                 Layout.fillWidth:true;spacing:5
                 Caption {text:root.en?"Overview":"运行概览";color:ui.ink;font.pixelSize:ui.pageTitle;font.weight:Font.DemiBold}
-                Caption {Layout.fillWidth:true;text:root.en?"Last 40 samples · Select a reading for history":"最近 40 次采样 · 点击读数查看历史";color:ui.muted}
+                Caption {
+                    Layout.fillWidth:true;Layout.minimumWidth:0
+                    text:root.inspecting?(root.en?"Sample  ":"采样点  ")+(root.sampleIndex+1)+" / "+root.times.length+"   ·   "+(root.en?"Esc to resume":"Esc 返回实时"):
+                        root.compact?(root.en?"Hover to inspect · Click for history":"悬停看数值 · 点击看历史"):
+                        (root.en?"Last 40 samples · Hover to inspect · Click for history":"最近 40 次采样 · 悬停查看同一时刻 · 点击读数查看历史")
+                    color:root.inspecting?ui.accent:ui.muted
+                }
             }
-            Rectangle {width:7;height:7;radius:4;color:root.snapshot.sample_time?ui.positive:ui.muted}
-            Caption {text:root.snapshot.sample_time?(root.en?"Live":"实时"):(root.en?"Waiting":"等待读数");color:ui.muted}
-            Digits {text:root.timeLabel;font.pixelSize:13}
+            Rectangle {
+                implicitWidth:statusLine.implicitWidth+24;implicitHeight:32;radius:9
+                color:root.inspecting?ui.selection:ui.card;border.color:root.inspecting?ui.selectedLine:ui.panelLine
+                Row {
+                    id:statusLine;anchors.centerIn:parent;spacing:7
+                    Rectangle {width:7;height:7;radius:4;anchors.verticalCenter:parent.verticalCenter;color:root.inspecting?ui.accent:root.snapshot.sample_time?ui.positive:ui.muted}
+                    Caption {text:root.inspecting?(root.en?"Sample":"回看"):root.snapshot.sample_time?(root.en?"Live":"实时"):(root.en?"Waiting":"等待读数");color:ui.muted}
+                    Digits {text:root.timeLabel;font.pixelSize:13}
+                }
+            }
+            ActionButton {
+                objectName:"compareUsage";text:ui.t("对比负载");quiet:true;implicitHeight:32
+                enabled:root.cards.length===6
+                ToolTip.visible:hovered;ToolTip.delay:400;ToolTip.text:root.cards.slice(0,3).map(row=>row.label).join(" · ")
+                onClicked:root.explore(root.cards.slice(0,3).map(row=>row.history))
+            }
         }
         RowLayout {
             Layout.fillWidth:true;spacing:root.compact?9:14
