@@ -792,3 +792,7 @@ NVMe 通电时间|NVMe 通電時間|NVMe power-on hours|NVMe 通電時間|NVMe �
 专业深色|專業深色|Studio dark|プロダーク|스튜디오 다크|Studio dunkel|Studio sombre|Estudio oscuro
 轻透玻璃|輕透玻璃|Glass|ガラス|글래스|Glas|Verre|Cristal
 面板风格|面板風格|Panel style|パネルスタイル|패널 스타일|Fensterstil|Style du panneau|Estilo del panel
+磨砂玻璃|磨砂玻璃|Frosted|すりガラス|반투명 유리|Mattglas|Verre dépoli|Vidrio mate
+磨砂颗粒度|磨砂顆粒度|Grain|粒状感|입자 강도|Körnung|Grain|Granulado
+透光度|透光度|Light transmission|透過度|투과율|Lichtdurchlass|Transmission|Transmisión
+系统透明效果不可用，面板使用实色背景|系統透明效果不可用，面板使用實色背景|System transparency is unavailable. The panel uses a solid background.|システムの透明効果が無効のため、背景は不透明です。|시스템 투명도 효과를 사용할 수 없어 단색 배경을 사용합니다.|Systemtransparenz ist nicht verfügbar. Der Hintergrund bleibt deckend.|Transparence système indisponible. Le fond reste opaque.|La transparencia del sistema no está disponible. Se usa un fondo opaco.

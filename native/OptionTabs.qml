@@ -10,10 +10,11 @@ Item {
     implicitWidth: tabs.implicitWidth + (underline?0:6)
     implicitHeight: underline?40:36
     Theme { id: ui }
-    Rectangle { anchors.fill: parent; visible:!root.underline;radius: 9; color: ui.segment }
+    Rectangle { anchors.fill: parent; visible:!root.underline;radius: ui.controlRadius; color: ui.segment }
     Rectangle { anchors.bottom:parent.bottom;width:parent.width;visible:root.underline;height:1;color:ui.panelLine }
     RowLayout {
         id: tabs
+        uniformCellSizes: !root.underline
         anchors.left:parent.left; anchors.verticalCenter:parent.verticalCenter
         anchors.leftMargin:root.underline?0:3
         width:root.underline?Math.min(implicitWidth,root.width):root.width-6
@@ -36,7 +37,7 @@ Item {
                 background: Rectangle {
                     scale: press.factor
                     Behavior on color { enabled: root.visible && ui.motionAllowed; ColorAnimation {duration:125} }
-                    radius:7;color:!root.underline && root.value===tab.modelData.id?ui.segmentSelected:tab.hovered?ui.hover:"transparent"
+                    radius:ui.controlRadius-3;color:!root.underline && root.value===tab.modelData.id?ui.segmentSelected:tab.hovered?ui.hover:"transparent"
                     border.width:1
                     border.color:tab.visualFocus?ui.accent:"transparent"
                     Rectangle {

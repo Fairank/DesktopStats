@@ -1570,7 +1570,10 @@ class Controller(WorkspaceTools):
         if field not in draft or field in ("widgets", "version", "widget_order"):
             return
         if (
-            field in ("size", "opacity", "group_columns", "refresh", "magnet_gap")
+            field in (
+                "size", "opacity", "group_columns", "refresh", "magnet_gap",
+                "panel_grain", "panel_transmission",
+            )
             and isinstance(value, float)
             and value.is_integer()
         ):

@@ -69,6 +69,7 @@ REVIEWED_FILES = frozenset(
     + [
         "assets/" + name
         for name in (
+            "frost-grain.png",
             "icon-manifest.json",
             "ICON-NOTES.md",
             "icon.ico",

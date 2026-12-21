@@ -16,19 +16,19 @@ Rectangle {
         GradientStop {
             position: 0
             color: ui.studio ? "#26505a" : ui.glass
-                ? (scene.night ? "#334b74" : "#b6d6f1")
+                ? (scene.night ? "#334b74" : "#b1c8d8")
                 : (scene.night ? "#2c4847" : "#c9e4de")
         }
         GradientStop {
             position: .56
             color: ui.studio ? "#2f4658" : ui.glass
-                ? (scene.night ? "#403e65" : "#d7dbf5")
+                ? (scene.night ? "#334358" : "#bccedc")
                 : (scene.night ? "#394648" : "#dce5e6")
         }
         GradientStop {
             position: 1
             color: ui.studio ? "#28394f" : ui.glass
-                ? (scene.night ? "#524169" : "#ded1ed")
+                ? (scene.night ? "#2b4b50" : "#c8d9d8")
                 : (scene.night ? "#444746" : "#e8e5dc")
         }
     }
@@ -38,9 +38,9 @@ Rectangle {
         bottomLeftRadius: scene.bottomLeftRadius
         bottomRightRadius: scene.bottomRightRadius
         gradient: Gradient {
-            GradientStop { position: 0; color: scene.night ? "#163bd5bb" : "#4cffffff" }
+            GradientStop { position: 0; color: scene.night ? "#163bd5bb" : "#63ffffff" }
             GradientStop { position: .58; color: "transparent" }
-            GradientStop { position: 1; color: scene.night ? "#51121b22" : "#22819ba6" }
+            GradientStop { position: 1; color: scene.night ? "#51121b22" : "#37466884" }
         }
     }
 }

@@ -1,5 +1,11 @@
 # Desktop Stats for Windows
 
+## 0.26.0-preview.36
+
+Open Preferences with Ctrl+6 and choose Frosted. New profiles start with 22% grain and 55% light transmission. Previously saved styles are preserved. Drag either slider for a live preview or use the arrow keys, Home and End. Apply preferences saves both values. Revert discards your pending preferences. Grain at 0% removes the texture. Light transmission at 0% makes the panel opaque. At 100% a thin tint remains for legibility. If Windows transparency is unavailable, the window keeps a solid background. Desktop and top bar skins have independent controls.
+
+In Desktop widgets, open Sources & position to check a reading, select devices or choose a location. Expand missing readings for diagnostics. In Top bar, select a group to edit it on the right. Scroll within either column to reach additional items in wide windows. Small windows stack the panels.
+
 ## 0.26.0-preview.35
 
 Open Preferences with Ctrl+6. Select Minimal, Studio dark or Glass and visit another page to see the result. Apply preferences saves the choice. Revert discards pending preferences, keeping desktop and top bar edits intact.

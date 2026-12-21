@@ -6,7 +6,9 @@ Window {
     id: root
     // A local QML context: previews, dialogs and controls pick up this panel's
     // palette. Standalone widgets, the bar and their popups retain their theme.
-    readonly property string panelPresentation:stats.panelStyle || "minimal"
+    readonly property string panelPresentation:stats.panelStyle || "glass"
+    readonly property int panelTransmission: stylePicker.transmission
+    readonly property int panelGrain: stylePicker.grain
     readonly property var draftConfig:stats.draft
     objectName: "settingsWindow"
     component PreferenceLink: AbstractButton {
@@ -15,7 +17,7 @@ Window {
         required property string glyph
         required property string note
         Layout.fillWidth:true;Layout.minimumWidth:0
-        implicitHeight:appearance.narrow?43:63;padding:10;hoverEnabled:true;focusPolicy:Qt.StrongFocus
+        implicitHeight:appearance.narrow?37:63;padding:10;hoverEnabled:true;focusPolicy:Qt.StrongFocus
         ToolTip.visible:hovered;ToolTip.text:note;ToolTip.delay:500
         Accessible.name:text;Accessible.description:note
         background:Rectangle {
@@ -42,13 +44,14 @@ Window {
     }
     component MonitorLink: ItemDelegate {
         id:linkButton
+        PressFeedback {id:monitorPress;targetButton:linkButton}
         property string symbol
         property string note:""
         width:parent.width;height:36;leftPadding:13;rightPadding:12;topPadding:0;bottomPadding:0
         focusPolicy:Qt.StrongFocus;Accessible.name:text;Accessible.description:note
-        background:Rectangle {color:linkButton.hovered?ui.hover:"transparent";radius:8;border.color:linkButton.visualFocus?ui.accent:"transparent"}
+        background:Rectangle {scale:monitorPress.factor;color:linkButton.hovered?ui.hover:"transparent";radius:8;border.color:linkButton.visualFocus?ui.accent:"transparent"}
         contentItem:RowLayout {
-            spacing:11
+            spacing:11;scale:monitorPress.factor
             Icon {name:linkButton.symbol;ink:ui.muted;width:16;height:16}
             Text {text:linkButton.text;Layout.fillWidth:true;Layout.minimumWidth:0;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:13;elide:Text.ElideRight}
             Icon {name:"chevron";width:14;height:14;ink:ui.muted}
@@ -209,12 +212,25 @@ Window {
         Rectangle {anchors.fill:parent;visible:!ui.translucentBackdrop;color:ui.fallback}
         GlassSurface {objectName:"settingsWindowSurface";x:ui.translucentBackdrop?root.railWidth:0;width:parent.width-x;height:parent.height;tone:"window"}
         GlassSurface {objectName:"settingsRailSurface";width:root.railWidth;height:parent.height;tone:"rail"}
+        // A small static, seamless texture is shared by both surfaces. Changing the
+        // slider only changes scene graph properties, never samples the desktop.
+        Image {
+            objectName:"panelGrainLayer"
+            visible:ui.glass && root.panelGrain>0
+            source:visible?"../assets/frost-grain.png":""
+            fillMode:Image.Tile
+            transformOrigin:Item.TopLeft
+            scale:1+root.panelGrain*.009
+            width:Math.ceil(parent.width/scale);height:Math.ceil(parent.height/scale)
+            opacity:root.panelGrain*.00195
+            smooth:false
+        }
         Rectangle {x:root.railWidth-1;width:1;height:parent.height;color:ui.line}
         readonly property int railSpacing:height>=690?16:0
         Rectangle {objectName:"sidebarBrandReadingSurface";x:12;y:brandIdentity.y-5;width:root.railWidth-24;height:brandIdentity.implicitHeight+10;radius:8;border.width:0;color:ui.railReading}
         Row {
             id:brandIdentity;objectName:"sidebarBrandContent"
-            x:20;y:7+settingsBody.railSpacing*.625;spacing:11
+            x:15;y:10+settingsBody.railSpacing*.625;spacing:5
             ToolButton {
                 width:36;height:36;enabled:false;opacity:1;padding:0;focusPolicy:Qt.NoFocus
                 background:null
@@ -230,7 +246,7 @@ Window {
         AbstractButton {
             id:searchButton;objectName:"openQuickFind"
             PressFeedback {id:searchPress;targetButton:searchButton}
-            x:12;y:49+settingsBody.railSpacing;width:root.railWidth-24;height:30
+            x:12;y:55+settingsBody.railSpacing;width:root.railWidth-24;height:32
             focusPolicy:Qt.StrongFocus;hoverEnabled:true;leftPadding:10;rightPadding:7
             onClicked:quickFind.open()
             Accessible.name:ui.t("快速查找");Accessible.description:"Ctrl+K"
@@ -253,7 +269,7 @@ Window {
             }
         }
         Item {
-            id:mainNavigation;x:12;y:88+settingsBody.railSpacing;width:root.railWidth-24;height:250
+            id:mainNavigation;x:12;y:97+settingsBody.railSpacing;width:root.railWidth-24;height:250
             readonly property var links:[
                 {id:5,label:stats.language==="en"?"Overview":"运行概览",icon:"voltage"},
                 {id:6,label:"Codex",icon:"sensors"},
@@ -271,7 +287,7 @@ Window {
                 radius:9;color:ui.activeRail
                 Rectangle {
                     x:0;width:3;height:16;radius:2;anchors.verticalCenter:parent.verticalCenter
-                    color:ui.accent;visible:!ui.minimal
+                    color:ui.accent;visible:ui.studio
                 }
                 Behavior on y {NumberAnimation {duration:root.visible && stats.motionEnabled?175:0;easing.type:Easing.OutCubic}}
             }
@@ -325,27 +341,27 @@ Window {
         }
         Item {
             objectName:"editorWidgetRail";width:root.railWidth;y:settingsBody.railSpacing;height:parent.height-y;visible:root.page===0
-            Rectangle {objectName:"sidebarWidgetsReadingSurface";x:12;y:344;width:root.railWidth-24;height:Math.min(Math.max(0,languageSelector.y-y-12),Math.max(44,added.y-y+Math.min(added.height,instanceColumn.implicitHeight)+6));radius:8;border.width:0;color:ui.railReading}
+            Rectangle {objectName:"sidebarWidgetsReadingSurface";x:12;y:359;width:root.railWidth-24;height:Math.min(Math.max(0,languageSelector.y-y-12),Math.max(44,added.y-y+Math.min(added.height,instanceColumn.implicitHeight)+6));radius:8;border.width:0;color:ui.railReading}
             RowLayout {
                 objectName:"sidebarWidgetCountContent"
-                x:22;y:348;width:root.railWidth-42;height:30
+                x:24;y:361;width:root.railWidth-45;height:30
                 Text {Layout.fillWidth:true;text:root.railWidth<190 && stats.language==="en"?ui.t("小组件"):ui.t("小组件")+"  "+stats.catalog.instances.length;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;font.weight:Font.DemiBold;elide:Text.ElideRight}
                 ActionButton {id:addWidgetButton;objectName:"addWidgetButton";text:"＋";quiet:true;implicitWidth:28;implicitHeight:28;leftPadding:0;rightPadding:0;enabled:!root.atWidgetLimit;Accessible.name:ui.t("添加小组件");onClicked:root.showGallery();ToolTip.visible:hovered;ToolTip.text:root.atWidgetLimit?ui.t("最多添加 24 个小组件"):ui.t("添加小组件")}
             }
             ScrollView {
-                id:added;objectName:"widgetListScroll";x:12;y:381;width:root.railWidth-24;height:Math.max(1,languageSelector.y-parent.y-y-20)
+                id:added;objectName:"widgetListScroll";x:12;y:395;width:root.railWidth-24;height:Math.max(1,languageSelector.y-parent.y-y-20)
                 contentWidth:availableWidth;contentHeight:instanceColumn.implicitHeight;clip:true;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
                 Column {
                     id:instanceColumn;width:added.availableWidth;spacing:2
                     Repeater {
                         id:instanceRepeater;model:stats.catalog.instances
                         ItemDelegate {
-                            id:instance;required property var modelData;objectName:"widgetRow_"+modelData.id
+                            id:instance;required property var modelData;PressFeedback {id:instancePress;targetButton:instance}objectName:"widgetRow_"+modelData.id
                             width:instanceColumn.width
                             height:Math.max(27,Math.min(36,Math.floor((added.height-8)/5)))
                             leftPadding:12;rightPadding:10;focusPolicy:Qt.StrongFocus;onClicked:root.selectWidget(modelData.id);onActiveFocusChanged:if(activeFocus)root.revealInstance(instance)
-                            background:Rectangle {radius:8;color:root.page===0 && root.selectedKey===instance.modelData.id?ui.activeRail:instance.hovered?ui.hover:"transparent";border.color:instance.visualFocus?ui.accent:"transparent"}
-                            contentItem:RowLayout {spacing:12;Icon {width:16;height:16;name:instance.modelData.kind;ink:instance.modelData.enabled?(root.selectedKey===instance.modelData.id?ui.accent:ui.secondary):ui.muted;opacity:instance.modelData.enabled?1:.65}
+                            background:Rectangle {scale:instancePress.factor;radius:8;color:root.page===0 && root.selectedKey===instance.modelData.id?ui.activeRail:instance.hovered?ui.hover:"transparent";border.color:instance.visualFocus?ui.accent:"transparent"}
+                            contentItem:RowLayout {scale:instancePress.factor;spacing:12;Icon {width:16;height:16;name:instance.modelData.kind;ink:instance.modelData.enabled?(root.selectedKey===instance.modelData.id?ui.accent:ui.secondary):ui.muted;opacity:instance.modelData.enabled?1:.65}
                                 Text {Layout.fillWidth:true;text:instance.modelData.label;font.family:ui.fontFamily;font.pixelSize:13;font.weight:root.page===0 && root.selectedKey===instance.modelData.id?Font.DemiBold:Font.Normal;color:instance.modelData.enabled?ui.ink:ui.muted;elide:Text.ElideRight}}
                             Accessible.name:modelData.label;ToolTip.visible:hovered;ToolTip.text:modelData.label;ToolTip.delay:600
                         }
@@ -379,14 +395,14 @@ Window {
             id:languageSelector;objectName:"sidebarFooterContent"
             x:12;width:root.railWidth-24;height:34;anchors.bottom:parent.bottom;anchors.bottomMargin:18
             ItemDelegate {
-                id:scenesLink;objectName:"openScenesButton";anchors.fill:parent;leftPadding:12;rightPadding:12
+                id:scenesLink;objectName:"openScenesButton";PressFeedback {id:scenePress;targetButton:scenesLink}anchors.fill:parent;leftPadding:12;rightPadding:12
                 focusPolicy:Qt.StrongFocus;Accessible.name:fullSceneLabel.text;onClicked:scenePopup.open()
                 TextMetrics {id:fullSceneLabel;font:sceneName.font;text:ui.t("场景方案")}
                 ToolTip.visible:(hovered || visualFocus) && sceneName.text!==fullSceneLabel.text
                 ToolTip.text:fullSceneLabel.text;ToolTip.delay:500
-                background:Rectangle {radius:8;color:scenesLink.hovered?ui.hover:"transparent";border.color:scenesLink.visualFocus?ui.accent:"transparent"}
+                background:Rectangle {scale:scenePress.factor;radius:8;color:scenesLink.hovered?ui.hover:"transparent";border.color:scenesLink.visualFocus?ui.accent:"transparent"}
                 contentItem:RowLayout {
-                    spacing:10
+                    spacing:12;scale:scenePress.factor
                     Icon {name:"topbar";width:16;height:16;ink:ui.muted}
                     Text {
                         id:sceneName;Layout.fillWidth:true;Layout.minimumWidth:0;Layout.preferredWidth:1
@@ -404,7 +420,7 @@ Window {
             Column {visible:root.page===0 && !widgetEditorLoader.active;anchors.centerIn:parent;spacing:20;Text {text:ui.t("你的桌面，从一个小组件开始。");font.family:ui.fontFamily;font.pixelSize:18;color:ui.ink}ActionButton {anchors.horizontalCenter:parent.horizontalCenter;text:"＋ "+ui.t("添加第一个小组件");accent:true;onClicked:root.showGallery()}}
             ScrollView {
                 id:appearanceScroll;objectName:"editorScroll";anchors.fill:parent;visible:root.page===1
-                contentWidth:availableWidth;contentHeight:appearance.implicitHeight+52;clip:true;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
+                contentWidth:availableWidth;contentHeight:appearance.y+appearance.implicitHeight+(appearance.narrow?8:24);clip:true;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
                 ColumnLayout {
                     id:appearance;objectName:"appearanceContentColumn"
                     readonly property bool narrow:appearanceScroll.availableWidth<840
@@ -413,13 +429,14 @@ Window {
                     x:Math.round((appearanceScroll.availableWidth-width)/2);y:appearanceScroll.availableWidth<730?18:24;spacing:narrow?10:18
                     Text {Layout.preferredHeight:appearance.narrow?32:36;verticalAlignment:Text.AlignVCenter;text:ui.t("偏好");font.family:ui.fontFamily;font.pixelSize:ui.pageTitle;font.weight:Font.DemiBold;color:ui.ink}
                     PanelStylePicker {
+                        id:stylePicker
                         Layout.fillWidth:true
                         compact:appearance.narrow
                         value:root.panelPresentation
                         onPicked:style=>stats.change("panel_style",style)
                     }
                     GridLayout {
-                        Layout.fillWidth:true;columns:appearance.narrow?1:2;uniformCellWidths:true;columnSpacing:16;rowSpacing:12
+                        Layout.fillWidth:true;columns:appearance.narrow?1:2;uniformCellWidths:true;columnSpacing:16;rowSpacing:appearance.narrow?10:12
                         ColumnLayout {
                             Layout.fillWidth:true;Layout.minimumWidth:0;Layout.alignment:Qt.AlignTop;spacing:12
                             Text {visible:!appearance.narrow;text:ui.t("通用设置");font.family:ui.fontFamily;font.pixelSize:15;font.weight:Font.DemiBold;color:ui.ink}
@@ -428,7 +445,7 @@ Window {
                                 radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
                                 ColumnLayout {
                                     id:general;width:parent.width-40;x:20;y:appearance.narrow?6:8;spacing:0
-                                    readonly property int rowHeight:appearance.narrow?44:64
+                                    readonly property int rowHeight:appearance.narrow?40:64
                                     SettingRow {
                                         Layout.fillWidth:true;Layout.minimumHeight:general.rowHeight;separator:true;label:ui.t("显示语言")
                                         Choice {objectName:"languageChoice";width:200;model:stats.catalog.languages;value:root.draftConfig.language;onPicked:selected=>stats.change("language",selected)}
@@ -483,14 +500,18 @@ Window {
                                     }
                                     Divider {}
                                     GridLayout {
-                                        id:settingsFiles;readonly property real widthAvailable:tools.width-20;Layout.fillWidth:true;Layout.leftMargin:10;Layout.rightMargin:10;Layout.topMargin:appearance.narrow?10:15;Layout.bottomMargin:appearance.narrow?6:15;columns:widthAvailable<430 || stats.language!=="zh-CN"?3:4;columnSpacing:8;rowSpacing:12
+                                        id:settingsFiles
+                                        readonly property real needed:fileLabel.implicitWidth+importButton.implicitWidth+exportButton.implicitWidth+resetButton.implicitWidth+40
+                                        Layout.fillWidth:true;Layout.leftMargin:10;Layout.rightMargin:10
+                                        Layout.topMargin:appearance.narrow?6:15;Layout.bottomMargin:appearance.narrow?0:15
+                                        columns:tools.width-20<needed?3:4;columnSpacing:8;rowSpacing:8
                                         Text {
-                                            Layout.fillWidth:true;Layout.columnSpan:settingsFiles.columns===3?3:1
+                                            id:fileLabel;Layout.fillWidth:true;Layout.columnSpan:settingsFiles.columns===3?3:1
                                             text:ui.t("设置文件");font.family:ui.fontFamily;font.pixelSize:ui.bodySize;color:ui.ink
                                         }
-                                        ActionButton {objectName:"importSettingsButton";text:ui.t("导入设置");quiet:true;onClicked:stats.importSettings()}
-                                        ActionButton {objectName:"exportSettingsButton";text:ui.t("导出设置");quiet:true;onClicked:stats.exportSettings()}
-                                        ActionButton {objectName:"resetSettingsButton";flat:true;Layout.leftMargin:6;Layout.alignment:Qt.AlignRight;text:ui.t("恢复默认");quiet:true;onClicked:stats.reset()}
+                                        ActionButton {id:importButton;objectName:"importSettingsButton";text:ui.t("导入设置");quiet:true;onClicked:stats.importSettings()}
+                                        ActionButton {id:exportButton;objectName:"exportSettingsButton";text:ui.t("导出设置");quiet:true;onClicked:stats.exportSettings()}
+                                        ActionButton {id:resetButton;objectName:"resetSettingsButton";flat:true;Layout.leftMargin:6;Layout.alignment:Qt.AlignRight;text:ui.t("恢复默认");quiet:true;onClicked:stats.reset()}
                                     }
                                 }
                             }
@@ -540,7 +561,7 @@ Window {
         }
         Rectangle {
             visible:!root.hideFooter;x:root.railWidth;y:parent.height-root.actionSpace;width:parent.width-x;height:root.actionSpace
-            color:ui.minimal||ui.studio?"transparent":ui.dark?"#55232933":"#55ffffff"
+            color:ui.glass?(ui.dark?"#44222932":"#45ffffff"):"transparent"
             Rectangle {width:parent.width;height:1;color:ui.line}
         }
         RowLayout {visible:!root.hideFooter;x:root.railWidth+(parent.width-root.railWidth-width)/2;y:parent.height-48;width:Math.min(1000,parent.width-root.railWidth-(parent.width-root.railWidth<730?40:80));height:36;spacing:12

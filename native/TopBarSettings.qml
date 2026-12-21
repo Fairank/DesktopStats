@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Window
 
 ColumnLayout {
     id: root
@@ -33,6 +34,7 @@ ColumnLayout {
     readonly property bool pendingGroupEdits:selectedInspector.pendingGroupEdits
     readonly property var sensorChoices:{if(!root.active || !picker.opened)return [];const revision=stats.sensorRevision;return stats.sensorRows}
     readonly property bool sideInspector: width >= 740
+    readonly property bool splitView:sideInspector && !!scrollHost
     readonly property int inspectorWidth: width >= 900 ? 368 : 298
     readonly property string addLabel:stats.language==="en"?"Add reading":ui.t("添加指标")
     readonly property bool unapplied: JSON.stringify(config) !== JSON.stringify(stats.saved.top_bar)
@@ -102,7 +104,40 @@ ColumnLayout {
     onSensorChoicesChanged:refreshChoices()
     function selectItem(identifier) { openSection("metrics");selectedItem = identifier; Qt.callLater(revealCurrentInspector) }
     function revealCurrentInspector() {
-        if (selected) root.revealInspector(selectedInspector)
+        if (!selected)return
+        if (!splitView) {root.revealInspector(selectedInspector);return}
+        selectedInspector.scrollView.cancelFlick()
+        selectedInspector.scrollView.contentY=0
+        const row=leftZone.findCard(selectedItem) || rightZone.findCard(selectedItem)
+        if(row)revealIn(listView,row)
+    }
+    function revealIn(view,control) {
+        const y=control.mapToItem(view.contentItem,0,0).y
+        const end=y+control.height
+        let target=view.contentY
+        if(y<target+3)target=y-3
+        else if(end>target+view.height-3)target=end+3-view.height
+        view.contentY=Math.max(0,Math.min(target,view.contentHeight-view.height))
+    }
+    function revealControl(control) {
+        if(!active || !control || !control.visible || section!=="metrics")return
+        let node=control
+        while(node && node!==metricsBody) {
+            if(splitView && (node===listView || node===selectedInspector.scrollView)){
+                revealIn(node,control)
+                return
+            }
+            node=node.parent
+        }
+        if(node && !splitView)root.revealInspector(control)
+    }
+    Connections {
+        target:root.Window.window
+        enabled:root.active && root.section==="metrics"
+        function onActiveFocusItemChanged() {
+            const focused=root.Window.window.activeFocusItem
+            if(focused && focused.visualFocus)Qt.callLater(root.revealControl,focused)
+        }
     }
     function stateLabel() {
         const state = liveStatus.state || "disabled"
@@ -125,6 +160,8 @@ ColumnLayout {
         dropPlacement = ""; dropBeforeId = ""
         const inHeader = fixedHeader.mapFromItem(null, scenePoint.x, scenePoint.y)
         if (inHeader.x >= 0 && inHeader.x <= fixedHeader.width && inHeader.y >= 0 && inHeader.y <= fixedHeader.height) return
+        const local=listView.mapFromItem(null,scenePoint.x,scenePoint.y)
+        if(root.splitView && (local.y<0 || local.y>listView.height))return
         for (const zone of [leftZone, rightZone]) {
             const point = zone.mapFromItem(null, scenePoint.x, scenePoint.y)
             if (point.x >= 0 && point.x <= zone.width && point.y >= 0 && point.y <= zone.height) {
@@ -161,7 +198,7 @@ ColumnLayout {
     Timer {
         interval: 40; repeat: true; running: root.dragging && !!root.scrollHost
         onTriggered: {
-            const flick = root.scrollHost
+            const flick = root.splitView ? listView : root.scrollHost
             const point = flick.mapFromItem(null, root.dragScenePoint.x, root.dragScenePoint.y)
             const delta = point.y < root.stickyHeaderInset + 24 ? -12 : point.y > flick.height - 28 ? 12 : 0
             if (delta) {
@@ -237,8 +274,8 @@ ColumnLayout {
         }
     }
     Item {
-        objectName:"topBarPreviewStage"
-        Layout.fillWidth:true;implicitHeight:root.config.height+(root.toolbarTabs?60:32);visible:!root.barOptionsOpen
+        id:previewStage;objectName:"topBarPreviewStage"
+        Layout.fillWidth:true;implicitHeight:root.config.height+(root.toolbarTabs?48:32);visible:!root.barOptionsOpen
         DesktopBackdrop {anchors.fill:parent;night:ui.dark;corner:ui.panelRadius}
         Rectangle {
             anchors.fill:barSample
@@ -270,13 +307,15 @@ ColumnLayout {
                     Accessible.role:Accessible.RadioButton;Accessible.checked:chosen
                     Accessible.name:modelData.label+" · "+modelData.note
                     onClicked:stats.changeTopBarAppearance("design",modelData.id)
+                    PressFeedback {id:designPress;targetButton:designTile}
                     background:Rectangle {
+                        scale:designPress.factor
                         radius:ui.panelRadius;color:designTile.hovered?ui.cardHover:ui.card
                         border.width:designTile.visualFocus?2:1
                         border.color:designTile.visualFocus?ui.accent:designTile.chosen?ui.selectedLine:ui.panelLine
                         Behavior on color {enabled:ui.motionAllowed;ColorAnimation {duration:100}}
                     }
-                    contentItem:GridLayout {columns:root.compactDesigns?2:1;columnSpacing:12;rowSpacing:root.compactDesigns?3:6
+                    contentItem:GridLayout {scale:designPress.factor;columns:root.compactDesigns?2:1;columnSpacing:12;rowSpacing:root.compactDesigns?3:6
                         TopBarPreviewStrip {
                             objectName:"topBarDesignSample_"+designTile.modelData.id
                             Layout.row:root.compactDesigns?0:0;Layout.column:root.compactDesigns?1:0
@@ -297,7 +336,7 @@ ColumnLayout {
         }
     }
     Rectangle {
-        visible:root.section==="style";Layout.fillWidth:true;Layout.topMargin:6;implicitHeight:appearanceFields.implicitHeight+28
+        visible:root.section==="style";Layout.fillWidth:true;Layout.topMargin:6;implicitHeight:appearanceFields.implicitHeight+32
         radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
         GridLayout {
             id:appearanceFields;objectName:"topBarAppearanceSettings"
@@ -326,21 +365,20 @@ ColumnLayout {
         }
     }
     GridLayout {
-        parent: metricsListColumn
+        parent:readingsCard
         id:metricsHeading;objectName:"topBarMetricsHeading"
-        readonly property int available:root.width-20-(root.sideInspector && !!root.selected?root.inspectorWidth+20:0)
-        readonly property bool singleLine:available>=400 || (available>=336 && stats.language==="zh-CN")
-        Layout.fillWidth:true;Layout.minimumWidth:0;Layout.row:0;Layout.column:0
+        x:16;y:16;width:parent.width-32;height:implicitHeight
+        readonly property bool singleLine:width>=380 || (width>=332 && stats.language==="zh-CN")
         columns:singleLine?3:2;columnSpacing:8;rowSpacing:6
         RowLayout {
             Layout.row:0;Layout.column:0;Layout.columnSpan:metricsHeading.singleLine?1:2
-            Layout.fillWidth:true;Layout.minimumWidth:0;Layout.leftMargin:6;spacing:8
+            Layout.fillWidth:true;Layout.minimumWidth:0;spacing:8
             Text { Layout.minimumWidth:0; text:ui.t("栏内指标"); color:ui.ink; font.family:ui.fontFamily; font.pixelSize:14; font.weight:Font.DemiBold; elide:Text.ElideRight }
             Text {text:root.config.items.length+" / 64";color:ui.muted;font.family:ui.numberFont;font.pixelSize:12}
             Item { Layout.fillWidth:true }
         }
-        ActionButton { objectName:"topBarPlacementToggle"; Layout.row:metricsHeading.singleLine?0:1;Layout.column:metricsHeading.singleLine?1:0;Layout.alignment:Qt.AlignLeft;text:ui.t("左右布局");flat:!root.placementOpen;quiet:!root.placementOpen; implicitHeight:32; onClicked:root.placementOpen=!root.placementOpen }
-        ActionButton { id:addMetricButton;objectName:"topBarAddMetric";Layout.row:metricsHeading.singleLine?0:1;Layout.column:metricsHeading.singleLine?2:1;Layout.alignment:Qt.AlignRight;text:"＋ "+root.addLabel;flat:true;quiet:true;implicitHeight:32;enabled:root.config.items.length<64;onClicked:{root.addingPlacement="right";picker.open()} }
+        ActionButton { objectName:"topBarPlacementToggle"; Layout.row:metricsHeading.singleLine?0:1;Layout.column:metricsHeading.singleLine?1:0;Layout.alignment:Qt.AlignLeft;text:ui.t("左右布局");flat:!root.placementOpen;quiet:!root.placementOpen;implicitHeight:34;leftPadding:8;rightPadding:8;onClicked:root.placementOpen=!root.placementOpen }
+        ActionButton { id:addMetricButton;objectName:"topBarAddMetric";Layout.row:metricsHeading.singleLine?0:1;Layout.column:metricsHeading.singleLine?2:1;Layout.alignment:Qt.AlignRight;text:"＋ "+root.addLabel;flat:true;quiet:true;implicitHeight:34;leftPadding:8;rightPadding:8;enabled:root.config.items.length<64;onClicked:{root.addingPlacement="right";picker.open()} }
     }
     component MetricZone: ColumnLayout {
         id: zone
@@ -349,6 +387,10 @@ ColumnLayout {
         visible: items.length > 0 || root.dragging || root.placementOpen
         objectName: "topBarZone_" + placement
         spacing: 3
+        function findCard(identifier) {
+            const index=items.findIndex(item=>item.id===identifier)
+            return index>=0?entries.itemAt(index):null
+        }
         function beforeAt(localY) {
             for (let index = 0; index < entries.count; index++) {
                 const item = entries.itemAt(index)
@@ -375,7 +417,8 @@ ColumnLayout {
                 readonly property var reading: root.rowFor(modelData.id)
                 objectName: "topBarItem_" + modelData.id
                 Layout.fillWidth: true; Layout.minimumWidth: 0
-                implicitHeight: 44; padding: 6
+                implicitHeight: 44; padding: 5
+                PressFeedback {id:cardPress;targetButton:card;allowed:!root.draggedId}
                 opacity: root.dragging && root.draggedId === modelData.id ? 0.4 : 1
                 focusPolicy: Qt.StrongFocus
                 onClicked: root.selectItem(modelData.id)
@@ -394,7 +437,7 @@ ColumnLayout {
                     Behavior on color {enabled:ui.motionAllowed && !root.dragging;ColorAnimation {duration:100}}
                 }
                 contentItem: RowLayout {
-                    spacing: 8
+                    spacing: card.width>=480 ? 8 : 6;scale:cardPress.factor
                     Item {
                         id: dragHandle
                         objectName: "topBarDrag_" + card.modelData.id
@@ -404,7 +447,7 @@ ColumnLayout {
                             Repeater { model: 6; Rectangle { required property int index; x: (index % 2) * 6; y: Math.floor(index / 2) * 6; width: 2; height: 2; radius: 1; color: ui.subtle } }
                         }
                         MouseArea {
-                            anchors.fill: parent; cursorShape: Qt.SizeAllCursor
+                            anchors.fill: parent; cursorShape: Qt.SizeAllCursor;preventStealing:true
                             property point pressPoint: Qt.point(0, 0)
                             onPressed: function(mouse) { root.cancelDrag(); root.draggedId = card.modelData.id; pressPoint = mapToItem(null, mouse.x, mouse.y); root.forceActiveFocus() }
                             onPositionChanged: function(mouse) {
@@ -418,7 +461,7 @@ ColumnLayout {
                         }
                     }
                     Icon {
-                        visible:card.width>=390;Layout.preferredWidth:17;Layout.preferredHeight:17
+                        visible:card.width>=(stats.language==="en"?440:390);Layout.preferredWidth:17;Layout.preferredHeight:17
                         name:card.reading.grouped?"grid":card.reading.icon || "sensors"
                         ink:root.selectedItem===card.modelData.id?ui.accent:ui.secondary
                     }
@@ -440,8 +483,8 @@ ColumnLayout {
                         ScrollBar.horizontal:ScrollBar {policy:ScrollBar.AsNeeded;height:3}
                         TopBarGroupContent {id:listReading;objectName:"topBarValue_"+card.modelData.id;row:card.reading;reserveValueWidth:true;ink:ui.ink;muted:ui.muted;fontFamily:ui.fontFamily;motionEnabled:stats.motionEnabled;width:implicitWidth;height:implicitHeight;y:(parent.height-height)/2}
                     }
-                    IconButton {objectName:"topBarItemAdjust_"+card.modelData.id;symbol:"sliders";label:ui.t("调整");outlined:!root.sideInspector;opacity:card.hovered || hovered || activeFocus || root.selectedItem===card.modelData.id?1:.68;implicitWidth:32;implicitHeight:32;onClicked:root.selectItem(card.modelData.id)}
-                    IconButton {objectName:"topBarItemDelete_"+card.modelData.id;symbol:"trash";label:ui.t("移除");danger:true;outlined:!root.sideInspector;opacity:card.hovered || hovered || activeFocus || root.selectedItem===card.modelData.id?1:.68;implicitWidth:32;implicitHeight:32;onClicked:stats.removeTopBarMetric(card.modelData.id)}
+                    IconButton {objectName:"topBarItemAdjust_"+card.modelData.id;symbol:"sliders";label:ui.t("调整");outlined:!root.sideInspector;opacity:card.hovered || hovered || activeFocus || root.selectedItem===card.modelData.id?1:.68;onClicked:root.selectItem(card.modelData.id)}
+                    IconButton {objectName:"topBarItemDelete_"+card.modelData.id;symbol:"trash";label:ui.t("移除");danger:true;outlined:!root.sideInspector;opacity:card.hovered || hovered || activeFocus || root.selectedItem===card.modelData.id?1:.68;onClicked:stats.removeTopBarMetric(card.modelData.id)}
                 }
                 Rectangle { x: 0; y: -3; width: parent.width; height: 2; color: ui.accent; visible: root.dragging && root.dropPlacement === zone.placement && root.dropBeforeId === card.modelData.id }
                 PlainTip { visible: card.hovered && !root.dragging; text: [card.reading.grouped?card.reading.group_label:card.reading.label,card.reading.grouped?card.reading.group_value:card.reading.value,card.reading.hardware_name,card.reading.source,card.reading.reason].filter(Boolean).join("\n") }
@@ -449,7 +492,7 @@ ColumnLayout {
         }
         Item {
             Layout.fillWidth: true
-            implicitHeight: zone.items.length ? 12 : 48
+            implicitHeight: zone.items.length ? (root.dragging?12:0) : 44
             Rectangle { anchors.fill: parent; radius: 6; color: root.dragging && root.dropPlacement === zone.placement && !root.dropBeforeId ? ui.hover : "transparent"; border.width: zone.items.length ? 0 : 1; border.color: ui.line }
             Rectangle { x: 0; y: 1; width: parent.width; height: 2; color: ui.accent; visible: root.dragging && root.dropPlacement === zone.placement && !root.dropBeforeId }
             Text { anchors.centerIn: parent; visible: !zone.items.length; text: ui.t("拖到这里"); color: ui.muted; font.family: ui.fontFamily; font.pixelSize: 11 }
@@ -457,30 +500,48 @@ ColumnLayout {
     }
     GridLayout {
         id: metricsBody;visible:root.section==="metrics"
-        Layout.topMargin:6; Layout.fillWidth: true; columns: root.sideInspector ? 2 : 1; columnSpacing: 20; rowSpacing: 16
+        Layout.topMargin:6; Layout.fillWidth: true; columns: root.sideInspector ? 2 : 1; columnSpacing:16; rowSpacing:16
+        // Keep both panes stable when switching readings. The host already
+        // excludes the title and footer. Keep a final 16 px gutter.
+        readonly property real available:root.splitView
+            ?Math.max(176,root.scrollHost.height-previewStage.implicitHeight-2*root.spacing-Layout.topMargin-16):0
+        readonly property real paneHeight:Math.min(available,Math.max(520,readingsCard.naturalHeight,
+            root.selected?selectedInspector.implicitHeight:0))
         Rectangle {
-            objectName:"topBarReadingsSurface"
+            id:readingsCard;objectName:"topBarReadingsSurface"
             Layout.fillWidth:true;Layout.minimumWidth:0;Layout.alignment:Qt.AlignTop
-            readonly property real listHeight:metricsListColumn.implicitHeight+24
-            implicitHeight:root.sideInspector && !!root.selected && selectedInspector.implicitHeight-listHeight<=32
-                ?Math.max(listHeight,selectedInspector.implicitHeight):listHeight
+            readonly property real naturalHeight:listView.y+metricsListColumn.implicitHeight+16
+            implicitHeight:root.splitView?metricsBody.paneHeight:naturalHeight
             radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
-            GridLayout {
-            id:metricsListColumn
-            x:10;y:12;width:parent.width-20
-            columns:1;rowSpacing:8
-            MetricZone { id: leftZone; placement: "left"; Layout.fillWidth: true; Layout.row: items.length ? 2 : 3; Layout.column: 0 }
-            MetricZone { id: rightZone; placement: "right"; Layout.fillWidth: true; Layout.row: leftZone.items.length ? 3 : 2; Layout.column: 0 }
+            Flickable {
+                id:listView;objectName:"barReadingsScroll"
+                x:16;y:metricsHeading.y+metricsHeading.height+8;width:parent.width-32;height:Math.max(0,parent.height-y-16)
+                contentWidth:width;contentHeight:metricsListColumn.implicitHeight
+                interactive:root.splitView && contentHeight>height;clip:root.splitView
+                boundsBehavior:Flickable.StopAtBounds;flickableDirection:Flickable.VerticalFlick
+                ScrollBar.vertical:ScrollBar {
+                    objectName:"barReadingsScrollBar";parent:readingsCard
+                    x:parent.width-width-2;y:listView.y;height:listView.height;width:12;padding:3
+                    policy:listView.interactive?ScrollBar.AlwaysOn:ScrollBar.AlwaysOff
+                    contentItem:Rectangle {radius:3;color:ui.secondary;opacity:parent.pressed ? .85 : parent.hovered ? .65 : .38}
+                }
+                GridLayout {
+                    id:metricsListColumn;width:listView.width;columns:1;rowSpacing:8
+                    MetricZone { id: leftZone; placement: "left"; Layout.fillWidth: true; Layout.row: items.length ? 0 : 1; Layout.column: 0 }
+                    MetricZone { id: rightZone; placement: "right"; Layout.fillWidth: true; Layout.row: leftZone.items.length ? 1 : 0; Layout.column: 0 }
+                }
             }
         }
-        Item {
+        TopBarItemInspector {
+            id:selectedInspector;objectName:"topBarSelectedInspector";design:root.selectedDesign
             Layout.preferredWidth: root.sideInspector ? root.inspectorWidth : -1
             Layout.fillWidth: !root.sideInspector
-            Layout.fillHeight: root.sideInspector
             Layout.alignment: Qt.AlignTop
-            implicitHeight: selectedInspector.implicitHeight
+            Layout.preferredHeight:root.splitView?metricsBody.paneHeight:implicitHeight
             visible: !!root.selected
-            TopBarItemInspector { id: selectedInspector; objectName: "topBarSelectedInspector"; design:root.selectedDesign; width: parent.width; y: root.sideInspector ? Math.max(0, Math.min(Math.max(0, metricsBody.height - height), root.viewportY + root.stickyHeaderInset + 8 - metricsBody.y)) : 0; item: root.selected || null; row: root.selectedRow; index: root.config.items.findIndex(item => item.id === root.selectedItem); count: root.config.items.length; narrow: !root.sideInspector; onRevealRequested:target=>root.revealInspector(target) }
+            item:root.selected || null;row:root.selectedRow
+            index:root.config.items.findIndex(item=>item.id===root.selectedItem);count:root.config.items.length
+            narrow:!root.sideInspector;bounded:root.splitView;onRevealRequested:target=>root.revealControl(target)
         }
     }
     readonly property var barControls: barOptions
@@ -496,7 +557,7 @@ ColumnLayout {
         OptionGroup {
             GridLayout {
                 Layout.fillWidth: true; columns: width >= 660 ? 3 : width >= 435 ? 2 : 1
-                uniformCellWidths: true; columnSpacing: 18; rowSpacing: 12
+                uniformCellWidths: true; columnSpacing: 16; rowSpacing: 12
                 FormField {
                     Layout.fillWidth: true; label: ui.t("显示器")
                     Choice { objectName: "topBarMonitorChoice"; Layout.fillWidth: true; implicitHeight: 34; model: [{id:"primary",label:ui.t("主显示器")},{id:"all",label:ui.t("所有显示器")},{id:"selected",label:ui.t("选择显示器")}]; value: root.config.monitor_mode; onPicked: selected => stats.changeTopBar("monitor_mode", selected) }
@@ -570,7 +631,7 @@ ColumnLayout {
                 Text {Layout.fillWidth:true;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:14
                     text:stats.language==="en"?"Layout":ui.t("布局")}
                 Repeater {model:[{id:"compact",label:ui.t("紧凑数字")},{id:"balanced",label:ui.t("均衡")},{id:"graphs",label:ui.t("迷你图表")}]
-                    ActionButton {required property var modelData;objectName:"topBarPreset_"+modelData.id;text:modelData.label;quiet:true;implicitHeight:28;onClicked:stats.applyTopBarPreset(modelData.id)}
+                    ActionButton {required property var modelData;objectName:"topBarPreset_"+modelData.id;text:modelData.label;quiet:true;onClicked:stats.applyTopBarPreset(modelData.id)}
                 }
             }
             Separator {}

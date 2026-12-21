@@ -186,6 +186,7 @@ ColumnLayout {
             width: root.rowWidth(modelData)
             height: root.barHeight
             enabled:root.interactivePreview
+            PressFeedback {id:metricPress;targetButton:metric;down:previewMouse.pressed || metric.down;allowed:!root.dragging}
             padding: 0
             Accessible.name: (modelData.grouped?modelData.group_label:modelData.label) + " " + (modelData.grouped?modelData.group_value:modelData.value)
             onClicked: root.selected(modelData.id)
@@ -200,6 +201,7 @@ ColumnLayout {
                 }else if(event.key===Qt.Key_Escape && root.dragHeld){root.cancelDrag();event.accepted=true}
             }
             contentItem: Item {
+                scale:metricPress.factor
                 TopBarGroupContent {
                     design:root.barDesign
                     motionEnabled:root.interactivePreview && stats.motionEnabled
@@ -218,7 +220,7 @@ ColumnLayout {
                 design:root.barDesign;ink:root.barInk;accent:root.barAccent
                 motionEnabled:root.interactivePreview && stats.motionEnabled
                 selected:metric.modelData.id===root.selectedId
-                hovered:previewMouse.containsMouse;pressed:previewMouse.pressed
+                hovered:previewMouse.containsMouse;pressed:metricPress.down
                 focused:metric.activeFocus;dragged:root.dragging && root.draggedId===metric.modelData.id
             }
             MouseArea {
@@ -244,6 +246,7 @@ ColumnLayout {
             spacing: root.itemSpacing
             Repeater { id:rightMetrics;model: root.rightSlots; delegate: PreviewMetric {required property int index;modelData:root.rightRows[index] || ({})} }
             ToolButton {
+                id:overflow
                 objectName: root.sampleOnly?root.objectName+"Overflow":"topBarPreviewOverflow"
                 visible: root.hiddenCount > 0
                 width: root.overflowWidth(root.hiddenCount)
@@ -251,8 +254,10 @@ ColumnLayout {
                 enabled:root.interactivePreview
                 padding: 0
                 Accessible.name: ui.t("更多指标")
+                PressFeedback {id:overflowPress;targetButton:overflow}
                 onClicked: if (root.hiddenCount > 0) root.selected(root.displayRows[root.shown].id)
                 contentItem: Text {
+                    scale:overflowPress.factor
                     text: "＋" + root.hiddenCount
                     textFormat: Text.PlainText
                     horizontalAlignment: Text.AlignHCenter

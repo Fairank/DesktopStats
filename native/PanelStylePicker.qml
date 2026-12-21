@@ -2,112 +2,154 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-RowLayout {
+Rectangle {
     id: picker
     required property bool compact
     required property string value
+    readonly property int grain: grainControl.reading
+    readonly property int transmission: transmissionControl.reading
     signal picked(string style)
-    spacing: compact ? 6 : 16
     Theme { id: ui }
-    Repeater {
-        model: [
-            {key:"minimal", label:ui.t("清新极简"), paper:"#ffffff", rail:"#f2f4f3", ink:"#273533", accent:"#138976"},
-            {key:"studio", label:ui.t("专业深色"), paper:"#14212b", rail:"#0e1720", ink:"#e3eff8", accent:"#59cfbf"},
-            {key:"glass", label:ui.t("轻透玻璃"), paper:"#aaffffff", rail:"#7ceaf0ff", ink:"#354968", accent:"#406cd8"}
-        ]
-        AbstractButton {
-            id: option
-            required property var modelData
-            objectName: "panelStyle_" + modelData.key
-            readonly property bool chosen: picker.value === modelData.key
-            readonly property bool frosted: modelData.key === "glass"
-            Layout.fillWidth: true
-            Layout.minimumWidth: 0
-            Layout.preferredWidth: 1
-            implicitHeight: picker.compact ? 36 : 139
-            padding: 0
-            focusPolicy: Qt.StrongFocus
-            hoverEnabled: true
-            Accessible.name: modelData.label
-            Accessible.role: Accessible.RadioButton
-            Accessible.checked: chosen
-            onClicked: picker.picked(modelData.key)
-            PressFeedback { id: press; targetButton: option }
-            background: Rectangle {
-                scale: press.factor
-                radius: picker.compact ? ui.controlRadius : ui.panelRadius
-                color: picker.compact && option.chosen ? ui.selection : option.hovered ? ui.cardHover : ui.card
-                border.width: option.visualFocus || option.chosen ? 2 : 1
-                border.color: option.visualFocus ? ui.ink : option.chosen ? ui.accent : option.hovered ? ui.selectedLine : ui.panelLine
-                Behavior on border.color { enabled: option.visible && ui.motionAllowed; ColorAnimation { duration: 120 } }
-            }
-            contentItem: Item {
-                scale: press.factor
-                Rectangle {
-                    visible: !picker.compact
-                    x: 8; y: 8; width: parent.width-16; height: 90; radius: 8
-                    gradient: Gradient {
-                        orientation: Gradient.Horizontal
-                        GradientStop { position: 0; color: option.frosted ? "#b0d8ec" : option.modelData.key==="minimal"?"#e6eeeb":"#243744" }
-                        GradientStop { position: 1; color: option.frosted ? "#c6baf1" : option.modelData.key==="minimal"?"#eceeea":"#283342" }
-                    }
-                    Rectangle {
-                        width: Math.min(214, parent.width*.79); height: 68; anchors.centerIn: parent
-                        radius: 7; color: option.modelData.paper
-                        Rectangle {
-                            width: parent.width*.25; height: parent.height; radius: 7; color: option.modelData.rail
-                            Repeater {
-                                model: 4
-                                Rectangle {
-                                    required property int index
-                                    x: 8; y: 12+index*11; width: parent.width-(index===2?25:16); height: 4; radius: 2
-                                    color: index===1 ? option.modelData.accent : option.modelData.ink
-                                    opacity: index===1 ? .9 : .24
-                                }
-                            }
-                        }
-                        Rectangle { x: parent.width*.31; y: 11; width: parent.width*.22; height: 5; radius: 2; color: option.modelData.ink; opacity:.92 }
-                        Row {
-                            x: parent.width*.31; y: 25; width: parent.width*.63; spacing: 7
-                            Repeater {
-                                model: 3
-                                Column {
-                                    id: metric
-                                    required property int index
-                                    width: (parent.width - 14)/3; spacing: 6
-                                    Rectangle { width: parent.width*.69; height: 4; radius: 2; color: option.modelData.ink; opacity:.45 }
-                                    Canvas {
-                                        width: parent.width; height: 20
-                                        onWidthChanged: requestPaint()
-                                        onVisibleChanged: if(visible)requestPaint()
-                                        onPaint: {
-                                            const p = getContext("2d")
-                                            p.reset()
-                                            p.lineWidth = 1.5
-                                            p.strokeStyle = option.modelData.accent
-                                            p.beginPath()
-                                            const values = [[12,10,4,10,15,9,7,3],[7,11,14,5,8,4,11,6],[14,9,11,9,6,11,7,8]][metric.index]
-                                            for(let i=0;i<values.length;i++)p.lineTo(width*i/7,values[i])
-                                            p.stroke()
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+
+    readonly property int inset: compact ? 6 : 12
+    radius: ui.panelRadius
+    color: ui.card
+    border.color: ui.panelLine
+    implicitHeight: choices.height + 2*inset + (controls.visible ? controls.height + (compact ? 6 : 12) : 0)
+
+    RowLayout {
+        id: choices
+        x: picker.inset; y: x
+        width: parent.width - 2*x
+        height: picker.compact ? 34 : 60
+        spacing: picker.compact ? 4 : 12
+        uniformCellSizes: true
+        Repeater {
+            model: [
+                {key:"glass", label:ui.t("磨砂玻璃"), top:"#bed7fa", bottom:"#cac6ea", paper:"#bdffffff", ink:"#526fa3"},
+                {key:"minimal", label:ui.t("清新极简"), top:"#e1eae6", bottom:"#d5e4dd", paper:"#ffffff", ink:"#46766a"},
+                {key:"studio", label:ui.t("专业深色"), top:"#304353", bottom:"#263545", paper:"#182430", ink:"#6ad8c7"}
+            ]
+            AbstractButton {
+                id: option
+                required property var modelData
+                objectName: "panelStyle_" + modelData.key
+                readonly property bool chosen: picker.value === modelData.key
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumWidth: 0
+                padding: 0
+                focusPolicy: Qt.StrongFocus
+                hoverEnabled: true
+                Accessible.name: modelData.label
+                Accessible.role: Accessible.RadioButton
+                Accessible.checked: chosen
+                onClicked: if (!chosen) picker.picked(modelData.key)
+                PressFeedback { id: optionPress; targetButton: option }
+                background: Rectangle {
+                    scale: optionPress.factor
+                    radius: ui.controlRadius
+                    color: option.chosen ? ui.selection : option.hovered ? ui.hover : "transparent"
+                    border.width: option.visualFocus ? 2 : 1
+                    border.color: option.visualFocus ? ui.accent : option.chosen ? ui.selectedLine : "transparent"
+                    Behavior on color { enabled: option.visible && ui.motionAllowed; ColorAnimation { duration: 130 } }
                 }
-                Row {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.verticalCenterOffset: picker.compact ? 0 : 48
-                    spacing: 7
-                    Icon { visible: option.chosen; name:"check"; width:15; height:15; anchors.verticalCenter:parent.verticalCenter; ink:ui.accent }
-                    Text {
-                        text: option.modelData.label; font.family:ui.fontFamily; font.pixelSize:13
-                        font.weight: option.chosen ? Font.DemiBold : Font.Normal; color:ui.ink
+                contentItem: Item {
+                    scale: optionPress.factor
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: picker.compact ? 6 : 12
+                        anchors.rightMargin: picker.compact ? 6 : 16
+                        spacing: picker.compact ? 4 : 14
+                        Rectangle {
+                            visible: !picker.compact
+                            Layout.preferredWidth: 58; Layout.preferredHeight: 38; radius: 7
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0; color: option.modelData.top }
+                                GradientStop { position: 1; color: option.modelData.bottom }
+                            }
+                            Rectangle {
+                                x: 7; y: 6; width: 44; height: 26; radius: 4; color: option.modelData.paper
+                                Rectangle { x: 6; y: 6; width: 12; height: 3; radius: 1.5; color: option.modelData.ink }
+                                Rectangle { x: 6; y: 13; width: 31; height: 2; radius: 1; color: option.modelData.ink; opacity: .52 }
+                                Rectangle { x: 6; y: 18; width: 21; height: 2; radius: 1; color: option.modelData.ink; opacity: .32 }
+                            }
+                        }
+                        Text {
+                            id: title
+                            Layout.fillWidth: true; Layout.minimumWidth: 0
+                            text: option.modelData.label
+                            font.family: ui.fontFamily; font.pixelSize: picker.compact ? 12 : 14
+                            font.weight: option.chosen ? Font.DemiBold : Font.Medium
+                            color: option.chosen ? ui.accent : ui.ink
+                            horizontalAlignment: picker.compact ? Text.AlignHCenter : Text.AlignLeft
+                            elide: Text.ElideRight
+                        }
+                        Icon { visible: !picker.compact; opacity: option.chosen ? 1 : 0; name:"check"; width:16; height:16; ink:ui.accent }
                     }
                 }
             }
         }
+    }
+
+    component FrostSlider: Item {
+        id: field
+        required property string key
+        required property string label
+        required property string controlName
+        readonly property int current: stats.draft[key] ?? 0
+        // Keep the preview local during the drag. Only commit a single change
+        // to the draft when the pointer is released.
+        readonly property int reading: slider.pressed ? Math.round(slider.value) : current
+        Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumWidth: 0
+        Text {
+            anchors.left: parent.left; anchors.right: percent.left
+            text: field.label; elide: Text.ElideRight
+            font.family: ui.fontFamily; font.pixelSize: picker.compact ? 12 : 13; color: ui.ink
+        }
+        Text {
+            id: percent
+            anchors.right: parent.right
+            text: field.reading + "%"
+            font.family: ui.numberFont; font.pixelSize: 13; font.weight: Font.DemiBold
+            font.features: ({"tnum":1}); color: ui.accent
+        }
+        ValueSlider {
+            id: slider
+            objectName: field.controlName
+            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+            height: picker.compact ? 26 : 32
+            from: 0; to: 100; stepSize: 1
+            leftPadding: 0; rightPadding: 0
+            value: field.current
+            Accessible.name: field.label
+            property bool adjusting: false
+            function updateDraft() {
+                if (Math.round(value) !== field.current) stats.change(field.key, Math.round(value))
+            }
+            onMoved: {
+                if (pressed) adjusting = true
+                else updateDraft()
+            }
+            onPressedChanged: {
+                if (!pressed && adjusting) { adjusting = false; updateDraft() }
+            }
+            ToolTip.visible: hovered && field.key==="panel_transmission" && !ui.translucentBackdrop
+            ToolTip.delay: 600
+            ToolTip.text: ui.t("系统透明效果不可用，面板使用实色背景")
+        }
+    }
+    RowLayout {
+        id: controls
+        visible: picker.value === "glass"
+        x: picker.compact ? 14 : 20
+        width: parent.width - 2*x
+        height: picker.compact ? 44 : 54
+        y: choices.y + choices.height + (picker.compact ? 6 : 12)
+        spacing: picker.compact ? 14 : 28
+        FrostSlider { id: grainControl; key: "panel_grain"; label:ui.t("磨砂颗粒度"); controlName:"panelGrainSlider" }
+        Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: parent.height - 12; color: ui.line }
+        FrostSlider { id: transmissionControl; key: "panel_transmission"; label:ui.t("透光度"); controlName:"panelTransmissionSlider" }
     }
 }

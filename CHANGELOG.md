@@ -1,5 +1,12 @@
 # Changes
 
+## 0.26.0-preview.36
+
+- Default to a frosted panel with separate controls for grain and light transmission. Preserve saved styles and keep the desktop and bar material settings independent.
+- Align editor previews, headers, controls and footers. Scroll the item list and inspector independently in wide windows, including grouped hardware readings.
+- Open widget data and placement settings together. Make diagnostic details available on demand.
+- Match the press and spring timing across panel buttons and tabs. Keep click targets stationary and respect Windows reduced motion.
+
 ## 0.26.0-preview.35
 
 - Choose Minimal, Studio dark or Glass in Preferences. Preview a style across the panel before applying it. Studio dark keeps the desktop and bar theme independent.

@@ -7,7 +7,7 @@ Switch {
     implicitHeight: 30
     padding: 0
     indicator: Rectangle {
-        width: 36; height: 22; x: 2; y: Math.round((control.height-height)/2); radius: 11
+        width: 36; height: 22; x: control.width-width; y: Math.round((control.height-height)/2); radius: 11
         color: control.checked ? ui.accentFill : ui.dark ? "#646d7b" : "#a4aebb"
         Behavior on color { enabled: control.visible && ui.motionAllowed; ColorAnimation { duration: 140 } }
         Rectangle {
@@ -16,8 +16,8 @@ Switch {
             property real travel: control.checked ? 1 : 0
             color: "#fcfdff"
             Behavior on width { enabled: control.visible && ui.motionAllowed; NumberAnimation { duration: 85; easing.type: Easing.OutCubic } }
-            Behavior on travel { enabled: control.visible && ui.motionAllowed; NumberAnimation { duration: 250; easing.type: Easing.OutBack; easing.overshoot: .9 } }
+            Behavior on travel { enabled: control.visible && ui.motionAllowed; NumberAnimation { duration: 340; easing.type: Easing.OutBack; easing.overshoot: .9 } }
         }
-        Rectangle { anchors.fill: parent; anchors.margins: -3; radius: 14; color: "transparent"; border.width: 1.5; border.color: ui.accent; visible: control.activeFocus }
+        Rectangle { anchors.fill: parent; anchors.margins: -3; radius: 14; color: "transparent"; border.width: 1.5; border.color: ui.accent; visible: control.visualFocus }
     }
 }

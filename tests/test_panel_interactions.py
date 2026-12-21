@@ -26,11 +26,11 @@ class PanelInteractionTests(unittest.TestCase):
         self.assertEqual(self.window.property("panelPresentation"), "studio")
         self.click("nav_1")
         self.click("revertButton")
-        self.assertEqual(self.window.property("panelPresentation"), "minimal")
+        self.assertEqual(self.window.property("panelPresentation"), "glass")
         self.save.assert_not_called()
-        self.click("panelStyle_glass")
+        self.click("panelStyle_minimal")
         self.click("applyButton")
-        self.assertEqual(self.ui.saved["panel_style"], "glass")
+        self.assertEqual(self.ui.saved["panel_style"], "minimal")
         self.assertEqual(self.ui.scopeDirty, dict(preferences=False, desktop=False, topbar=True))
 
     def test_styles_and_metrics_use_equal_columns_at_both_sizes(self):
@@ -59,11 +59,11 @@ class PanelInteractionTests(unittest.TestCase):
         self.ui.revertPreferencesDraft()
         self.resize(1280, 760)
         self.assertFalse(self.ui.dirty)
-        self.assertGreater(self.item("panelStyle_studio").height(), 100)
+        self.assertEqual(self.item("panelStyle_studio").height(), 60)
 
     def test_press_animates_only_paint_and_respects_reduced_motion(self):
         self.click("nav_1")
-        button = self.item("panelStyle_minimal")
+        button = self.item("panelStyle_glass")
         layer = button.property("contentItem")
         center = button.mapToScene(button.boundingRect().center()).toPoint()
         scales = []
@@ -82,7 +82,7 @@ class PanelInteractionTests(unittest.TestCase):
             else:
                 self.assertEqual(layer.scale(), 1)
             QTest.mouseRelease(self.window, Qt.LeftButton, Qt.NoModifier, center)
-            QTest.qWait(410)
+            QTest.qWait(540)
             self.assertAlmostEqual(layer.scale(), 1)
             if motion:
                 self.assertGreater(max(scales), 1)

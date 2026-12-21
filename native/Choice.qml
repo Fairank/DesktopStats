@@ -3,6 +3,7 @@ import QtQuick.Controls
 ComboBox {
     id: control
     Theme { id: ui }
+    PressFeedback { id: press; targetButton: control; down: control.pressed }
     property var value
     signal picked(var selected)
     textRole: "label"
@@ -21,9 +22,9 @@ ComboBox {
     font.pixelSize: ui.bodySize
     Accessible.name: displayText
     onActivated: picked(currentValue)
-    contentItem: Text { text: control.displayText; font: control.font; color: ui.ink; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
-    indicator: Icon { x: control.width - 23; y: (control.height - 14)/2; width:14; height:14; name:"down"; ink:ui.muted }
-    background: GlassSurface { tone: "field"; radius: ui.controlRadius; focused: control.activeFocus; highlighted: control.hovered || control.popup.opened }
+    contentItem: Text { scale:press.factor; text: control.displayText; font: control.font; color: ui.ink; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+    indicator: Icon { scale:press.factor; x: control.width - 23; y: (control.height - 14)/2; width:14; height:14; name:"down"; ink:ui.muted }
+    background: GlassSurface { scale:press.factor; tone: "field"; radius: ui.controlRadius; focused: control.visualFocus; highlighted: control.hovered || control.popup.opened }
     delegate: ItemDelegate {
         width: control.popup.availableWidth
         text: modelData.label

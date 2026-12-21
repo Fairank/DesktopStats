@@ -8,6 +8,8 @@ Item {
     property int index:-1
     property int count:0
     property bool narrow:false
+    property bool bounded:false
+    readonly property alias scrollView:detailsView
     readonly property string groupDescription:row.group_label && row.group_label!==displayTitle ? row.group_label : ""
     readonly property bool inlineGroup:!narrow && row.group_supported===true && groupDescription.length>0
     property string design:"classic"
@@ -47,7 +49,7 @@ Item {
         if(!ids.includes(selectedEffect))ids.push(selectedEffect)
         return ids.map(id=>({id:id,label:effectLabels[id] || id}))
     }
-    readonly property real labelColumnWidth:stats.language==="en" && width>=280?104:width>=320?92:76
+    readonly property real labelColumnWidth:stats.language==="en" && width>=280?(width>=320?104:92):width>=320?92:76
     signal revealRequested(var target)
     readonly property var stylePreviewRow: {
         const revision=stats.sensorRevision, draft=stats.draft, current=root.row
@@ -87,7 +89,7 @@ Item {
     onVisibleChanged:if(!visible){groupDialog.close();galleryOpen=false}
     Keys.onShortcutOverride:event=>{if(root.galleryOpen && event.key===Qt.Key_Escape)event.accepted=true}
     Keys.onEscapePressed:event=>{if(root.galleryOpen){root.closeGallery();event.accepted=true}else event.accepted=false}
-    implicitHeight:content.implicitHeight+24
+    implicitHeight:detailsView.y+content.implicitHeight+16
     Theme {id:ui}
     function revealSoon(target){focusReveal.target=target;focusReveal.restart()}
     function closeGallery(){focusReveal.stop();focusReveal.target=null;galleryOpen=false;Qt.callLater(()=>{if(styleChooser.visible){styleChooser.forceActiveFocus();root.revealSoon(styleChooser)}})}
@@ -197,14 +199,26 @@ Item {
         stats.placeTopBarMetric(item.id,before,item.prefs.placement || "right")
     }
     Rectangle {anchors.fill:parent;radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine}
-    ColumnLayout {id:content;x:16;y:12;width:parent.width-32;spacing:root.narrow?12:8
-        RowLayout {Layout.fillWidth:true;Layout.minimumHeight:32;spacing:2
-            Text {objectName:"topBarInspectorTitle";Layout.fillWidth:true;Layout.minimumWidth:0;text:root.displayTitle;textFormat:Text.PlainText;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:ui.sectionSize;font.weight:Font.DemiBold;elide:Text.ElideRight}
-            IconButton {objectName:"topBarItemMoveUp";symbol:"up";label:ui.t("向前移动");enabled:root.peerIndex>0;implicitWidth:28;implicitHeight:28;onClicked:root.moveWithinZone(-1)}
-            IconButton {objectName:"topBarItemMoveDown";symbol:"down";label:ui.t("向后移动");enabled:root.peerIndex>=0 && root.peerIndex<root.peers.length-1;implicitWidth:28;implicitHeight:28;onClicked:root.moveWithinZone(1)}
-            IconButton {objectName:"topBarItemRemove";symbol:"trash";label:ui.t("移除");danger:true;implicitWidth:28;implicitHeight:28;onClicked:stats.removeTopBarMetric(root.item.id)}
+    RowLayout {
+        id:heading;x:16;y:16;width:parent.width-32;height:34;spacing:2
+        Text {objectName:"topBarInspectorTitle";Layout.fillWidth:true;Layout.minimumWidth:0;text:root.displayTitle;textFormat:Text.PlainText;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:ui.sectionSize;font.weight:Font.DemiBold;elide:Text.ElideRight}
+        IconButton {objectName:"topBarItemMoveUp";symbol:"up";label:ui.t("向前移动");enabled:root.peerIndex>0;onClicked:root.moveWithinZone(-1)}
+        IconButton {objectName:"topBarItemMoveDown";symbol:"down";label:ui.t("向后移动");enabled:root.peerIndex>=0 && root.peerIndex<root.peers.length-1;onClicked:root.moveWithinZone(1)}
+        IconButton {objectName:"topBarItemRemove";symbol:"trash";label:ui.t("移除");danger:true;onClicked:stats.removeTopBarMetric(root.item.id)}
+    }
+    Flickable {
+        id:detailsView;objectName:"barInspectorScroll"
+        x:16;y:heading.y+heading.height+8;width:parent.width-32;height:Math.max(0,parent.height-y-16)
+        contentWidth:width;contentHeight:content.implicitHeight
+        interactive:root.bounded && contentHeight>height;clip:root.bounded
+        boundsBehavior:Flickable.StopAtBounds;flickableDirection:Flickable.VerticalFlick
+        ScrollBar.vertical:ScrollBar {
+            objectName:"barInspectorScrollBar";parent:root
+            x:parent.width-width-2;y:detailsView.y;height:detailsView.height;width:12;padding:3
+            policy:detailsView.interactive?ScrollBar.AlwaysOn:ScrollBar.AlwaysOff
+            contentItem:Rectangle {radius:3;color:ui.secondary;opacity:parent.pressed ? .85 : parent.hovered ? .65 : .38}
         }
-        Text {Layout.fillWidth:true;visible:!root.inlineGroup && root.groupDescription!=="";text:root.groupDescription;textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;wrapMode:Text.WordWrap}
+    ColumnLayout {id:content;width:detailsView.width;spacing:root.narrow?10:8
         Rectangle {
             objectName:"topBarCurrentStyleSurface"
             Layout.fillWidth:true;implicitHeight:root.narrow?56:44;radius:ui.controlRadius;color:ui.soft
@@ -212,17 +226,19 @@ Item {
             ToolTip.visible:currentPreviewHover.hovered;ToolTip.text:root.sampleTip(root.selectedStyle,root.selectedStyleLabel);ToolTip.delay:600
             StyleSample {objectName:"topBarCurrentStylePreview";anchors.fill:parent;anchors.margins:root.narrow?10:6;sampleStyle:root.selectedStyle;sampleName:"topBarCurrentStyleSample"}
         }
+        Text {Layout.fillWidth:true;visible:!root.inlineGroup && root.groupDescription!=="";text:root.groupDescription;textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;wrapMode:Text.WordWrap}
         Button {
             id:groupButton;objectName:"topBarGroupButton";visible:root.row.group_supported===true
-            Layout.fillWidth:true;implicitHeight:34;padding:0
+            Layout.fillWidth:true;implicitHeight:34;padding:0;leftPadding:0;rightPadding:0
             Accessible.name:ui.t("组合指标")+(root.inlineGroup?" · "+root.groupDescription:"")+" · "+root.groupMetrics.length+" / 4"
             onClicked:root.openGroup()
+            PressFeedback {id:groupPress;targetButton:groupButton}
             background:Rectangle {
                 radius:ui.controlRadius;color:groupButton.down?ui.pressed:groupButton.hovered?ui.hover:"transparent"
                 border.color:groupButton.visualFocus?ui.accent:"transparent"
                 Behavior on color {enabled:ui.motionAllowed;ColorAnimation {duration:100}}
             }
-            contentItem:RowLayout {spacing:8
+            contentItem:RowLayout {spacing:8;scale:groupPress.factor
                 Text {Layout.fillWidth:!root.inlineGroup;Layout.minimumWidth:root.labelColumnWidth+4;Layout.preferredWidth:Layout.minimumWidth;text:ui.t("组合指标");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:ui.captionSize;elide:Text.ElideRight}
                 Text {Layout.fillWidth:true;Layout.minimumWidth:0;visible:root.inlineGroup;text:root.groupDescription
                     textFormat:Text.PlainText;elide:Text.ElideRight;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:ui.captionSize}
@@ -234,11 +250,12 @@ Item {
             RowLabel {text:ui.t("显示方式")}
             Button {
                 id:styleChooser;objectName:"topBarStyleChooser";Layout.fillWidth:true;Layout.minimumWidth:128;implicitHeight:34
+                PressFeedback {id:stylePress;targetButton:styleChooser}
                 padding:8;leftPadding:10;rightPadding:9;focusPolicy:Qt.StrongFocus
                 Accessible.name:ui.t("显示方式")+" · "+root.selectedStyleLabel
                 Accessible.checkable:true;Accessible.checked:root.galleryOpen
                 onClicked:{root.galleryOpen=!root.galleryOpen;if(root.galleryOpen)Qt.callLater(()=>{if(styleGallery.item)styleGallery.item.focusSelected()})}
-                contentItem:RowLayout {spacing:6
+                contentItem:RowLayout {spacing:6;scale:stylePress.factor
                     Text {Layout.fillWidth:true;Layout.minimumWidth:0;text:root.selectedStyleLabel;textFormat:Text.PlainText;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:ui.bodySize;elide:Text.ElideRight}
                     Icon {name:"down";ink:ui.muted;rotation:root.galleryOpen?180:0;Layout.preferredWidth:12;Layout.preferredHeight:12}
                 }
@@ -292,10 +309,9 @@ Item {
             RowLabel {visible:!!root.item && ["net_download","net_upload"].includes(root.item.metric);text:ui.t("网速单位")}
             Choice {objectName:"topBarNetworkUnit";Layout.fillWidth:true;Layout.minimumWidth:128;visible:!!root.item && ["net_download","net_upload"].includes(root.item.metric);model:[{id:"MBps",label:"MB/s"},{id:"Mbps",label:"Mbps"}];value:root.item?root.item.prefs.network_unit || "MBps":"MBps";onPicked:selected=>stats.changeTopBarItem(root.item.id,"network_unit",selected)}
         }
-        Text {objectName:"topBarIconEffectStyleHint";Layout.fillWidth:true;visible:root.selectedEffect!=="off";text:ui.t("动效显示在“图标与数值”和双向读数的图标上。");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:10;wrapMode:Text.WordWrap}
-        Text {objectName:"topBarHardwareEffectHint";Layout.fillWidth:true;visible:root.selectedEffect==="auto";text:root.hardwareHint;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:10;wrapMode:Text.WordWrap}
+        Text {objectName:"topBarHardwareEffectHint";Layout.fillWidth:true;visible:root.selectedEffect==="auto" && root.effectStyleVisible;text:root.hardwareHint;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:ui.captionSize;wrapMode:Text.WordWrap}
         Flow {
-            Layout.fillWidth:true;spacing:10
+            Layout.fillWidth:true;spacing:6
             visible:root.selectedEffect!=="off" && root.effectStyleVisible
             Repeater {
                 model:!root.item || !parent.visible?[]:
@@ -316,8 +332,8 @@ Item {
         ActionButton {objectName:"topBarUseIconStyle";Layout.fillWidth:true;visible:root.selectedEffect!=="off" && !root.effectStyleVisible;text:ui.t("使用图标与数值");quiet:true;onClicked:root.chooseStyle("icon_value")}
         GridLayout {
             Layout.fillWidth:true;visible:root.selectedEffect!=="off"
-            columns:3;columnSpacing:8;rowSpacing:2
-            Text {text:ui.t("强度");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11}
+            columns:3;columnSpacing:12;rowSpacing:4
+            RowLabel {text:ui.t("强度")}
             ValueSlider {
                 objectName:"topBarEffectIntensity";Layout.fillWidth:true;Layout.minimumWidth:80
                 from:0;to:1;value:root.item && root.item.prefs.effect_intensity!==undefined?root.item.prefs.effect_intensity:0.5
@@ -325,7 +341,7 @@ Item {
                 onMoved:stats.changeTopBarEffect(root.item.id,"effect_intensity",value)
             }
             Text {Layout.minimumWidth:38;text:Math.round((root.item && root.item.prefs.effect_intensity!==undefined?root.item.prefs.effect_intensity:0.5)*100)+"%";color:ui.ink;font.family:ui.fontFamily;font.pixelSize:11;horizontalAlignment:Text.AlignRight}
-            Text {text:ui.t("速度");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11}
+            RowLabel {text:ui.t("速度")}
             ValueSlider {
                 objectName:"topBarEffectSpeed";Layout.fillWidth:true;Layout.minimumWidth:80
                 from:0.5;to:2;value:root.item && root.item.prefs.effect_speed!==undefined?root.item.prefs.effect_speed:1
@@ -343,20 +359,22 @@ Item {
         }
         Rectangle {Layout.fillWidth:true;implicitHeight:1;color:ui.line}
         Button {
-            id:sourceToggle;objectName:"topBarInspectorSourceToggle";Layout.fillWidth:true;implicitHeight:30;padding:0
+            id:sourceToggle;objectName:"topBarInspectorSourceToggle";Layout.fillWidth:true;implicitHeight:34;padding:0;leftPadding:0;rightPadding:0
             Accessible.name:ui.t("数据来源");Accessible.checkable:true;Accessible.checked:root.sourceOpen
-            onClicked:root.sourceOpen=!root.sourceOpen
-            contentItem:RowLayout {spacing:8
+            onClicked:{root.sourceOpen=!root.sourceOpen;if(root.sourceOpen)root.revealSoon(sourceDetails)}
+            PressFeedback {id:sourcePress;targetButton:sourceToggle}
+            contentItem:RowLayout {spacing:8;scale:sourcePress.factor
                 Text {text:ui.t("数据来源");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:ui.captionSize}
                 Text {Layout.fillWidth:true;Layout.minimumWidth:0;text:root.row.hardware_name || root.row.source || ui.t("等待读数");textFormat:Text.PlainText;color:ui.secondary;font.family:ui.fontFamily;font.pixelSize:ui.captionSize;horizontalAlignment:Text.AlignRight;elide:Text.ElideRight}
                 Icon {name:"down";ink:ui.muted;rotation:root.sourceOpen?180:0;Layout.preferredWidth:14;Layout.preferredHeight:14;Layout.rightMargin:9}
             }
             background:Rectangle {radius:5;color:ui.hover;visible:sourceToggle.hovered || sourceToggle.visualFocus;border.width:sourceToggle.visualFocus?1:0;border.color:ui.accent}
         }
-        ColumnLayout {Layout.fillWidth:true;visible:root.sourceOpen;spacing:5
+        ColumnLayout {id:sourceDetails;Layout.fillWidth:true;visible:root.sourceOpen;spacing:5
             Text {Layout.fillWidth:true;text:[root.row.hardware_name,root.row.source].filter(Boolean).join(" · ") || ui.t("等待读数");textFormat:Text.PlainText;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:11;wrapMode:Text.WordWrap;lineHeight:1.2}
         }
         Text {Layout.fillWidth:true;visible:!!root.row.reason;text:root.row.reason || "";textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;wrapMode:Text.WordWrap;lineHeight:1.2}
+    }
     }
     Popup {
         id:groupDialog;objectName:"topBarGroupDialog";parent:Overlay.overlay

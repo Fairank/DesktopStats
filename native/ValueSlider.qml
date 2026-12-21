@@ -41,6 +41,11 @@ Slider {
         x: control.leftPadding+control.visualPosition*(control.availableWidth-width)
         y: (control.height-height)/2; width: 16; height: 16; radius: 8
         color:control.enabled?"#ffffff":(ui.dark?"#858a94":"#c7cbd3"); border.color: control.enabled && control.activeFocus ? ui.accent : "#28000000"; antialiasing: true
-        Rectangle { visible: control.enabled && control.activeFocus; anchors.fill: parent; anchors.margins: -2; color: "transparent"; radius: 10; border.color: "#602885ff" }
+        scale: !ui.motionAllowed || !control.enabled ? 1 : control.pressed ? .92 : control.hovered ? 1.09 : 1
+        Behavior on scale {
+            enabled: ui.motionAllowed && control.visible
+            NumberAnimation { duration: 165; easing.type: Easing.OutCubic }
+        }
+        Rectangle { visible: control.enabled && control.visualFocus; anchors.fill: parent; anchors.margins: -2; color: "transparent"; radius: 10; border.color: "#602885ff" }
     }
 }

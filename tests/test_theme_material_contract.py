@@ -291,7 +291,7 @@ class ThemeMaterialTests(unittest.TestCase):
             self.assertEqual(self.theme.property("railReading").alpha(), 0)
             self.assert_opaque()
 
-    def test_actual_sidebar_reading_groups_cover_text_and_preserve_blank_glass(self):
+    def test_actual_frosted_rail_keeps_one_continuous_translucent_coating(self):
         import native_controller as controls
         from native_card import HardwareCard
         from native_surface import MaterialSurface
@@ -300,7 +300,7 @@ class ThemeMaterialTests(unittest.TestCase):
         qmlRegisterType(HardwareCard, "DesktopStats", 1, 0, "HardwareCard")
         qmlRegisterType(MaterialSurface, "DesktopStats", 1, 0, "MaterialSurface")
         config = copy.deepcopy(DEFAULT)
-        config.update(language="zh-CN", theme="light", panel_style="glass", widget_order=["cpu", "gpu", "memory"])
+        config.update(language="zh-CN", theme="light", panel_style="glass", panel_grain=0, widget_order=["cpu", "gpu", "memory"])
         config["widgets"]["gpu"]["enabled"] = False
         with patch.object(controls, "load", return_value=config):
             controller = controls.Controller()
@@ -336,12 +336,6 @@ class ThemeMaterialTests(unittest.TestCase):
             self.assertGreaterEqual(y, top, item.objectName())
             self.assertLessEqual(x + width, left + outer_width + 0.1, item.objectName())
             self.assertLessEqual(y + height, top + outer_height + 0.1, item.objectName())
-
-        def composite(color, under):
-            return tuple(
-                channel * color.alphaF() + back * (1 - color.alphaF())
-                for channel, back in zip((color.redF(), color.greenF(), color.blueF()), under)
-            )
 
         try:
             window.setProperty("nativeHosted", True)
@@ -383,22 +377,16 @@ class ThemeMaterialTests(unittest.TestCase):
                 painter = QPainter(canvas)
                 painter.drawImage(0, 0, raw)
                 painter.end()
-                # Sample a real, unhovered navigation background, clear of text.
+                # The sidebar is a single frosted sheet, including the gaps between sections.
+                # With grain disabled all sampled parts should use exactly the same coating.
                 x = int(window.property("railWidth")) - 17
-                point = canvas.pixelColor(x, 114)
-                expected = composite(
-                    self.theme.property("railReading"),
-                    composite(self.theme.property("railTop"), underlay),
-                )
-                for actual, wanted in zip((point.redF(), point.greenF(), point.blueF()), expected):
-                    self.assertAlmostEqual(actual, wanted, delta=2 / 255)
-                # The inter-group gap is still the original thin WUJI coating.
-                self.assertAlmostEqual(
-                    raw.pixelColor(40, 80).alpha(), 82 if mode == "light" else 184, delta=1
-                )
+                rail = raw.pixelColor(x, 114)
+                gap = raw.pixelColor(40, 92)
+                self.assertEqual(rail.rgba(), gap.rgba())
+                self.assertAlmostEqual(rail.alpha(), round(255*(1-.55*(.28 if mode=="light" else .19))), delta=1)
                 self.assertAlmostEqual(
                     raw.pixelColor(int(window.property("railWidth")) + 6, 80).alpha(),
-                    163 if mode == "light" else 214,
+                    round(255*(1-.55*(.38 if mode=="light" else .26))),
                     delta=1,
                 )
                 proof = os.environ.get("DESKTOP_STATS_THEME_PROOF_DIR")

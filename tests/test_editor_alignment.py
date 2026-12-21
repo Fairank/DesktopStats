@@ -45,7 +45,7 @@ class EditorAlignmentTests(unittest.TestCase):
                     panel = self.box("widgetControlsSurface")
                     self.assertAlmostEqual(preview.top(), panel.top(), delta=1)
                     self.assertAlmostEqual(preview.bottom(), panel.bottom(), delta=1)
-                    self.assertAlmostEqual(panel.left() - preview.right(), 20, delta=1)
+                    self.assertAlmostEqual(panel.left() - preview.right(), 16, delta=1)
                     self.assertAlmostEqual(panel.width(), preview.width(), delta=1)
                     self.assertAlmostEqual(self.box("widgetEditLayout").center().y(),
                                            self.box("metricSourcesButton").center().y(), delta=1)

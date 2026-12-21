@@ -7,8 +7,8 @@ DESKTOP_FIELDS = frozenset({
     "magnet_gap", "magnet_bounce", "reflow_on_resize",
 })
 PREFERENCE_FIELDS = frozenset({
-    "language", "theme", "panel_style", "autostart", "refresh", "history_enabled",
-    "history_retention_days",
+    "language", "theme", "panel_style", "panel_grain", "panel_transmission",
+    "autostart", "refresh", "history_enabled", "history_retention_days",
 })
 SCOPE_FIELDS = {
     "desktop": DESKTOP_FIELDS,

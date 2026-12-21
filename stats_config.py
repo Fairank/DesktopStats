@@ -36,7 +36,9 @@ ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
 DEFAULT = dict(
     version=8,
     theme="light",
-    panel_style="minimal",
+    panel_style="glass",
+    panel_grain=22,
+    panel_transmission=55,
     language="zh-CN",
     skin="glass",
     opacity=94,
@@ -110,6 +112,8 @@ def validate(value):
             out[key] = value[key]
     for key, lo, hi in [
         ("opacity", 45, 100),
+        ("panel_grain", 0, 100),
+        ("panel_transmission", 0, 100),
         ("size", 76, 180),
         ("group_columns", 1, 3),
         ("magnet_gap", 0, 64),
