@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 from copy import deepcopy
 from pathlib import Path
 
@@ -9,6 +10,22 @@ from responsive_layout import dimensions, is_responsive, minimum_dimensions
 from stats_config import BASE, ORDER, valid_id
 
 POSITIONS = BASE / "positions.json"
+_COPY_SUFFIX = re.compile(r"[0-9a-f]{20}")
+
+
+def logical_widget_id(key):
+    """Resolve a display copy without accepting arbitrary decorated config keys."""
+    if not isinstance(key, str):
+        return key
+    name, separator, suffix = key.partition("@")
+    return name if separator and valid_id(name) and _COPY_SUFFIX.fullmatch(suffix) else key
+
+
+def _saved_position_id(key):
+    if key in ("group", "settings") or (key.startswith("@") and _COPY_SUFFIX.fullmatch(key[1:])):
+        return True
+    name = logical_widget_id(key)
+    return name in ORDER or (valid_id(name) and (name.startswith("w_") or name != key))
 
 
 class LayoutCapacityError(ValueError):
@@ -47,6 +64,7 @@ def windows(config):
         and config["widgets"][key].get("dock", "free") == "free"
         and config["widgets"][key].get("form") != "bar"
         and config["widgets"][key].get("layer", "desktop") == "desktop"
+        and config["widgets"][key].get("screen_mode", "auto") == "auto"
         and not config["widgets"][key].get("screen_target")
     ]
     result = []
@@ -82,11 +100,13 @@ def windows(config):
             result.append(
                 dict(
                     id=key,
+                    widget_id=key,
                     width=width,
                     height=height,
                     cells=[dict(key=key, x=0, y=0, width=width, height=height)],
                     dock=prefs.get("dock", "free"),
                     layer=prefs.get("layer", "desktop"),
+                    screen_mode=prefs.get("screen_mode", "auto"),
                     screen_target=prefs.get("screen_target", ""),
                 )
             )
@@ -112,7 +132,7 @@ def read_positions(path=POSITIONS):
         return {
             key: [int(n) for n in point]
             for key, point in value.items()
-            if (key in ORDER + ["group", "settings"] or (valid_id(key) and key.startswith("w_")))
+            if _saved_position_id(key)
             and isinstance(point, list)
             and len(point) == 2
             and all(type(n) in (float, int) and math.isfinite(n) and abs(n) < 100000 for n in point)

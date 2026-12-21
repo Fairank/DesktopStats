@@ -5,12 +5,15 @@ contain all selected readings at readable density is rejected, and dimensions()
 computes a legal effective rectangle before a native window is created/resized.
 """
 
-from math import ceil, floor, isfinite
+from math import ceil, floor, isfinite, log
 
 from card_layout import Box, CardLayout, Reading
 from card_layout import plan as legacy_plan
 
+# Manual positions, explicit arrangements and status strips keep their
+# established editing grid. Auto-sized cards can stack a label over its value.
 CELL_WIDTH = 128
+AUTO_CELL_WIDTH = 52
 ROW_HEIGHT = 30
 GAP = 8
 PAD_X = 10
@@ -45,6 +48,10 @@ def _mode(prefs):
     return mode
 
 
+def _auto_card(prefs):
+    return _mode(prefs) == "auto" and prefs.get("form") != "bar"
+
+
 def _columns(width, count, prefs):
     mode = _mode(prefs)
     if mode == "horizontal":
@@ -53,10 +60,38 @@ def _columns(width, count, prefs):
         return 1
     if mode == "grid":
         return max(1, min(count, int(prefs.get("columns", 2))))
-    capacity = max(1, min(count, floor((width - 2 * PAD_X + GAP) / (CELL_WIDTH + GAP))))
+    minimum = AUTO_CELL_WIDTH if _auto_card(prefs) else CELL_WIDTH
+    capacity = max(1, min(count, floor((width - 2 * PAD_X + GAP) / (minimum + GAP))))
     # Balance wrapped rows: six readings at a five-cell width use 3+3 rather
     # than leaving one isolated value below a full row of five.
     return ceil(count / ceil(count / capacity))
+
+
+def _auto_columns(body, count, capacity):
+    """Fit balanced rows to both axes without consulting volatile sensor text.
+
+    Compare cell proportions on a log scale so being twice as wide and half
+    as wide have equal cost. Measure the last row too, since it spans the card.
+    A layout only changes at a geometry threshold, never on a sampling tick.
+    """
+    best, best_cost = capacity, float("inf")
+    for columns in range(1, capacity + 1):
+        rows = ceil(count / columns)
+        if ceil(count / rows) != columns:
+            continue  # e.g. four readings wrap as 2+2 rather than 3+1.
+        height = (body.height + GAP) / rows - GAP
+        if height < ROW_HEIGHT - 0.01:
+            continue
+        tail = count - columns * (rows - 1)
+        cost = 0
+        for n, weight in ((columns, count - tail), (tail, tail)):
+            width = (body.width + GAP) / n - GAP
+            # Prefer the full caption when another row can make room for it.
+            narrow = max(0, (76 - width) / 76)
+            cost += weight * (abs(log(width / (1.65 * height))) + 1.5 * narrow)
+        if cost < best_cost:
+            best, best_cost = columns, cost
+    return best
 
 
 def _title(prefs):
@@ -111,7 +146,7 @@ def minimum_dimensions(prefs, width=None):
             ceil(2 * PAD_X + max(CELL_WIDTH / item[2] for item in positions) - 1e-8),
             ceil(2 * PAD_Y + title + max(ROW_HEIGHT / item[3] for item in positions) - 1e-8),
         )
-    minimum_width = 2 * PAD_X + CELL_WIDTH
+    minimum_width = max(80, 2 * PAD_X + (AUTO_CELL_WIDTH if _auto_card(prefs) else CELL_WIDTH))
     if mode in ("horizontal", "grid", "vertical"):
         columns = _columns(4096, count, prefs)
         minimum_width = 2 * PAD_X + columns * CELL_WIDTH + (columns - 1) * GAP
@@ -222,6 +257,7 @@ def responsive_plan(width, height, metrics, prefs):
     body = Box(PAD_X, PAD_Y + title_height, width - 2 * PAD_X, height - 2 * PAD_Y - title_height)
     title = Box(PAD_X, PAD_Y, width - 2 * PAD_X, TITLE_HEIGHT - 2) if title_height else None
     mode = _mode(prefs)
+    auto_card = _auto_card(prefs)
     if mode == "manual":
         boxes = tuple(
             Box(body.x + x * body.width, body.y + y * body.height, w * body.width, h * body.height)
@@ -229,6 +265,8 @@ def responsive_plan(width, height, metrics, prefs):
         )
     else:
         columns = _columns(width, len(metrics), prefs)
+        if auto_card:
+            columns = _auto_columns(body, len(metrics), columns)
         rows = ceil(len(metrics) / columns)
         cell_height = (body.height - (rows - 1) * GAP) / rows
         flow_boxes = []
@@ -282,6 +320,12 @@ def responsive_plan(width, height, metrics, prefs):
         if ring is not None and index == 0:
             style = "ring"
         size = (14 if box.height < 38 else 17) if compact else min(36, max(20, box.height * 0.4))
+        if auto_card:
+            # Center cells in a grid. Wide single-column lists have room for
+            # the label and the value on one line.
+            if style != "ring":
+                style = "row" if columns == 1 and box.width > 2.8 * box.height else "compact"
+            size = max(14, min(44, box.height * 0.47, box.width * 0.34))
         readings.append(Reading(index, box, style, size, metrics[index]))
     separators = (
         ()

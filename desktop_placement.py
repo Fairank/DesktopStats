@@ -1,7 +1,98 @@
 """Pure multi-monitor placement: independent geometry, dock rows, no work-area edits."""
 
+from copy import deepcopy
+from hashlib import blake2s
+
 from magnet_layout import separated, settle
 from native_layout import LayoutCapacityError, constrain, grid_plan, windows
+
+
+def _copy_key(widget_id, identity):
+    # @ cannot occur in a widget key. Display names can contain arbitrary
+    # Unicode and are not exposed in window IDs or the position file.
+    token = blake2s(identity.encode("utf-8"), digest_size=10).hexdigest()
+    return f"{widget_id}@{token}"
+
+
+def distinguish_screens(screens):
+    """Keep legacy names unless identical displays would share a placement bucket."""
+    names = [screen["id"] for screen in screens]
+    result = []
+    for index, screen in enumerate(screens):
+        name = screen["id"]
+        if not name or names.count(name) > 1:
+            identity = screen.get("native_id") or f"{name}@{screen.get('x', index)},{screen.get('y', 0)}"
+            screen = dict(screen, id=identity, legacy_id=name)
+        result.append(screen)
+    return result
+
+
+def rebase_mirrors(positions, screens):
+    """Keep local offsets if a display moves, even for dormant copies.
+
+    The reserved @token point is the display origin at the last arrangement.
+    Ordinary widget positions remain in the legacy desktop coordinate system.
+    """
+    for screen in screens:
+        suffix = _copy_key("", screen.get("native_id") or screen["id"])
+        previous = positions.get(suffix)
+        origin = [screen["x"], screen["y"]]
+        if previous is None or previous == origin:
+            continue
+        dx, dy = origin[0] - previous[0], origin[1] - previous[1]
+        for key, (x, y) in positions.items():
+            if key.endswith(suffix):
+                positions[key] = [x + dx, y + dy]
+
+
+def _instances(config, screens, positions):
+    primary = next((s for s in screens if s.get("primary")), screens[0])
+    indexed = {s["id"]: s for s in screens}
+    for screen in screens:
+        for alias in (screen.get("native_id"), screen.get("legacy_id")):
+            if alias:
+                indexed.setdefault(alias, screen)
+    for spec in windows(config):
+        mode = spec.get("screen_mode", "auto")
+        target = spec.get("screen_target")
+        if mode == "all":
+            # Copies have independent geometry and positions but always draw
+            # and edit the same logical widget. A remembered target is dormant.
+            for screen in screens:
+                instance = deepcopy(spec)
+                identity = screen.get("native_id") or screen["id"]
+                instance["id"] = _copy_key(spec["widget_id"], identity)
+                instance["position_origin"] = _copy_key("", identity)
+                yield instance, screen
+            continue
+        if mode == "primary":
+            selected = primary
+        elif target or mode == "selected":
+            selected = indexed.get(target)
+            if selected is None:
+                # The temporary location must not erase the real display's
+                # last known position while it is disconnected.
+                spec["position_id"] = _copy_key(spec["id"], "fallback:" + (target or ""))
+            else:
+                # Reuse this display's local position across pinned and
+                # mirrored modes, keeping the runtime window ID unchanged.
+                identity = selected.get("native_id") or selected["id"]
+                spec["position_id"] = _copy_key(spec["id"], identity)
+                spec["position_origin"] = _copy_key("", identity)
+        else:
+            # A free window follows its last drag, even when rearranging.
+            point = positions.get(spec["id"])
+            selected = next(
+                (
+                    s
+                    for s in screens
+                    if point
+                    and s["x"] <= point[0] + spec["width"] / 2 < s["x"] + s["width"]
+                    and s["y"] <= point[1] + spec["height"] / 2 < s["y"] + s["height"]
+                ),
+                None,
+            )
+        yield spec, selected or primary
 
 
 def desktop_plan(config, screens, positions=None, rearrange=False):
@@ -11,30 +102,20 @@ def desktop_plan(config, screens, positions=None, rearrange=False):
     top edge. Newly arranged windows avoid each other; this never reserves space
     from other applications or changes Windows' desktop work area.
     """
-    if not config.get("visible", True):
+    if not config.get("visible", True) or not screens:
         return [], {}
-    if not screens:
-        return windows(config), {}
-    positions = positions or {}
-    primary = next((s for s in screens if s.get("primary")), screens[0])
-    indexed = {s["id"]: s for s in screens}
+    positions = dict(positions or {})
+    screens = distinguish_screens(screens)
+    rebase_mirrors(positions, screens)
     buckets = {s["id"]: [] for s in screens}
-    for spec in windows(config):
-        selected = indexed.get(spec.get("screen_target"))
-        # Reordering coordinates must not erase the monitor a user chose by
-        # dragging a window there, even when no explicit screen is selected.
+    order = {}
+    for spec, selected in _instances(config, screens, positions):
+        order[spec["id"]] = len(order)
+        if spec.get("position_id") in positions:
+            positions[spec["id"]] = positions[spec["position_id"]]
+        if spec.get("screen_mode", "auto") != "auto" or spec.get("screen_target"):
+            spec["screen_area"] = [selected[k] for k in ("x", "y", "width", "height")]
         point = positions.get(spec["id"])
-        if selected is None and point and not spec.get("screen_target"):
-            selected = next(
-                (
-                    s
-                    for s in screens
-                    if s["x"] <= point[0] + spec["width"] / 2 < s["x"] + s["width"]
-                    and s["y"] <= point[1] + spec["height"] / 2 < s["y"] + s["height"]
-                ),
-                None,
-            )
-        selected = selected or primary
         saved_free = point is not None and not rearrange and spec.get("dock") != "top"
         # constrain reserves 36 DIP; saved free windows may use the complete
         # work area, while new/rearranged windows keep the existing inset.
@@ -104,6 +185,5 @@ def desktop_plan(config, screens, positions=None, rearrange=False):
             points[spec["id"]] = [x, y]
             results.append(spec)
     # Preserve instance order for z-order and context menus; dock geometry is set.
-    order = {s["id"]: i for i, s in enumerate(windows(config))}
     results.sort(key=lambda s: order[s["id"]])
     return results, points

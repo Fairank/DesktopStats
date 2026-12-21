@@ -23,7 +23,7 @@ from bar_insights import Insights
 from compact_labels import display_label, label_options, metric_names
 from configuration_scopes import SCOPE_FIELDS as CONFIGURATION_SCOPES
 from configuration_scopes import merge_scope, rebase_saved_changes, scope_dirty
-from desktop_placement import desktop_plan
+from desktop_placement import desktop_plan, distinguish_screens
 from external_sensor import EXTERNAL_SLOTS, PROVIDER, inventory_display, sensor_binding
 from history_store import DEFAULT_METRICS
 from installer import set_autostart
@@ -38,7 +38,14 @@ from localization import LANGUAGES, MESSAGES, translate
 from material_policy import render_policy
 from metrics import METRICS, SCOPE_FIELDS, display_value, metric_info, numeric
 from native_card import formatted
-from native_layout import LayoutCapacityError, effective_size, grid_plan, minimum_size, windows
+from native_layout import (
+    LayoutCapacityError,
+    effective_size,
+    grid_plan,
+    logical_widget_id,
+    minimum_size,
+    windows,
+)
 from presets import CATALOG_INFO, catalogue
 from product_version import VERSION
 from responsive_layout import (
@@ -1082,6 +1089,64 @@ class Controller(WorkspaceTools):
         "QVariantList", lambda self: self._top_bar_screens(), notify=previewChanged
     )
 
+    @Slot(str, result="QVariantList")
+    def widgetDisplays(self, key):
+        prefs = self._draft["widgets"].get(key)
+        if not prefs:
+            return []
+        screens = distinguish_screens([s for s in self._preview_screens if "id" in s])
+        target = prefs.get("screen_target")
+        rows = []
+        for index, screen in enumerate(screens, 1):
+            identifier = screen["id"]
+            if not identifier:
+                continue
+            number = self.tr("显示器 %1").replace("%1", str(index))
+            label = screen.get("label") or number
+            primary = bool(screen.get("primary"))
+            # Resolve the same aliases as the placement planner, including
+            # an older name saved before a second identical display arrived.
+            matches = target and target in (identifier, screen.get("native_id"), screen.get("legacy_id"))
+            rows.append(dict(
+                id=identifier, target=screen.get("native_id") or identifier,
+                label=number, modelName=label, primary=primary,
+                portrait=screen.get("width", 1) < screen.get("height", 1),
+                selected=bool(matches), disconnected=False,
+            ))
+        if target:
+            chosen = next((r for r in rows if r["id"] == target), None)
+            if chosen is None:
+                chosen = next((r for r in rows if r["selected"]), None)
+            if chosen is None:
+                rows.append(dict(
+                    id=target, label=self.tr("未连接显示器"), modelName=target,
+                    primary=False, portrait=False, selected=True, disconnected=True,
+                ))
+            else:
+                for row in rows:
+                    row["selected"] = row is chosen
+        return rows
+
+    @Slot(str, str, str, result=bool)
+    def setWidgetDisplay(self, key, mode, target):
+        if key not in self._draft["widgets"] or mode not in ("auto", "primary", "selected", "all"):
+            return False
+        if mode == "selected":
+            # A single connected display may have the very same model
+            # name as a second one that will be reconnected later.
+            row = next(
+                (r for r in self.widgetDisplays(key) if r["id"] == target and not r["disconnected"]),
+                None,
+            )
+            if row is None:
+                return False
+            target = row["target"]
+        elif target:
+            return False
+        candidate = copy.deepcopy(self._draft)
+        candidate["widgets"][key].update(screen_mode=mode, screen_target=target)
+        return self.edit(candidate)
+
     def _top_bar_screens(self):
         rows = [
             dict(id=s["native_id"], label=s.get("label", s["native_id"]),
@@ -1592,6 +1657,10 @@ class Controller(WorkspaceTools):
             value = int(value)
         draft = copy.deepcopy(self._draft)
         draft["widgets"][key][field] = value
+        if field == "screen_target":
+            draft["widgets"][key]["screen_mode"] = "selected" if value else "auto"
+        if field == "screen_mode" and value != "selected":
+            draft["widgets"][key]["screen_target"] = ""
         if field == "layout_mode" and value == "manual":
             self._seed_manual(draft, key)
         if field == "content":
@@ -1781,9 +1850,16 @@ class Controller(WorkspaceTools):
             width, height = dimensions(config, key)
             metrics = self._content_for(prefs)
             layout = responsive_plan(width, height, metrics, prefs)
+            row_counts = {}
+            if prefs["layout_mode"] != "manual":
+                for reading in layout.readings:
+                    y = round(reading.box.y, 3)
+                    row_counts[y] = row_counts.get(y, 0) + 1
             return dict(
                 width=width,
                 height=height,
+                rows=len(row_counts),
+                columns=max(row_counts.values(), default=0),
                 body=asdict(layout.body),
                 readings=metric_rects(layout, metrics),
             )
@@ -1926,6 +2002,12 @@ class Controller(WorkspaceTools):
             )
         elif preset == "card":
             prefs.update(form="free", width=360, height=180, dock="free", columns=2)
+        else:
+            width, height = dimensions(self._draft, key)
+            prefs.update(form="free", width=width, height=height)
+            if self._draft["widgets"][key]["form"] == "bar":
+                prefs["dock"] = "free"
+            prefs["width"], prefs["height"] = dimensions(candidate, key)
         return self.edit(candidate)
 
     @Slot(str, str, float, float, float, float, result=bool)
@@ -2334,6 +2416,9 @@ class Controller(WorkspaceTools):
     @Slot(str, result="QVariantMap")
     @Slot(str, float, result="QVariantMap")
     def resizeLimits(self, key, candidate_width=0):
+        key = logical_widget_id(key)
+        if not numeric(candidate_width):
+            return {}
         spec = next((item for item in windows(self._saved) if item["id"] == key), None)
         if not spec:
             return {}
@@ -2347,7 +2432,7 @@ class Controller(WorkspaceTools):
                 prefs["form"] = "free"
             min_width, _ = minimum_dimensions(prefs, 4096)
             _, min_height = minimum_dimensions(
-                prefs, max(min_width, candidate_width or spec["width"])
+                prefs, max(min_width, min(4096, round(candidate_width or spec["width"])))
             )
         else:
             min_width = max(80, spec["width"] * minimum_ratio)
@@ -2365,6 +2450,7 @@ class Controller(WorkspaceTools):
 
     @Slot(str, float, float, result=bool)
     def resizeWindow(self, key, width, height):
+        key = logical_widget_id(key)
         if self._saved["locked"] or not numeric(width) or not numeric(height):
             return False
         spec = next((item for item in windows(self._saved) if item["id"] == key), None)

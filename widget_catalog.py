@@ -259,6 +259,7 @@ def widget_defaults(kind):
         metric_positions={},
         dock="free",
         layer="desktop",
+        screen_mode="auto",
         screen_target="",
         precision="auto",
         temperature_unit="C",

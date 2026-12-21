@@ -7,6 +7,7 @@ Window {
     required property var spec
     property bool registered: false
     property bool resizing: false
+    readonly property string widgetId: spec.widget_id || spec.id
     property int nativeFlags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnBottomHint | Qt.WindowDoesNotAcceptFocus
     property var composition: ({material:"solid"})
     property var appearanceConfig: null
@@ -20,7 +21,7 @@ Window {
     function keyAt(xx, yy) {
         xx=xx*root.spec.width/root.width; yy=yy*root.spec.height/root.height
         const cell=root.spec.cells.find(c=>xx>=c.x&&xx<c.x+c.width&&yy>=c.y&&yy<c.y+c.height)
-        return cell?cell.key:root.spec.id
+        return cell?cell.key:root.widgetId
     }
     flags: nativeFlags
     onClosing: function(event) {
@@ -102,11 +103,14 @@ Window {
                 if(Math.hypot(point.x-pointerOrigin.x,point.y-pointerOrigin.y)<6)return
                 moving=true;dragged=true
                 stats.beginMove(root.spec.id)
-                manualMove=!root.startSystemMove()
+                manualMove=!!root.spec.screen_area || !root.startSystemMove()
             }
             if(!manualMove)return
-            root.x=Math.round(windowOrigin.x+point.x-pointerOrigin.x)
-            root.y=Math.round(windowOrigin.y+point.y-pointerOrigin.y)
+            const area=root.spec.screen_area
+            const x=Math.round(windowOrigin.x+point.x-pointerOrigin.x)
+            const y=Math.round(windowOrigin.y+point.y-pointerOrigin.y)
+            root.x=area?Math.max(area[0],Math.min(x,area[0]+area[2]-root.width)):x
+            root.y=area?Math.max(area[1],Math.min(y,area[1]+area[3]-root.height)):y
         }
         onReleased:function(mouse) {
             if(mouse.button===Qt.LeftButton) {
@@ -151,6 +155,10 @@ Window {
         width:26; height:26; z:3
         visible:!stats.saved.locked
         hoverEnabled:true; cursorShape:Qt.SizeFDiagCursor
+        preventStealing:true
+        ToolTip.visible:containsMouse && !pressed
+        ToolTip.delay:600
+        ToolTip.text:stats.tr("缩放小组件")
         property real startX:0
         property real startY:0
         property real startWidth:0
@@ -159,25 +167,32 @@ Window {
         onPressed:function(mouse) {
             const point=mapToGlobal(mouse.x,mouse.y)
             startX=point.x;startY=point.y;startWidth=root.width;startHeight=root.height
-            limits=stats.resizeLimits(root.spec.id);root.resizing=true
+            limits=stats.resizeLimits(root.widgetId)
         }
         onPositionChanged:function(mouse) {
-            if(!pressed)return
+            if(!pressed || stats.saved.locked)return
             const point=mapToGlobal(mouse.x,mouse.y)
-            const candidateWidth=startWidth+point.x-startX
-            limits=stats.resizeLimits(root.spec.id,candidateWidth)
+            if(!root.resizing && Math.hypot(point.x-startX,point.y-startY)<3)return
+            root.resizing=true
+            const candidateWidth=Math.round(startWidth+point.x-startX)
+            limits=stats.resizeLimits(root.widgetId,candidateWidth)
             root.width=Math.round(Math.max(limits.min_width || 80,Math.min(limits.max_width || 4096,candidateWidth)))
             root.height=Math.round(Math.max(limits.min_height || 32,Math.min(limits.max_height || 2160,startHeight+point.y-startY)))
         }
         onReleased: {
-            const accepted=stats.resizeWindow(root.spec.id,root.width,root.height)
+            if(!root.resizing)return
+            const changed=root.width!==startWidth || root.height!==startHeight
+            const accepted=changed && stats.resizeWindow(root.widgetId,root.width,root.height)
             root.resizing=false
             if(!accepted) {root.width=root.spec.width;root.height=root.spec.height}
         }
         onCanceled: {root.resizing=false;root.width=root.spec.width;root.height=root.spec.height}
         Canvas {
             anchors.right:parent.right;anchors.bottom:parent.bottom;anchors.margins:7;width:12;height:12
-            opacity:resizeHandle.containsMouse || resizeHandle.pressed || moveArea.containsMouse ? .65 : .18
+            opacity:resizeHandle.containsMouse || resizeHandle.pressed ? 1 : moveArea.containsMouse ? .72 : .24
+            scale:resizeHandle.pressed ? .92 : resizeHandle.containsMouse ? 1.15 : 1
+            Behavior on opacity {enabled:stats.motionEnabled;NumberAnimation {duration:110}}
+            Behavior on scale {enabled:stats.motionEnabled;NumberAnimation {duration:180;easing.type:Easing.OutBack}}
             onPaint: {
                 let ctx=getContext("2d")
                 ctx.clearRect(0,0,width,height);ctx.strokeStyle=stats.saved.theme==="dark"?"#d9e4f2":"#65768b";ctx.lineWidth=1.2

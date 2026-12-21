@@ -24,7 +24,8 @@ Item {
     readonly property real workWidth:Math.min(centerWidth,1080)
     readonly property real contentInset:Math.round((centerWidth-workWidth)/2)+gutters
     readonly property int gutters:centerWidth<730?20:40
-    readonly property string currentPreset:prefs.form==="bar"?"horizontal":prefs.layout_mode==="vertical"?"vertical":"card"
+    readonly property string currentPreset:prefs.form==="bar" || prefs.layout_mode==="horizontal"?"horizontal":
+        prefs.layout_mode==="vertical"?"vertical":canvas.manual || prefs.layout_mode==="grid"?"":"card"
     property string section:"style"
     property string workspaceTab:"contents"
     function openTab(name) {
@@ -176,13 +177,13 @@ Item {
             OptionTabs {
                 objectName:"widgetLayoutPresets";layoutSymbols:root.split
                 Layout.fillWidth:root.split;Layout.minimumWidth:145;Layout.preferredWidth:Math.min(implicitWidth,Math.max(145,parent.width-236))
-                options:[{id:"card",label:ui.t("卡片"),objectName:"layoutPreset_card"},
+                options:[{id:"card",label:ui.t("自动"),objectName:"layoutPreset_card"},
                          {id:"horizontal",label:ui.t("横排"),objectName:"layoutPreset_horizontal"},
                          {id:"vertical",label:ui.t("竖排"),objectName:"layoutPreset_vertical"}]
                 value:root.currentPreset
                 onPicked:name=>{
                     canvas.cancelDrag()
-                    stats.applyLayoutPreset(root.selectedKey,name)
+                    stats.applyLayoutPreset(root.selectedKey,name==="card"?"auto":name)
                     canvas.zoom=0
                     root.expandedCanvas=false
                     workspace.contentItem.contentY=0
@@ -243,6 +244,7 @@ Item {
                     x:root.split?parent.width-root.gutters-width:root.gutters
                     y:root.split && root.workspaceTab==="contents"?56:0
                     height:root.split?stage.height-2*y:implicitHeight
+                    displayHost:displaySlot.active?displaySlot:null
                     widgetKey:root.selectedKey;canvas:canvas;inlineMode:true;separatePreview:root.split
                     pageMode:root.workspaceTab;active:root.active && !root.resizing;section:root.section
                     onSelectSection:selected=>root.section=selected
@@ -264,7 +266,13 @@ Item {
                         radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
                     }
                     readonly property bool withTrend:root.split && splitHeight>=378
-                    readonly property real previewHeight:withTrend?Math.max(168,Math.min(220,Math.round(splitHeight*.44))):splitHeight-132
+                    // Keep the display picker below the preview on short laptop
+                    // screens. Only stack it in the form when the preview would
+                    // drop below 140 logical pixels.
+                    readonly property bool showDisplays:withTrend && root.workspaceTab==="more" && splitHeight>=408
+                    readonly property real preferredHeight:Math.max(168,Math.min(220,Math.round(splitHeight*.44)))
+                    readonly property real previewHeight:showDisplays?Math.min(preferredHeight,splitHeight-268):
+                        withTrend?preferredHeight:splitHeight-132
                     readonly property real fit:Math.min(1.5,Math.floor(canvas.fitScale*100)/100)
                     property real zoomLimit:1
                     RowLayout {
@@ -281,7 +289,7 @@ Item {
                             onClicked:stage.zoomLimit=Math.max(.5,Math.ceil(canvas.viewScale*4-1)/4)
                         }
                         ActionButton {
-                            objectName:"widgetPreviewReset";text:Math.round(canvas.viewScale*100)+"%"
+                            objectName:"widgetPreviewReset";text:Math.round(canvas.paintScale*100)+"%"
                             quiet:true;implicitWidth:62;implicitHeight:30;leftPadding:4;rightPadding:4;font.pixelSize:12
                             Accessible.name:ui.t("实际大小");Accessible.description:text
                             ToolTip.visible:hovered;ToolTip.delay:550;ToolTip.text:ui.t("只改变预览大小，桌面组件的尺寸保持不变。")
@@ -303,9 +311,15 @@ Item {
                         height:root.split?stage.previewHeight:canvas.height-8
                     }
                     Item {
+                        id:displaySlot
+                        readonly property bool active:stage.showDisplays
+                        x:trend.x;y:trend.y;width:trend.width;height:trend.height
+                        visible:active
+                    }
+                    Item {
                         id:trend
                         objectName:"widgetSelectedTrend"
-                        visible:stage.withTrend
+                        visible:stage.withTrend && !displaySlot.active
                         x:16;y:wall.y+wall.height+14;width:parent.width-32;height:Math.max(0,parent.height-y-68)
                         readonly property string metric:canvas.selectedMetric || canvas.contents[0] || ""
                         readonly property var info:{const draft=root.config;return metric?stats.metricInfoFor(root.selectedKey,metric):({})}
@@ -372,8 +386,14 @@ Item {
                     RowLayout {
                         visible:root.split;x:16;y:stage.height-56;width:parent.width-32;height:56
                         Text {
-                            Layout.fillWidth:true;text:Math.round(canvas.designWidth)+" × "+Math.round(canvas.designHeight)+" px"
-                            color:ui.secondary;font.family:ui.fontFamily;font.pixelSize:12;elide:Text.ElideRight
+                            objectName:"widgetSizeStatus"
+                            Layout.fillWidth:true;Layout.minimumWidth:0
+                            text:canvas.sizeLabel+(canvas.gridLabel?"   ·   "+canvas.gridLabel:"")
+                            color:canvas.widgetResizing?ui.accent:ui.secondary
+                            font.family:ui.fontFamily;font.pixelSize:12;elide:Text.ElideRight
+                            font.features:{"tnum":1}
+                            HoverHandler {id:sizeHover}
+                            ToolTip.visible:truncated && sizeHover.hovered;ToolTip.text:text
                         }
                         ActionButton {
                             objectName:"widgetEditLayout";text:ui.t("调整布局");quiet:true;implicitHeight:34
@@ -391,10 +411,20 @@ Item {
                     active:root.active && (root.split || root.workspaceTab!=="more")
                     resizing:root.resizing
                     enabled:root.expandedCanvas
+                    previewResizable:root.active && !root.resizing && !root.expandedCanvas && root.workspaceTab!=="more"
                     onExpandRequested:{root.workspaceTab="contents";root.expandedCanvas=true}
                     onWidgetResizingChanged:if(widgetResizing)root.gestureCompact=root.compactEligible
                 }
-                Text {id:previewCaption;visible:!root.expandedCanvas && !root.split;x:canvas.x;y:canvas.height;width:canvas.width;height:26;text:ui.t("预览")+" · "+Math.round(canvas.viewScale*100)+"%";horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter;font.family:ui.fontFamily;font.pixelSize:ui.metaSize;color:ui.muted}
+                Text {
+                    id:previewCaption;objectName:"widgetCompactSizeStatus"
+                    visible:!root.expandedCanvas && !root.split
+                    x:canvas.x;y:canvas.height;width:canvas.width;height:26
+                    text:canvas.widgetResizing?canvas.sizeLabel+(canvas.gridLabel?" · "+canvas.gridLabel:"")
+                        :canvas.sizeLabel+" · "+Math.round(canvas.viewScale*100)+"%"
+                    horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter
+                    font.family:ui.fontFamily;font.pixelSize:ui.metaSize;font.features:{"tnum":1}
+                    color:canvas.widgetResizing?ui.accent:ui.secondary;elide:Text.ElideRight
+                }
                 RowLayout {
                     id:canvasTools;objectName:"canvasTools";x:0;y:canvas.height+8;width:parent.width;height:visible?30:0;spacing:8;visible:root.expandedCanvas
                     IconButton {objectName:"undoDraftButton";symbol:"undo";label:ui.t("撤销");enabled:stats.canUndoDraft;onClicked:{canvas.cancelDrag();stats.undoDraft()}}

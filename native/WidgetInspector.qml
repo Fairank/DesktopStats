@@ -9,6 +9,7 @@ Item {
     required property var canvas
     property bool inlineMode:false
     property bool separatePreview:false
+    property Item displayHost:null
     property string pageMode:"contents"
     property bool active:visible
     property bool devicesOpen:true
@@ -27,7 +28,7 @@ Item {
     signal selectSection(string section)
     readonly property var prefs:root.config.widgets[widgetKey] || ({})
     readonly property bool glassSkin:["glass","frost","tint"].includes(root.prefs.skin || root.config.skin)
-    readonly property var dimensions:root.canvas.dimensions
+    readonly property var dimensions:root.canvas.widgetResizing?root.canvas.geometry:root.canvas.dimensions
     readonly property bool percentFirst:{const draft=root.config;const ids=root.canvas.contents;return !!ids.length && stats.metricInfoFor(widgetKey,ids[0]).unit==="%"}
     property var health:({})
     property bool advanced:false
@@ -356,6 +357,16 @@ Item {
                 ColumnLayout {
                     visible:root.inlineMode?root.pageMode==="more" && root.positionOpen:root.section==="position"
                     Layout.fillWidth:true;Layout.leftMargin:16;Layout.rightMargin:16;Layout.bottomMargin:12;spacing:0
+                    Item {
+                        id:displayInline
+                        Layout.fillWidth:true;implicitHeight:displayOptions.implicitHeight+8
+                        visible:!root.displayHost
+                        WidgetDisplays {
+                            id:displayOptions
+                            parent:root.displayHost || displayInline
+                            width:parent.width;widgetKey:root.widgetKey
+                        }
+                    }
                     ControlRow {
                         label:ui.t("放置方式")
                         Choice {
@@ -373,14 +384,6 @@ Item {
                             ToolTip.text:layerNote.text;ToolTip.delay:500
                             model:[{id:"desktop",label:ui.t("仅在桌面")},{id:"pinned",label:ui.t("始终置顶")}]
                             value:root.prefs.layer || "desktop";onPicked:selected=>stats.changeWidget(root.widgetKey,"layer",selected)
-                        }
-                    }
-                    ControlRow {
-                        visible:root.prefs.dock==="top";label:ui.t("显示器")
-                        Choice {
-                            objectName:"widgetScreen";Layout.fillWidth:true;Layout.minimumWidth:0;Accessible.name:ui.t("显示器")
-                            model:stats.screenChoices;value:root.prefs.screen_target || ""
-                            onPicked:selected=>stats.changeWidget(root.widgetKey,"screen_target",selected)
                         }
                     }
                     Text {

@@ -31,7 +31,7 @@ OptionTabs.qml PanelStylePicker.qml PressFeedback.qml Preview.qml QuickFind.qml 
 Settings.qml SettingsGroup.qml SkinPicker.qml Theme.qml Toggle.qml TopBar.qml
 TopBarDetails.qml TopBarItemInspector.qml TopBarMetricContent.qml TopBarGroupContent.qml TopBarChrome.qml ProcessUsageCard.qml
 TopBarPreviewStrip.qml TopBarSettings.qml ValueSlider.qml WidgetEditor.qml
-WidgetInspector.qml WidgetPreview.qml WindowChrome.qml
+WidgetDisplays.qml WidgetInspector.qml WidgetPreview.qml WindowChrome.qml
 """.split()
 _LUCIDE = """
 activity arrow-down-to-line arrow-down-up arrow-up-from-line audio-lines battery

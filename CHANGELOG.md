@@ -1,5 +1,12 @@
 # Changes
 
+## 0.26.0-preview.38
+
+- Drag a widget’s edges or corner in the preview. See its size and grid update, press Esc to cancel or undo the change after release.
+- Fit text, values and units to the available space. Automatic layout uses both width and height. Fixed and manual layouts stay available.
+- Choose a specific display, follow the primary display or mirror a widget on all displays. Copies share settings and remember separate positions.
+- Keep a selected display’s assignment while disconnected and restore it on reconnection. Preserve existing saved monitor names.
+
 ## 0.26.0-preview.37
 
 - Preview widgets at actual size when space permits. Use the zoom controls without resizing the desktop widget.

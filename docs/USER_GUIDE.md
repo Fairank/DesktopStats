@@ -1,5 +1,13 @@
 # Desktop Stats for Windows
 
+## 0.26.0-preview.38
+
+In **Widgets → Contents**, choose **Automatic**. Drag the right edge, bottom edge or blue corner of the widget in the preview. The size and row count update as you drag. Four readings can form a two-by-two grid, a single wide row or a narrow column. Press Esc to cancel. Release to update the draft and apply it to the desktop when ready. The zoom controls change the preview scale only. A fixed row, column or manual layout keeps its arrangement until you select Automatic.
+
+On the unlocked desktop, drag the lower right corner of the widget to resize and save directly. The existing arrangement setting still controls whether the other widgets move after resizing.
+
+In **Position & devices**, click a monitor to keep the widget there. Choose **Primary display** to follow the system setting, **Automatic** to follow a drag, or **All displays** for one copy per screen. Copies share content and size. You can move them separately. If a specific display disconnects, the widget stays on the primary display until it reconnects. A widget with a display assignment appears outside a combined panel. For different content on each display, duplicate a widget and assign the two widgets separately.
+
 ## 0.26.0-preview.37
 
 Under **Widgets → Contents**, the preview starts at 100% and scales down if needed. Use the minus and plus buttons to zoom. Click the percentage to reset. Only the width and height fields or resizing in **Edit layout** change the actual size.

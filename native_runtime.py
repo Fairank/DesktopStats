@@ -7,14 +7,14 @@ import math
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QPoint, Qt, QTimer, QUrl, QVariantAnimation
+from PySide6.QtCore import QObject, QPoint, QRect, Qt, QTimer, QUrl, QVariantAnimation
 from PySide6.QtGui import QActionGroup, QCursor, QIcon, QWindow
 from PySide6.QtNetwork import QLocalServer
 from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent, qmlRegisterType
 from PySide6.QtWidgets import QSystemTrayIcon
 
 from appearance_preview import project_appearance, project_top_bar_appearance
-from desktop_placement import desktop_plan
+from desktop_placement import desktop_plan, distinguish_screens, rebase_mirrors
 from localization import best_language, translate
 from magnet_layout import contained, separated, settle
 from material_policy import render_policy
@@ -28,6 +28,7 @@ from native_ipc import name
 from native_layout import (
     LayoutCapacityError,
     fit,
+    logical_widget_id,
     read_positions,
     write_positions,
 )
@@ -411,6 +412,7 @@ class Runtime(QObject):
             old.deleteLater()
 
     def build_widget_menu(self, key):
+        key = logical_widget_id(key)
         config = self.controller._saved
         menu = QMenu(theme=config["theme"], language=config["language"])
         menu.setObjectName("widgetContextMenu")
@@ -555,7 +557,7 @@ class Runtime(QObject):
 
         def commit():
             if not self.shutting_down and self.widgets.get(key) is window:
-                self.controller.hideWindow(key)
+                self.controller.hideWindow(logical_widget_id(key))
 
         QTimer.singleShot(0, commit)
 
@@ -900,9 +902,12 @@ class Runtime(QObject):
         for key in list(self.motion):
             self.cancel_motion(key)
         self.drag_origins.clear()
-        screen = self.app.primaryScreen().availableGeometry()
+        primary = self.app.primaryScreen()
         screens = self.screen_inventory()
-        self.controller.set_preview_area(screen.width(), screen.height())
+        if primary is not None:
+            screen = primary.availableGeometry()
+            self.controller.set_preview_area(screen.width(), screen.height())
+        rebase_mirrors(self.positions, distinguish_screens(screens))
         self.controller.set_screen_inventory(screens, self.positions)
         try:
             specs, points = desktop_plan(config, screens, self.positions, bool(rearrange))
@@ -910,13 +915,13 @@ class Runtime(QObject):
             self.controller.set_status("桌面空间不足，请减少显示的组件或调整布局。")
             return
         self._spec_by_id = {spec["id"]: spec for spec in specs}
-        self._planned_points = points
         for spec in specs:
             spec["material_policy"] = render_policy(config, spec)
         active = {spec["id"] for spec in specs}
         for key in list(self.widgets):
             if key not in active:
                 window = self.widgets.pop(key)
+                window.setProperty("registered", False)
                 window.hide()
                 material = self.widget_materials.pop(key, None)
                 if material:
@@ -925,6 +930,7 @@ class Runtime(QObject):
                 self._widget_appearance_config.pop(key, None)
                 self._widget_native_options.pop(key, None)
                 self._widget_mask_states.pop(key, None)
+                self._widget_mask_pending.discard(key)
                 if self.frame_bridge:
                     self.frame_bridge.unregister(window)
                 window.deleteLater()
@@ -983,7 +989,10 @@ class Runtime(QObject):
             window.resize(spec["width"], spec["height"])
             self._widget_appearance_config[key] = config
             self.ensure_widget_material(key, window)
-        self.arrange(specs, rearrange)
+        # The inventory can change between callbacks. Use the same plan that
+        # created the windows, including each display's fitted dimensions.
+        self.arrange(specs, rearrange, planned=points)
+        self.controller.set_screen_inventory(screens, self.positions)
         for key, window in self.widgets.items():
             window.show()
             spec = window.property("spec")
@@ -998,17 +1007,19 @@ class Runtime(QObject):
         self.refresh_appearance()
         self.update_menu()
 
-    def arrange(self, specs, rearrange):
+    def arrange(self, specs, rearrange, *, planned=None):
         if not specs:
             return
-        rectangles = [item.availableGeometry() for item in self.app.screens()]
-        config = self.controller._saved
-        _, planned = desktop_plan(config, self.screen_inventory(), self.positions, bool(rearrange))
+        if planned is None:
+            _, planned = desktop_plan(
+                self.controller._saved, self.screen_inventory(), self.positions, bool(rearrange)
+            )
         for spec in specs:
             x, y = planned[spec["id"]]
-            x, y = fit(x, y, spec["width"], spec["height"], rectangles)
             self.widgets[spec["id"]].setPosition(x, y)
-            self.positions[spec["id"]] = [x, y]
+            self.positions[spec.get("position_id", spec["id"])] = [x, y]
+            if spec.get("position_origin"):
+                self.positions[spec["position_origin"]] = spec["screen_area"][:2]
         self.position_timer.start()
 
     def cancel_motion(self, key, finish=False):
@@ -1023,14 +1034,15 @@ class Runtime(QObject):
         if window:
             if target is not None:
                 window.setPosition(*target)
-                self.positions[key] = list(target)
+                spec = getattr(self, "_spec_by_id", {}).get(key, {})
+                self.positions[spec.get("position_id", key)] = list(target)
             window.setProperty("registered", True)
 
     def begin_move(self, key):
         if self.shutting_down or key not in self.widgets or self.controller._saved["locked"]:
             return
         if getattr(self, "_spec_by_id", {}).get(key, {}).get("dock") == "top":
-            if not self.controller.quickWidget(key, "dock", "free"):
+            if not self.controller.quickWidget(logical_widget_id(key), "dock", "free"):
                 return
             if key not in self.widgets:
                 return
@@ -1047,14 +1059,15 @@ class Runtime(QObject):
             return
         window = self.widgets[key]
         config = self.controller._saved
-        areas = [
-            (r.x(), r.y(), r.width(), r.height())
-            for r in (s.availableGeometry() for s in self.app.screens())
-        ]
+        spec = getattr(self, "_spec_by_id", {}).get(key, {})
+        fixed = spec.get("screen_area")
+        rectangles = [QRect(*fixed)] if fixed else [s.availableGeometry() for s in self.app.screens()]
+        areas = [(r.x(), r.y(), r.width(), r.height()) for r in rectangles]
         others = [
             (w.x(), w.y(), w.width(), w.height())
             for other, w in self.widgets.items()
             if other != key and w.isVisible()
+            and (not fixed or rectangles[0].contains(w.x() + w.width() // 2, w.y() + w.height() // 2))
         ]
         if not config["magnet_enabled"]:
             x, y = fit(
@@ -1062,7 +1075,7 @@ class Runtime(QObject):
                 window.y(),
                 window.width(),
                 window.height(),
-                [s.availableGeometry() for s in self.app.screens()],
+                rectangles,
             )
             window.setPosition(x, y)
             self.position(key, x, y)
@@ -1127,8 +1140,16 @@ class Runtime(QObject):
 
     def position(self, key, x, y):
         if key in self.widgets and not self.shutting_down:
-            self.positions[key] = [x, y]
-            self.controller.update_preview_position(key, x, y)
+            spec = getattr(self, "_spec_by_id", {}).get(key, {})
+            area = spec.get("screen_area")
+            # Ignore transient moves to another monitor (including Windows'
+            # relocation of windows when a monitor goes away). end_move will
+            # record a bounded drag, and unplug must keep the previous point.
+            if area and not contained((x, y, spec["width"], spec["height"]), [area]):
+                return
+            position_id = spec.get("position_id", key)
+            self.positions[position_id] = [x, y]
+            self.controller.update_preview_position(position_id, x, y)
             self.position_timer.start()
 
     def save_positions(self):

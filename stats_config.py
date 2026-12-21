@@ -231,6 +231,7 @@ def validate(value):
             ("form", ("square", "wide", "free", "bar")),
             ("layout_mode", ("auto", "horizontal", "vertical", "grid", "manual")),
             ("dock", ("free", "top")),
+            ("screen_mode", ("auto", "primary", "selected", "all")),
             ("layer", ("desktop", "pinned")),
             ("precision", ("auto", "0", "1", "2")),
             ("temperature_unit", ("C", "F")),
@@ -287,7 +288,13 @@ def validate(value):
             or any(unicodedata.category(ch).startswith("C") for ch in screen)
         ):
             raise ValueError("不支持的显示器")
-        prefs["screen_target"] = screen
+        # Older layouts stored only a monitor name. Preserve their pin even
+        # when the display is temporarily disconnected.
+        if screen and prefs["screen_mode"] == "auto":
+            prefs["screen_mode"] = "selected"
+        if prefs["screen_mode"] == "selected" and not screen.strip():
+            raise ValueError("不支持的显示器")
+        prefs["screen_target"] = screen if prefs["screen_mode"] == "selected" else ""
         for field in ("network_target", "disk_target", "volume_target", "gpu_target", "storage_target"):
             target = source.get(field, prefs[field])
             if (

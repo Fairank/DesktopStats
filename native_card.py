@@ -283,31 +283,17 @@ class HardwareCard(QQuickPaintedItem):
                 elif reading.mode == "row":
                     draw.responsive_row(labels, value, unit, box, reading.size)
                 elif reading.mode == "ring":
-                    if draw.label_width(labels, 9) > layout.ring.width * 0.76:
-                        diameter = min(32, box.height - 4)
-                        draw.arc(
-                            Box(box.x, box.y + (box.height - diameter) / 2, diameter, diameter),
-                            metric_value(data, metric, prefs),
-                            metric_info(metric, prefs)["maximum"],
-                        )
-                        draw.responsive_stack(
-                            labels,
-                            value,
-                            unit,
-                            Box(box.x + diameter + 8, box.y, box.width - diameter - 8, box.height),
-                            min(28, reading.size),
-                        )
-                    else:
-                        draw.ring(
-                            value,
-                            unit,
-                            labels,
-                            metric_value(data, metric, prefs),
-                            box,
-                            min(28, reading.size),
-                            metric_info(metric, prefs)["maximum"],
-                            layout.ring,
-                        )
+                    draw.ring(
+                        value,
+                        unit,
+                        labels,
+                        metric_value(data, metric, prefs),
+                        box,
+                        min(28, reading.size),
+                        metric_info(metric, prefs)["maximum"],
+                        layout.ring,
+                        responsive=True,
+                    )
                 else:
                     draw.responsive_stack(labels, value, unit, box, reading.size)
             if layout.chart:
@@ -566,44 +552,64 @@ class _CardPainter:
         ink = metrics.tightBoundingRect(text)
         return max(metrics.horizontalAdvance(text), ink.right()) - min(0, ink.left())
 
-    def responsive_label(self, options, box, size, align=Qt.AlignmentFlag.AlignLeft):
-        """Short visible label only; metricLabelAt retains the complete name."""
+    def _responsive_caption(self, options, width, preferred):
+        """Measure a full caption, then a short caption, before eliding a channel name."""
         if isinstance(options, str):
             options = (options,)
-        metrics = QFontMetricsF(self.font(max(size, self.label_min)))
-        selected = next(
-            (text for text in options if self.text_width(metrics, text) <= box.width), options[-1]
-        )
-        self.label(selected, box, size, elide=True, align=align)
+        for text in options:
+            for size in range(max(self.label_min, round(preferred)), self.label_min - 1, -1):
+                metrics = QFontMetricsF(self.font(size))
+                advance = self.text_width(metrics, text)
+                if advance <= width:
+                    return text, size, advance
+        return options[-1], self.label_min, advance
+
+    def _paint_caption(self, caption, box, align=Qt.AlignmentFlag.AlignLeft):
+        text, size, width = caption
+        # Keep compact sensor names intact on the smallest two-column cards.
+        # Very long user-provided names remain available via metricLabelAt.
+        if box.width < width <= 1.45 * box.width:
+            self.painter.save()
+            self.painter.translate(box.x, box.y)
+            self.painter.scale(box.width / width, 1)
+            self.label(text, Box(0, 0, width, box.height), size, elide=False, align=align)
+            self.painter.restore()
+        else:
+            self.label(text, box, size, align=align)
 
     def responsive_stack(self, labels, value, unit, box, size, align=Qt.AlignmentFlag.AlignLeft):
-        label_size = 10 if box.height <= 60 else 11
-        label_height = QFontMetricsF(self.font(label_size)).height()
-        available = max(12, box.height - label_height - 2)
-        measured = self.measure(value, unit, box.width, available, size)
-        total = label_height + 2 + measured["height"]
+        preferred = min(16, box.height * 0.2, box.width * 0.16)
+        caption = self._responsive_caption(labels, box.width, preferred)
+        label_height = QFontMetricsF(self.font(caption[1])).height()
+        gap = min(6, max(2, box.height * 0.05))
+        available = max(12, box.height - label_height - gap)
+        measured = self.measure(value, unit, box.width, available, size, condense=True)
+        total = label_height + gap + measured["height"]
         y = box.y + max(0, (box.height - total) / 2)
-        self.responsive_label(labels, Box(box.x, y, box.width, label_height), label_size, align)
-        self.readout(
-            value,
-            unit,
-            Box(box.x, y + label_height + 2, box.width, measured["height"]),
-            size,
-            align=align,
-            measured=measured,
-        )
+        self._paint_caption(caption, Box(box.x, y, box.width, label_height), align)
+        line = Box(box.x, y + label_height + gap, box.width, measured["height"])
+        if measured["width"] > box.width:
+            # Scale only the line that still exceeds its cell after font fitting.
+            self.painter.save()
+            self.painter.translate(line.x, line.y)
+            self.painter.scale(box.width / measured["width"], 1)
+            fitted = Box(0, 0, measured["width"], line.height)
+            self.readout(value, unit, fitted, size, align=align, measured=measured)
+            self.painter.restore()
+        else:
+            self.readout(value, unit, line, size, align=align, measured=measured)
 
     def compact(self, labels, value, unit, box, size):
-        # Fixed logical text sizes: flattening a panel never flattens its font.
         self.responsive_stack(labels, value, unit, box, size, Qt.AlignmentFlag.AlignHCenter)
 
     def responsive_row(self, labels, value, unit, box, size):
         measured = self.measure(value, unit, box.width * 0.56, box.height, size)
         label_width = box.width - measured["width"] - 10
-        if self.label_width(labels, 11) > label_width and box.height >= 40:
-            self.responsive_stack(labels, value, unit, box, size)
+        if measured["value"] != value or self.label_width(labels, 10) > label_width:
+            self.responsive_stack(labels, value, unit, box, size, Qt.AlignmentFlag.AlignHCenter)
             return
-        self.responsive_label(labels, Box(box.x, box.y, max(1, label_width), box.height), 11)
+        caption = self._responsive_caption(labels, label_width, min(16, box.height * 0.24))
+        self._paint_caption(caption, Box(box.x, box.y, label_width, box.height))
         self.readout(
             value,
             unit,
@@ -625,7 +631,7 @@ class _CardPainter:
             mantissa = mantissa.rstrip("0").rstrip(".") if "." in mantissa else mantissa
             yield mantissa + "e" + str(int(exponent))
 
-    def measure(self, value, unit, width, height, size):
+    def measure(self, value, unit, width, height, size, *, condense=False):
         unit = unit if value != "—" else ""
         initial = max(self.number_min, min(size, height * 0.86))
         minimum = min(initial, self.number_min)
@@ -664,7 +670,12 @@ class _CardPainter:
                 )
                 if selected["width"] <= width + 0.01 and selected["height"] <= height + 0.5:
                     return selected
-                current -= 1
+                if current == minimum:
+                    # Prefer a slightly condensed exact reading to rounded notation.
+                    if condense and selected["width"] <= 1.4 * width:
+                        return selected
+                    break
+                current = max(minimum, current - 1)
         return selected
 
     def readout(self, value, unit, box, size, align=Qt.AlignmentFlag.AlignLeft, measured=None):
@@ -765,7 +776,7 @@ class _CardPainter:
             painter.drawArc(rect, 90 * 16, -round(min(1, max(0, current / maximum)) * 360 * 16))
         painter.restore()
 
-    def ring(self, value, unit, label, current, space, size, maximum, box):
+    def ring(self, value, unit, label, current, space, size, maximum, box, *, responsive=False):
         inner_width = box.width * 0.80
         number_height = box.height * 0.40
         number_box = Box(
@@ -779,14 +790,24 @@ class _CardPainter:
             measured["width"] > number_box.width + 0.01
             or measured["height"] > number_box.height + 0.5
             or self.label_width(label, 9) > box.width * 0.76 + 0.01
+            or (responsive and measured["value"] != value)
         ):
             diameter = min(32, space.height - 4)
+            if responsive and space.width < 128:
+                # Put the gauge above narrow cells so the reading gets their entire width.
+                x = space.x + (space.width - diameter) / 2
+                self.arc(Box(x, space.y, diameter, diameter), current, maximum)
+                inset = diameter + 4
+                text = Box(space.x, space.y + inset, space.width, space.height - inset)
+                self.compact(label, value, unit, text, size)
+                return
             self.arc(
                 Box(space.x, space.y + (space.height - diameter) / 2, diameter, diameter),
                 current,
                 maximum,
             )
-            self.stack(
+            stack = self.responsive_stack if responsive else self.stack
+            stack(
                 label,
                 value,
                 unit,

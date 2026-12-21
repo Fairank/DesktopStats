@@ -12,8 +12,8 @@ Item {
     property bool previewReady:false
     readonly property bool historyNeeded:prefs.chart!==false
     function refreshPreview(){if(previewReady && active && !resizing){previewReadings=stats.readings;previewHistory=historyNeeded?stats.history:[]}}
-    onActiveChanged:refreshPreview()
-    onResizingChanged:refreshPreview()
+    onActiveChanged:{if(!active && widgetResizing)cancelDrag();refreshPreview()}
+    onResizingChanged:{if(resizing && widgetResizing)cancelDrag();refreshPreview()}
     onHistoryNeededChanged:refreshPreview()
     Component.onCompleted:{previewReady=true;refreshPreview()}
     Connections {target:stats;enabled:root.active && !root.resizing;function onDataChanged(){root.refreshPreview()}}
@@ -22,12 +22,18 @@ Item {
     readonly property var dimensions:{const draft=root.config;return stats.widgetDimensions(widgetKey)}
     readonly property bool coatingAllowed:stats.coatingAllowed
     property point temporarySize:Qt.point(0,0)
-    property real gestureViewportHeight:0
+    property bool previewResizable:false
+    property var sizeGesture:null
+    readonly property bool widgetResizing:sizeGesture!==null
+    readonly property real gestureViewportHeight:widgetResizing?sizeGesture.height:0
     readonly property real requestedWidth:temporarySize.x || dimensions.width || 168
     readonly property real requestedHeight:temporarySize.y || dimensions.height || 168
     readonly property var geometry:{const draft=root.config;const size=temporarySize;return stats.widgetContentLayout(widgetKey,size.x || dimensions.width || 168,size.y || dimensions.height || 168)}
     readonly property real designWidth:geometry.width || requestedWidth
     readonly property real designHeight:geometry.height || requestedHeight
+    readonly property string sizeLabel:Math.round(designWidth)+" × "+Math.round(designHeight)+" px"
+    readonly property string gridLabel:geometry.rows && geometry.columns && contents.length>1 && !manual
+        ? ui.t("%1 行 × %2 列").arg(geometry.rows).arg(geometry.columns) : ""
     readonly property var body:geometry.body || ({x:0,y:0,width:1,height:1})
     readonly property var readings:geometry.readings || []
     readonly property bool manual:prefs.layout_mode==="manual"
@@ -41,6 +47,9 @@ Item {
     readonly property real fitScale:Math.max(.01,Math.min(3,(viewport.width-fitInset)/Math.max(1,designWidth),(viewport.height-fitInset)/Math.max(1,designHeight)))
     property real frozenScale:0
     readonly property real viewScale:frozenScale>0?frozenScale:enabled && zoom>0?zoom:Math.min(enabled?1:previewLimit,fitScale)
+    // Pointer deltas always use the zoom at mouse-down. Fit only the painted
+    // preview when the live rectangle outgrows its fixed preview area.
+    readonly property real paintScale:widgetResizing && !enabled?Math.min(frozenScale,fitScale):viewScale
     property var ghost:null
     property var ghostPositions:null
     property var assist:({valid:true,guides:[]})
@@ -50,9 +59,6 @@ Item {
     property bool moved:false
     property bool resizeDrag:false
     property int dropIndex:-1
-    property bool widgetResizing:false
-    property real resizePlaneX:0
-    property real resizePlaneY:0
     property string notice:""
     readonly property var selectedMeta:{const draft=root.config;return selectedMetric?stats.metricInfoFor(widgetKey,selectedMetric):({})}
     readonly property var selectedRect:rectFor(selectedMetric)
@@ -77,7 +83,46 @@ for(const id of contents){const box=rectFor(id);if(box)map[id]=box}return map}
         else {selectedMetric=id;selectedIds=[id]}
         selectionEdited()
     }
-    function cancelDrag(){const active=!!ghost || widgetResizing;ghost=null;ghostPositions=null;dragOrigin=null;assist=({valid:true,guides:[]});swapTarget="";dropIndex=-1;moved=false;temporarySize=Qt.point(0,0);widgetResizing=false;frozenScale=0;return active}
+    function cancelDrag(){
+        const handled=!!ghost || widgetResizing
+        ghost=null;ghostPositions=null;dragOrigin=null;assist=({valid:true,guides:[]})
+        swapTarget="";dropIndex=-1;moved=false
+        temporarySize=Qt.point(0,0);sizeGesture=null;frozenScale=0
+        return handled
+    }
+    function startSize(point,changeWidth,changeHeight){
+        viewport.cancelFlick()
+        frozenScale=viewScale
+        sizeGesture={
+            key:widgetKey,origin:point,changeWidth,changeHeight,
+            initialWidth:designWidth,initialHeight:designHeight,
+            x:plane.x,y:plane.y,height:root.height,
+            contentWidth:viewport.contentWidth,contentHeight:viewport.contentHeight
+        }
+        notice=""
+    }
+    function moveSize(point){
+        const start=sizeGesture
+        if(!start)return
+        const dx=start.changeWidth?point.x-start.origin.x:0
+        const dy=start.changeHeight?point.y-start.origin.y:0
+        if(Math.hypot(dx,dy)<3){temporarySize=Qt.point(0,0);return}
+        // Let the layout engine compute the new minimum after wrapping. The
+        // previous minimum height can be too large when a column becomes a row.
+        temporarySize=Qt.point(
+            Math.max(80,Math.min(4096,Math.round(start.initialWidth+dx/frozenScale))),
+            Math.max(32,Math.min(2160,Math.round(start.initialHeight+dy/frozenScale))))
+    }
+    function endSize(point){
+        const start=sizeGesture
+        if(!start)return
+        moveSize(point)
+        const w=Math.round(designWidth),h=Math.round(designHeight)
+        const changed=w!==Math.round(start.initialWidth) || h!==Math.round(start.initialHeight)
+        cancelDrag()
+        if(changed && start.key===widgetKey && !stats.setWidgetDimensions(widgetKey,w,h))
+            notice=ui.t("尺寸未更改，请检查输入范围与布局。")
+    }
     function centerView(){viewport.contentX=Math.max(0,(viewport.contentWidth-viewport.width)/2);viewport.contentY=Math.max(0,(viewport.contentHeight-viewport.height)/2)}
     function fitView(){expandRequested();Qt.callLater(()=>{zoom=fitScale;centerView()})}
     function setZoom(value){zoom=Math.max(.05,Math.min(4,value));Qt.callLater(()=>ensureVisible(selectedMetric))}
@@ -139,19 +184,26 @@ ghostPositions=all}
         objectName:"workbenchCanvasScroll";anchors.fill:parent;clip:true
         ScrollBar.horizontal.policy:ScrollBar.AsNeeded;ScrollBar.vertical.policy:ScrollBar.AsNeeded
         contentItem:Flickable {
-            id:viewport;objectName:"workbenchCanvasViewport";clip:true;contentWidth:Math.max(width,root.designWidth*root.viewScale+(root.enabled?64:root.fitInset));contentHeight:Math.max(height,root.designHeight*root.viewScale+(root.enabled?64:root.fitInset))
+            id:viewport;objectName:"workbenchCanvasViewport";clip:true
+            contentWidth:root.widgetResizing?root.sizeGesture.contentWidth:Math.max(width,root.designWidth*root.viewScale+root.fitInset)
+            contentHeight:root.widgetResizing?root.sizeGesture.contentHeight:Math.max(height,root.designHeight*root.viewScale+root.fitInset)
             interactive:!root.ghost && !root.widgetResizing;boundsBehavior:Flickable.StopAtBounds
             MouseArea {anchors.fill:parent;acceptedButtons:Qt.LeftButton;onClicked:{root.selectedIds=[];root.selectedMetric="";root.selectionEdited()}}
             WheelHandler {target:null;acceptedModifiers:Qt.KeyboardModifierMask;onWheel:event=>{if(event.modifiers&Qt.ControlModifier){root.setZoom(root.viewScale*(event.angleDelta.y>0?1.15:1/1.15));event.accepted=true}else if(viewport.contentWidth>viewport.width+1 && viewport.contentHeight<=viewport.height+1){viewport.contentX=Math.max(0,Math.min(viewport.contentWidth-viewport.width,viewport.contentX-event.angleDelta.y));event.accepted=true}else event.accepted=false}}
             Item {
-                id:plane;objectName:"workbenchArtboard";x:root.widgetResizing?root.resizePlaneX:(viewport.contentWidth-width)/2;y:root.widgetResizing?root.resizePlaneY:(viewport.contentHeight-height)/2;width:root.designWidth*root.viewScale;height:root.designHeight*root.viewScale
-                WidgetPreview {objectName:"workbenchActualPreview";anchors.fill:parent;moduleKey:root.widgetKey;config:root.viewConfig;previewInfo:({width:root.geometry.width || root.requestedWidth,height:root.geometry.height || root.requestedHeight,card_surfaces:true,coating_translucent:root.coatingAllowed});readings:root.previewReadings;history:root.previewHistory;renderScale:root.viewScale}
+                id:plane;objectName:"workbenchArtboard"
+                x:!root.widgetResizing?(viewport.contentWidth-width)/2:
+                    root.enabled?root.sizeGesture.x:Math.min(root.sizeGesture.x,viewport.width-width-root.fitInset/2)
+                y:!root.widgetResizing?(viewport.contentHeight-height)/2:
+                    root.enabled?root.sizeGesture.y:Math.min(root.sizeGesture.y,viewport.height-height-root.fitInset/2)
+                width:root.designWidth*root.paintScale;height:root.designHeight*root.paintScale
+                WidgetPreview {objectName:"workbenchActualPreview";anchors.fill:parent;moduleKey:root.widgetKey;config:root.viewConfig;previewInfo:({width:root.geometry.width || root.requestedWidth,height:root.geometry.height || root.requestedHeight,card_surfaces:true,coating_translucent:root.coatingAllowed});readings:root.previewReadings;history:root.previewHistory;renderScale:root.paintScale}
                 Repeater {
                     id:tiles;model:root.readings
                     FocusScope {
                         id:tile;required property var modelData;objectName:"layoutMetric_"+modelData.id
                         readonly property bool selected:root.selectedIds.includes(modelData.id)
-                        x:modelData.x*root.viewScale;y:modelData.y*root.viewScale;width:modelData.width*root.viewScale;height:modelData.height*root.viewScale;activeFocusOnTab:true
+                        x:modelData.x*root.paintScale;y:modelData.y*root.paintScale;width:modelData.width*root.paintScale;height:modelData.height*root.paintScale;activeFocusOnTab:true
                         onActiveFocusChanged:if(activeFocus){root.selectedMetric=modelData.id;if(!root.selectedIds.includes(modelData.id))root.selectedIds=[modelData.id]}
                         Keys.onPressed:event=>root.keyboard(event,modelData.id)
                         Rectangle {anchors.fill:parent;color:tile.selected && root.enabled?"#09007aff":"transparent";border.color:tile.selected && root.enabled?ui.accent:"transparent";border.width:1.4;radius:5}
@@ -175,15 +227,65 @@ ghostPositions=all}
                 Repeater {model:root.ghost && root.moved && !root.swapTarget?(root.assist.guides || []):[];Rectangle {required property var modelData;x:modelData.axis==="x"?(root.body.x+modelData.position)*root.viewScale:root.body.x*root.viewScale;y:modelData.axis==="y"?(root.body.y+modelData.position)*root.viewScale:root.body.y*root.viewScale;width:modelData.axis==="x"?1:root.body.width*root.viewScale;height:modelData.axis==="y"?1:root.body.height*root.viewScale;color:"#e45ca6ff";z:6}}
                 Repeater {model:root.ghost && root.moved?(root.swapTarget?[root.ghost.id,root.swapTarget]:[root.ghost.id]):[];Rectangle {required property string modelData;property var box:root.ghostPositions?root.ghostPositions[modelData]:root.ghost;x:(root.body.x+box.x*root.body.width)*root.viewScale;y:(root.body.y+box.y*root.body.height)*root.viewScale;width:box.width*root.body.width*root.viewScale;height:box.height*root.body.height*root.viewScale;radius:5;color:root.swapTarget || root.assist.valid?"#10007aff":"#24df594d";border.color:root.swapTarget || root.assist.valid?ui.accent:"#d65b4d";border.width:2;z:7}}
                 Rectangle {property var target:root.readings.find(row=>row.index===root.dropIndex);visible:!root.manual && !!root.ghost && root.moved && !!target;x:target?target.x*root.viewScale:0;y:target?target.y*root.viewScale:0;width:target?target.width*root.viewScale:0;height:target?target.height*root.viewScale:0;color:"#10007aff";border.color:ui.accent;border.width:2;radius:5;z:8}
-                MouseArea {
-                    objectName:"widgetCanvasResizeHandle";visible:root.enabled;x:parent.width-8;y:parent.height-8;width:22;height:22;z:10;preventStealing:true;cursorShape:Qt.SizeFDiagCursor
-                    property point origin:Qt.point(0,0);property real initialWidth:0;property real initialHeight:0
-                    onPressed:function(mouse){root.frozenScale=root.viewScale;root.gestureViewportHeight=root.height;origin=mapToItem(root,mouse.x,mouse.y);initialWidth=root.designWidth;initialHeight=root.designHeight;root.resizePlaneX=plane.x;root.resizePlaneY=plane.y;root.widgetResizing=true;root.notice=""}
-                    onPositionChanged:function(mouse){if(!pressed || !root.widgetResizing)return;const point=mapToItem(root,mouse.x,mouse.y);if(Math.hypot(point.x-origin.x,point.y-origin.y)<3)return;root.temporarySize=Qt.point(Math.max(root.dimensions.min_width || 80,Math.min(4096,initialWidth+(point.x-origin.x)/root.viewScale)),Math.max(root.dimensions.min_height || 32,Math.min(2160,initialHeight+(point.y-origin.y)/root.viewScale)))}
-                    onReleased:{if(!root.widgetResizing)return;const w=root.designWidth,h=root.designHeight,changed=Math.round(w)!==Math.round(initialWidth) || Math.round(h)!==Math.round(initialHeight);root.cancelDrag();if(changed && !stats.setWidgetDimensions(root.widgetKey,w,h))root.notice=ui.t("尺寸未更改，请检查输入范围与布局。")}
-                    onCanceled:root.cancelDrag()
-                    Rectangle {width:10;height:10;radius:3;color:ui.accent;border.color:"white";border.width:1;anchors.centerIn:parent}
-                    Accessible.name:ui.t("缩放小组件")
+            }
+        }
+    }
+    component SizeGrip: MouseArea {
+        id:grip
+        property bool changeWidth:true
+        property bool changeHeight:true
+        readonly property bool corner:changeWidth && changeHeight
+        readonly property bool highlighted:pressed || containsMouse
+        preventStealing:true;hoverEnabled:true
+        cursorShape:corner?Qt.SizeFDiagCursor:changeWidth?Qt.SizeHorCursor:Qt.SizeVerCursor
+        Accessible.name:ui.t(corner?"缩放小组件":changeWidth?"宽度":"高度")
+        ToolTip.visible:containsMouse && !pressed && !root.widgetResizing
+        ToolTip.text:ui.t("拖动调整尺寸，按 Esc 取消。");ToolTip.delay:450
+        onPressed:mouse=>{
+            forceActiveFocus(Qt.MouseFocusReason)
+            root.startSize(mapToItem(null,mouse.x,mouse.y),changeWidth,changeHeight)
+        }
+        onPositionChanged:mouse=>{if(pressed)root.moveSize(mapToItem(null,mouse.x,mouse.y))}
+        onReleased:mouse=>root.endSize(mapToItem(null,mouse.x,mouse.y))
+        onCanceled:root.cancelDrag()
+        Keys.onShortcutOverride:event=>{if(event.key===Qt.Key_Escape && root.widgetResizing)event.accepted=true}
+        Keys.onEscapePressed:event=>{event.accepted=root.cancelDrag()}
+    }
+    // The compact canvas deliberately disables tile editing, keyboard shortcuts
+    // and panning. Only the three grips are interactive in that mode.
+    Item {
+        id:grips
+        parent:root.parent
+        x:root.x;y:root.y;width:root.width;height:root.height;z:12;clip:true
+        visible:root.visible && (root.enabled || root.previewResizable)
+        onVisibleChanged:if(!visible && root.widgetResizing)root.cancelDrag()
+        Item {
+            id:frame
+            x:plane.x-viewport.contentX;y:plane.y-viewport.contentY
+            width:plane.width;height:plane.height
+            Rectangle {
+                visible:root.widgetResizing || cornerGrip.containsMouse || rightGrip.containsMouse || bottomGrip.containsMouse
+                anchors.fill:parent;anchors.margins:-2
+                radius:6;color:"transparent";border.color:ui.accent;border.width:1
+            }
+            SizeGrip {
+                id:rightGrip;objectName:"widgetCanvasResizeRight"
+                visible:root.previewResizable;changeHeight:false
+                x:parent.width-7;y:0;width:14;height:Math.max(0,parent.height-11)
+            }
+            SizeGrip {
+                id:bottomGrip;objectName:"widgetCanvasResizeBottom"
+                visible:root.previewResizable;changeWidth:false
+                x:0;y:parent.height-7;width:Math.max(0,parent.width-11);height:14
+            }
+            SizeGrip {
+                id:cornerGrip;objectName:"widgetCanvasResizeHandle"
+                x:parent.width-width/2;y:parent.height-height/2;width:24;height:24
+                Rectangle {
+                    anchors.centerIn:parent;width:12;height:12;radius:root.enabled?3:6
+                    scale:cornerGrip.pressed?.9:cornerGrip.containsMouse?1.2:1
+                    color:ui.accentFill;border.color:"white";border.width:2
+                    Behavior on scale {enabled:ui.motionAllowed;NumberAnimation {duration:90}}
                 }
             }
         }
