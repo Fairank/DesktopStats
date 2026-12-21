@@ -87,7 +87,7 @@ Popup {
             const next=pendingMetrics.slice(), index=next.indexOf(item.id)
             if(index>=0)next.splice(index,1)
             else if(existingCount+next.length<6)next.push(item.id)
-            else {selectionNotice=ui.t("已选择六项指标");return}
+            else {selectionNotice=ui.t("最多可以选择 6 项");return}
             pendingMetrics=next;selectionNotice=""
         }
     }
@@ -133,14 +133,14 @@ Popup {
             Layout.fillWidth: true
             ColumnLayout {
                 Layout.fillWidth: true; spacing: 4
-                Text { text: ui.t(root.mode === "widget" ? "添加小组件" : "添加指标"); font.family: ui.fontFamily; font.pixelSize: 22; font.weight: Font.DemiBold; color: ui.ink }
-                Text { Layout.fillWidth: true; text: ui.t(root.mode === "widget" ? "从一个模板开始，内容随时可改。" : "跨硬件自由组合，最多六项。"); font.family: ui.fontFamily; font.pixelSize: 12; color: ui.muted; wrapMode: Text.WordWrap }
+                Text { text: ui.t(root.mode === "widget" ? "添加小组件" : "添加内容"); font.family: ui.fontFamily; font.pixelSize: 22; font.weight: Font.DemiBold; color: ui.ink }
+                Text { Layout.fillWidth: true; text: ui.t(root.mode === "widget" ? "从一个模板开始，内容随时可改。" : "最多可以选择 6 项"); font.family: ui.fontFamily; font.pixelSize: 12; color: ui.muted; wrapMode: Text.WordWrap }
             }
             ActionButton { implicitWidth: 32; implicitHeight: 32; leftPadding: 7; rightPadding: 7; quiet: true; text: "×"; Accessible.name: ui.t("关闭"); onClicked: root.close() }
         }
         TextField {
             id: search; objectName: "gallerySearch"; Layout.fillWidth: true; implicitHeight: 40
-            placeholderText: ui.t("搜索名称、指标或单位"); placeholderTextColor: ui.muted
+            placeholderText: ui.t("搜索名称、缩写或单位"); placeholderTextColor: ui.muted
             font.family: ui.fontFamily; font.pixelSize: 13; color: ui.ink; selectByMouse: true
             leftPadding: 38; text: root.query; onTextEdited: root.query = text
             Keys.onDownPressed: event=>{root.focusIndex(0);event.accepted=true}
@@ -201,7 +201,7 @@ Popup {
                     contentItem:GridView {
                         id:galleryGrid; objectName:"galleryResultsGrid"
                         readonly property int columns:width>=420?2:1
-                        cellWidth:width/columns; cellHeight:root.mode==="widget"?122:122
+                        cellWidth:width/columns; cellHeight:root.mode==="widget"?122:86
                         model:root.entries; clip:true; cacheBuffer:100
                         boundsBehavior:Flickable.StopAtBounds
                         delegate:ItemDelegate {
@@ -220,7 +220,12 @@ Popup {
                             Keys.onReturnPressed:event=>{root.activate(live);event.accepted=true}
                             Keys.onEnterPressed:event=>{root.activate(live);event.accepted=true}
                             onActiveFocusChanged:if(activeFocus) {galleryGrid.currentIndex=index;if(!root.restoringEntryFocus)root.reveal(entry)}
-                            background:GlassSurface { radius:13; tone:"panel"; focused:entry.activeFocus; highlighted:entry.hovered }
+                            readonly property bool included:root.mode==="metric" && (live.selected || root.pendingMetrics.includes(modelData.id))
+                            background:Rectangle {
+                                radius:ui.controlRadius
+                                color:entry.included?ui.selection:entry.hovered?ui.hover:ui.card
+                                border.color:entry.activeFocus?ui.accent:entry.included?ui.selectedLine:ui.panelLine
+                            }
                             contentItem:Item {
                                 HardwareCard {
                                     visible:root.mode==="widget" && entry.modelData.id!=="status_bar"; x:4; y:12; width:78; height:78
@@ -243,26 +248,57 @@ Popup {
                                         }
                                     }
                                 }
+                                RowLayout {
+                                    visible:root.mode==="metric"
+                                    anchors.fill:parent;anchors.margins:8;spacing:10
+                                    Icon {
+                                        Layout.preferredWidth:17;Layout.preferredHeight:17
+                                        name:entry.live.icon || "sensors";ink:entry.included?ui.accent:ui.secondary
+                                    }
+                                    Column {
+                                        Layout.fillWidth:true;Layout.minimumWidth:0;spacing:4
+                                        Text {
+                                            objectName:"galleryLabel_"+entry.modelData.id
+                                            width:parent.width;text:entry.live.label || "";textFormat:Text.PlainText
+                                            color:ui.ink;font.family:ui.fontFamily;font.pixelSize:13;font.weight:Font.Medium;elide:Text.ElideRight
+                                        }
+                                        Text {
+                                            width:parent.width;visible:!!text
+                                            text:entry.live.technical_label || entry.live.hardware_name || ""
+                                            textFormat:Text.PlainText;color:ui.secondary;font.family:ui.fontFamily;font.pixelSize:11;elide:Text.ElideRight
+                                        }
+                                    }
+                                    Text {
+                                        text:entry.live.available?entry.live.value || "":ui.t("暂无读数")
+                                        Layout.maximumWidth:parent.width*.36;elide:Text.ElideRight
+                                        font.family:ui.fontFamily;font.pixelSize:12;color:entry.live.available?ui.ink:ui.secondary
+                                    }
+                                    Icon {
+                                        name:entry.included?"check":"plus";ink:entry.included?ui.accent:ui.muted
+                                        Layout.preferredWidth:16;Layout.preferredHeight:16
+                                    }
+                                }
                                 Column {
-                                    x:root.mode==="widget"?92:10; y:10; width:parent.width-x-10; spacing:7
+                                    visible:root.mode==="widget"
+                                    x:92; y:10; width:parent.width-x-10; spacing:7
                                     RowLayout {
                                         width:parent.width; spacing:6
-                                        Text { Layout.fillWidth:true; Layout.preferredHeight:root.mode==="widget"?30:18; text:entry.live.label; textFormat:Text.PlainText; font.family:ui.fontFamily; font.pixelSize:11; font.weight:Font.DemiBold; color:ui.ink; wrapMode:Text.WordWrap; maximumLineCount:2; elide:Text.ElideRight; verticalAlignment:Text.AlignVCenter }
-                                        Icon { width:15; height:15; name:root.mode==="metric" && (entry.live.selected || root.pendingMetrics.includes(entry.modelData.id))?"check":"plus"; ink:ui.accent }
+                                        Text { Layout.fillWidth:true; Layout.preferredHeight:30; text:entry.live.label; textFormat:Text.PlainText; font.family:ui.fontFamily; font.pixelSize:12; font.weight:Font.DemiBold; color:ui.ink; wrapMode:Text.WordWrap; maximumLineCount:2; elide:Text.ElideRight; verticalAlignment:Text.AlignVCenter }
+                                        Icon { width:15; height:15; name:"plus"; ink:ui.accent }
                                     }
                                     Text {
                                         width:parent.width; height:30
-                                        text:root.mode==="widget"?(entry.modelData.description || ""):(entry.live.hardware_name || entry.live.note || entry.live.source || "")
+                                        text:entry.modelData.description || ""
                                         textFormat:Text.PlainText
                                         font.family:ui.fontFamily; font.pixelSize:10; color:ui.muted
                                         wrapMode:Text.WordWrap; maximumLineCount:2; elide:Text.ElideRight
                                     }
-                                    Text { visible:root.mode==="metric"; width:parent.width; text:root.mode==="metric"?(entry.live.available?entry.live.value:(entry.live.reason || ui.t("当前设备未提供"))):""; font.family:ui.fontFamily; font.pixelSize:11; color:entry.live.available?(ui.dark?"#68d5ad":"#29946d"):ui.muted; elide:Text.ElideRight }
                                 }
                             }
                             Accessible.name:(live.hardware_name?live.hardware_name+" · ":"")+live.label
                             ToolTip.visible:hovered; ToolTip.delay:600
-                            ToolTip.text:[live.hardware_name,live.label,live.source,live.note,live.reason].filter(Boolean).join("\n")
+                            Accessible.description:[live.technical_label,live.reason,live.value].filter(Boolean).join(" ")
+                            ToolTip.text:[live.label,live.technical_label,live.hardware_name,live.source,live.note,live.reason].filter(Boolean).join("\n")
                         }
                         Text { anchors.centerIn:parent; visible:root.entries.length===0; text:ui.t("没有匹配的结果"); font.family:ui.fontFamily; color:ui.muted; font.pixelSize:13 }
                     }

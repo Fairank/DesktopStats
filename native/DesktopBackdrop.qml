@@ -1,46 +1,24 @@
 import QtQuick
 
-// A still backdrop gives transparent previews a range of tones to sit on.
-// Both gradients are native scene-graph items. No texture or repaint loop.
+// A quiet reference surface for previewing transparency. The 16 px dot pattern
+// stays fixed when the selected reading changes or a sensor sample arrives.
 Rectangle {
-    id: scene
-    property bool night: false
-    property real corner: 16
-    property bool attachedFooter: false
-    radius: corner
-    bottomLeftRadius: attachedFooter ? 0 : corner
-    bottomRightRadius: bottomLeftRadius
-    Theme { id: ui }
-    gradient: Gradient {
-        orientation: Gradient.Horizontal
-        GradientStop {
-            position: 0
-            color: ui.studio ? "#26505a" : ui.glass
-                ? (scene.night ? "#334b74" : "#b1c8d8")
-                : (scene.night ? "#2c4847" : "#c9e4de")
-        }
-        GradientStop {
-            position: .56
-            color: ui.studio ? "#2f4658" : ui.glass
-                ? (scene.night ? "#334358" : "#bccedc")
-                : (scene.night ? "#394648" : "#dce5e6")
-        }
-        GradientStop {
-            position: 1
-            color: ui.studio ? "#28394f" : ui.glass
-                ? (scene.night ? "#2b4b50" : "#c8d9d8")
-                : (scene.night ? "#444746" : "#e8e5dc")
-        }
+    id:scene
+    property bool night:false
+    property real corner:12
+    radius:corner
+    gradient:Gradient {
+        orientation:Gradient.Horizontal
+        GradientStop {position:0;color:scene.night?"#273748":"#e5eef9"}
+        GradientStop {position:1;color:scene.night?"#2b3844":"#e7f1f3"}
     }
-    Rectangle {
-        anchors.fill: parent
-        radius: scene.radius
-        bottomLeftRadius: scene.bottomLeftRadius
-        bottomRightRadius: scene.bottomRightRadius
-        gradient: Gradient {
-            GradientStop { position: 0; color: scene.night ? "#163bd5bb" : "#63ffffff" }
-            GradientStop { position: .58; color: "transparent" }
-            GradientStop { position: 1; color: scene.night ? "#51121b22" : "#37466884" }
-        }
+    Image {
+        anchors.fill:parent
+        anchors.margins:6
+        fillMode:Image.Tile
+        opacity:scene.night?.17:.16
+        source:"data:image/svg+xml;base64," + Qt.btoa(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">'
+            + '<circle cx="8" cy="8" r="0.85" fill="'+(scene.night?'#b2cfea':'#5c7a98')+'"/></svg>')
     }
 }

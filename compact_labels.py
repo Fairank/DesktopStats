@@ -4,18 +4,49 @@ Order matches the eight supported UI languages. Short names retain measurement
 source and battery direction; they are selected only after real font measurement.
 """
 
-from localization import LANGUAGES
+from functools import lru_cache
+
+from external_sensor import EXTERNAL_SLOTS
+from localization import LANGUAGES, translate
+from metrics import METRICS, metric_info
+
+# Keep raw sensor names in METRICS for diagnostics and provider bindings.
+# Each override describes one exact reading; do not infer names from substrings.
+_DISPLAY_NAMES = {
+    "cpu_temp": "处理器温度",
+    "cpu_usage": "处理器使用率",
+    "cpu_frequency": "处理器频率",
+    "cpu_power": "处理器功耗",
+    "gpu_temp": "显卡温度",
+    "gpu_usage": "显卡使用率",
+    "gpu_power": "显卡功耗",
+    "gpu_asic_power": "显卡芯片功耗",
+    "gpu_clock": "显卡核心频率",
+    "gpu_fan_percent": "显卡风扇目标转速",
+    "cpu_fan_rpm": "处理器风扇转速",
+    "gpu_fan_rpm": "显卡风扇转速",
+    "ram_percent": "内存占用",
+    "vram_percent": "显存占用",
+    "battery_watts": "电池充放电功率",
+    "battery_charge_watts": "电池充电功率",
+    "battery_discharge_watts": "电池放电功率",
+    "dc_input_watts": "直流输入功率",
+    "disk_read": "磁盘读取速度",
+    "disk_write": "磁盘写入速度",
+    "disk_percent": "磁盘空间占用",
+}
+
 
 _ROWS = """
 cpu_temp|CPU 温度|CPU 溫度|CPU temp.|CPU温度|CPU 온도|CPU-Temp.|Temp. CPU|Temp. CPU
-cpu_usage|CPU 使用率|CPU 使用率|CPU usage|CPU使用率|CPU 사용률|CPU-Last|Usage CPU|Uso CPU
+cpu_usage|处理器占用|處理器使用率|CPU usage|CPU使用率|CPU 사용률|CPU-Last|Usage CPU|Uso CPU
 cpu_frequency|CPU 频率|CPU 頻率|CPU clock|CPU周波数|CPU 클럭|CPU-Takt|Fréq. CPU|Frec. CPU
 cpu_cores|物理核心|實體核心|CPU cores|物理コア|물리 코어|CPU-Kerne|Cœurs CPU|Núcleos CPU
 cpu_threads|逻辑线程|邏輯執行緒|CPU threads|論理スレッド|CPU 스레드|CPU-Threads|Threads CPU|Hilos CPU
-cpu_power|CPU 封装|CPU 封裝|CPU package|CPUパッケージ|CPU 패키지|CPU-Paket|Package CPU|Paquete CPU
+cpu_power|CPU 功耗|CPU 功耗|CPU power|CPUパッケージ|CPU 패키지|CPU-Paket|Package CPU|Paquete CPU
 gpu_temp|GPU 温度|GPU 溫度|GPU temp.|GPU温度|GPU 온도|GPU-Temp.|Temp. GPU|Temp. GPU
 gpu_usage|GPU 使用率|GPU 使用率|GPU usage|GPU使用率|GPU 사용률|GPU-Last|Usage GPU|Uso GPU
-gpu_power|GPU 功率|GPU 功率|GPU power|GPU電力|GPU 전력|GPU-Leistung|Puiss. GPU|Pot. GPU
+gpu_power|GPU 功耗|GPU 功耗|GPU power|GPU電力|GPU 전력|GPU-Leistung|Puiss. GPU|Pot. GPU
 gpu_asic_power|GPU 芯片|GPU 晶片|GPU ASIC|GPUチップ|GPU 칩|GPU-Chip|Puce GPU|Chip GPU
 gpu_clock|GPU 频率|GPU 頻率|GPU clock|GPU周波数|GPU 클럭|GPU-Takt|Fréq. GPU|Frec. GPU
 gpu_memory_clock|显存频率|顯存頻率|VRAM clock|VRAM周波数|VRAM 클럭|VRAM-Takt|Fréq. VRAM|Frec. VRAM
@@ -71,6 +102,42 @@ for _row in _ROWS.strip().splitlines():
     if len(_translations) != len(LANGUAGES):
         raise ValueError("A compact metric label needs all eight languages: " + _key)
     COMPACT_LABELS[_key] = dict(zip(LANGUAGES, _translations))
+
+
+def display_label(metric, language, preferences=None):
+    """Use the full name for actual rendering; provider channel names are literal."""
+    if metric in EXTERNAL_SLOTS:
+        return metric_info(metric, preferences)["label"]
+    return translate(_DISPLAY_NAMES.get(metric, METRICS[metric]["label"]), language)
+
+
+@lru_cache(maxsize=512)
+def _fixed_names(metric, language):
+    original = METRICS[metric]["label"]
+    friendly = _DISPLAY_NAMES.get(metric, original)
+    label = display_label(metric, language)
+    technical = translate(original, language)
+    short = COMPACT_LABELS[metric].get(language, COMPACT_LABELS[metric]["en"])
+    terms = (metric, original, technical, friendly, label, translate(original, "en"),
+             translate(friendly, "en"), short)
+    # Both old and new full names remain searchable, including common queries
+    # without a space between Latin abbreviations and Chinese characters.
+    aliases = (text.replace(" ", "") for text in (original, technical, short))
+    search = " ".join(dict.fromkeys((*terms, *aliases)))
+    return label, technical if technical != label else "", search
+
+
+def metric_names(metric, language, preferences=None, unit=None):
+    """Give consumers their own mutable row, without caching user-supplied data."""
+    if metric in EXTERNAL_SLOTS:
+        meta = metric_info(metric, preferences)
+        label, technical = meta["label"], ""
+        search = metric + " " + label
+    else:
+        meta = METRICS[metric]
+        label, technical, search = _fixed_names(metric, language)
+    return dict(label=label, technical_label=technical,
+                search=search + " " + (meta["unit"] if unit is None else unit))
 
 
 def label_options(metric, full_label, language):

@@ -121,8 +121,11 @@ Item {
         else if(point.y+item.height>flick.contentY+workspace.availableHeight-5)flick.contentY=Math.min(Math.max(0,flick.contentHeight-workspace.availableHeight),point.y+item.height-workspace.availableHeight+5)
     }
     function chooseMetric(id,modifiers){canvas.pick(id,modifiers);canvas.restoreMetricFocus(canvas.selectedMetric)}
+    function addShortcut(key) {
+        if(stats.addMetrics(root.selectedKey,[key]))canvas.pick(key,Qt.NoModifier)
+    }
     function metricStep(id,delta){const at=canvas.contents.indexOf(id);canvas.cancelDrag();if(stats.reorderMetric(root.selectedKey,at,at+delta))canvas.restoreMetricFocus(id)}
-    onSelectedKeyChanged:{expandedCanvas=false;workspaceTab="contents";if(workspace.contentItem)workspace.contentItem.contentY=0}
+    onSelectedKeyChanged:{stage.zoomLimit=1;expandedCanvas=false;workspaceTab="contents";if(workspace.contentItem)workspace.contentItem.contentY=0}
     Connections {target:root.Window.window;function onActiveFocusItemChanged(){Qt.callLater(root.revealFocus)}}
     Item {
         id:editorFrame;width:root.centerWidth;height:parent.height
@@ -130,7 +133,7 @@ Item {
             x:root.contentInset;y:root.headerTop;width:parent.width-root.contentInset*2;height:36;spacing:10
             TextField {
                 objectName:"widgetTitle";Layout.fillWidth:true;Layout.minimumWidth:80;Layout.maximumWidth:root.headerTabs?Math.min(260,(parent.width-widgetTabs.width)/2-12):320;implicitHeight:36;maximumLength:12
-                text:root.prefs.title || "";placeholderText:root.meta.label || "";placeholderTextColor:ui.ink
+                text:root.prefs.title || "";placeholderText:(stats.catalog.instances.find(entry=>entry.id===root.selectedKey) || root.meta).label || "";placeholderTextColor:ui.ink
                 font.family:ui.fontFamily;font.pixelSize:ui.pageTitle;font.weight:Font.DemiBold;color:ui.ink;selectByMouse:true;leftPadding:0;topPadding:0;bottomPadding:0;Accessible.name:ui.t("名称")
                 onTextEdited:stats.changeWidget(root.selectedKey,"title",text)
                 background:Rectangle {
@@ -160,9 +163,9 @@ Item {
             width:root.headerTabs?Math.min(Math.max(344,implicitWidth),parent.width-2*root.contentInset-404):parent.width-2*root.contentInset
             x:Math.round((parent.width-width)/2);y:root.headerTop+(root.headerTabs?0:44)
             underline:false
-            options:[{id:"contents",label:ui.t("指标与布局"),objectName:"widgetContentsTab"},
+            options:[{id:"contents",label:ui.t("显示内容"),objectName:"widgetContentsTab"},
                      {id:"look",label:ui.t("外观"),objectName:"widgetLookTab"},
-                     {id:"more",label:ui.t("数据与位置"),objectName:"widgetMoreTab"}]
+                     {id:"more",label:ui.t("位置与设备"),objectName:"widgetMoreTab"}]
             value:root.workspaceTab;onPicked:name=>root.openTab(name)
         }
         RowLayout {
@@ -171,11 +174,11 @@ Item {
             x:root.split?inspector.x+16:root.contentInset
             y:root.split?16:root.toolsHeight;width:root.split?root.paneWidth-32:parent.width-root.contentInset*2;height:36;spacing:8
             OptionTabs {
-                objectName:"widgetLayoutPresets"
+                objectName:"widgetLayoutPresets";layoutSymbols:root.split
                 Layout.fillWidth:root.split;Layout.minimumWidth:145;Layout.preferredWidth:Math.min(implicitWidth,Math.max(145,parent.width-236))
                 options:[{id:"card",label:ui.t("卡片"),objectName:"layoutPreset_card"},
-                         {id:"horizontal",label:ui.t("横条"),objectName:"layoutPreset_horizontal"},
-                         {id:"vertical",label:ui.t("竖条"),objectName:"layoutPreset_vertical"}]
+                         {id:"horizontal",label:ui.t("横排"),objectName:"layoutPreset_horizontal"},
+                         {id:"vertical",label:ui.t("竖排"),objectName:"layoutPreset_vertical"}]
                 value:root.currentPreset
                 onPicked:name=>{
                     canvas.cancelDrag()
@@ -186,13 +189,13 @@ Item {
                 }
             }
             Item {Layout.fillWidth:true;visible:!root.split}
-            ActionButton {objectName:"expandCanvasButton";visible:!root.split;text:ui.t("精细排版");quiet:!root.expandedCanvas;Layout.maximumWidth:130;implicitWidth:root.wide?100:90;implicitHeight:34;leftPadding:8;rightPadding:8;Accessible.name:ui.t("精细排版");checkable:true;checked:root.expandedCanvas;onClicked:{canvas.cancelDrag();root.expandedCanvas=!root.expandedCanvas;workspace.contentItem.contentY=0}
+            ActionButton {objectName:"expandCanvasButton";visible:!root.split;text:ui.t("调整布局");quiet:!root.expandedCanvas;Layout.maximumWidth:130;implicitWidth:root.wide?100:90;implicitHeight:34;leftPadding:8;rightPadding:8;Accessible.name:ui.t("调整布局");checkable:true;checked:root.expandedCanvas;onClicked:{canvas.cancelDrag();root.expandedCanvas=!root.expandedCanvas;workspace.contentItem.contentY=0}
                 Icon {objectName:"expandCanvasIcon";visible:false;width:16;height:16;ink:ui.muted;name:root.expandedCanvas?"collapse":"expand"}
                 ToolTip.visible:hovered;ToolTip.text:ui.t(root.expandedCanvas?"收起画布":"展开画布")}
             ActionButton {
                 objectName:"addReadingButton";parent:root.split?metricHeading:layoutActions
                 flat:root.split;quiet:true;implicitHeight:34;enabled:canvas.contents.length<6
-                text:"＋ "+(stats.language==="en"?"Add reading":ui.t("添加指标"))
+                text:"＋ "+(stats.language==="en"?"Add reading":ui.t("添加内容"))
                 onClicked:root.requestReadings(root.selectedKey)
                 ToolTip.visible:hovered;ToolTip.delay:500;ToolTip.text:ui.t("新增指标会保留已有摆放。")
             }
@@ -260,30 +263,130 @@ Item {
                         anchors.fill:parent;visible:root.split
                         radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
                     }
-                    DesktopBackdrop {
-                        id:wall;objectName:"widgetPreviewBackdrop";visible:!root.expandedCanvas;night:ui.dark
-                        attachedFooter:root.split || root.workspaceTab==="look"
-                        corner:attachedFooter?ui.panelRadius:ui.controlRadius
-                        x:attachedFooter?0:canvas.x+10;y:attachedFooter?0:4;width:attachedFooter?parent.width:canvas.width-20
-                        height:root.split?parent.height-56:attachedFooter?canvas.height:canvas.height-8
+                    readonly property bool withTrend:root.split && splitHeight>=378
+                    readonly property real previewHeight:withTrend?Math.max(168,Math.min(220,Math.round(splitHeight*.44))):splitHeight-132
+                    readonly property real fit:Math.min(1.5,Math.floor(canvas.fitScale*100)/100)
+                    property real zoomLimit:1
+                    RowLayout {
+                        visible:root.split;x:16;y:12;width:parent.width-32;height:34;spacing:6
+                        Text {
+                            Layout.fillWidth:true;Layout.minimumWidth:0
+                            text:ui.t("实时预览");font.family:ui.fontFamily;font.pixelSize:14;font.weight:Font.DemiBold
+                            color:ui.ink;elide:Text.ElideRight
+                        }
+                        ActionButton {
+                            objectName:"widgetPreviewSmaller";text:"−";flat:true;quiet:true
+                            implicitWidth:30;implicitHeight:30;leftPadding:0;rightPadding:0;font.pixelSize:17
+                            Accessible.name:ui.t("缩小预览");enabled:canvas.viewScale>.5
+                            onClicked:stage.zoomLimit=Math.max(.5,Math.ceil(canvas.viewScale*4-1)/4)
+                        }
+                        ActionButton {
+                            objectName:"widgetPreviewReset";text:Math.round(canvas.viewScale*100)+"%"
+                            quiet:true;implicitWidth:62;implicitHeight:30;leftPadding:4;rightPadding:4;font.pixelSize:12
+                            Accessible.name:ui.t("实际大小");Accessible.description:text
+                            ToolTip.visible:hovered;ToolTip.delay:550;ToolTip.text:ui.t("只改变预览大小，桌面组件的尺寸保持不变。")
+                            onClicked:stage.zoomLimit=1
+                        }
+                        ActionButton {
+                            objectName:"widgetPreviewLarger";text:"+";flat:true;quiet:true
+                            implicitWidth:30;implicitHeight:30;leftPadding:0;rightPadding:0;font.pixelSize:17
+                            Accessible.name:ui.t("放大预览");enabled:canvas.viewScale+.001<stage.fit
+                            onClicked:stage.zoomLimit=Math.min(stage.fit,Math.floor(canvas.viewScale*4+1)/4)
+                        }
                     }
+                    DesktopBackdrop {
+                        id:wall;objectName:"widgetPreviewBackdrop";visible:!root.expandedCanvas
+                        night:root.config.theme==="dark" || (root.prefs.skin || root.config.skin)==="graphite"
+                        corner:ui.controlRadius
+                        x:root.split?16:canvas.x+10;y:root.split?56:4
+                        width:root.split?parent.width-32:canvas.width-20
+                        height:root.split?stage.previewHeight:canvas.height-8
+                    }
+                    Item {
+                        id:trend
+                        objectName:"widgetSelectedTrend"
+                        visible:stage.withTrend
+                        x:16;y:wall.y+wall.height+14;width:parent.width-32;height:Math.max(0,parent.height-y-68)
+                        readonly property string metric:canvas.selectedMetric || canvas.contents[0] || ""
+                        readonly property var info:{const draft=root.config;return metric?stats.metricInfoFor(root.selectedKey,metric):({})}
+                        readonly property bool live:visible && root.active && !!metric && !root.resizing
+                            && !!root.Window.window && root.Window.window.visible && root.Window.window.visibility!==Window.Minimized
+                        readonly property var history:{
+                            if(!live)return ({})
+                            const revision=stats.sensorRevision, draft=root.config
+                            return stats.widgetTrendFor(root.selectedKey,metric)
+                        }
+                        readonly property string current:{
+                            if(!live)return ""
+                            const sample=canvas.previewReadings, draft=root.config
+                            return stats.readingFor(root.selectedKey,metric)
+                        }
+                        readonly property bool ready:history.count>=2
+                        RowLayout {
+                            width:parent.width;height:26;spacing:8
+                            Icon {width:16;height:16;name:trend.info.icon || "sensors";ink:ui.chartBlue}
+                            Text {
+                                objectName:"widgetTrendLabel"
+                                Layout.fillWidth:true;Layout.minimumWidth:0;text:trend.info.label || ""
+                                color:ui.ink;font.family:ui.fontFamily;font.pixelSize:14;font.weight:Font.DemiBold
+                                textFormat:Text.PlainText;elide:Text.ElideRight
+                                HoverHandler {id:labelHover}
+                                ToolTip.visible:labelHover.hovered && (truncated || !!trend.info.technical_label)
+                                ToolTip.text:[text,trend.info.technical_label].filter(Boolean).join("\n");ToolTip.delay:500
+                            }
+                            Text {
+                                text:trend.current;Layout.maximumWidth:parent.width*.5;elide:Text.ElideRight
+                                color:ui.ink;font.family:ui.numberFont;font.pixelSize:17;font.weight:Font.DemiBold
+                            }
+                        }
+                        ReadingSpark {
+                            objectName:"widgetTrendChart"
+                            x:0;y:33;width:parent.width;height:Math.max(1,parent.height-y-27)
+                            visible:trend.ready
+                            tone:ui.chartBlue;samples:trend.history.points || []
+                            spanFloor:Math.max(.01,Math.abs(high)*.06)
+                            Accessible.role:Accessible.Chart;Accessible.name:ui.t("最近变化")
+                            Accessible.description:trend.ready?range.text:""
+                        }
+                        Text {
+                            visible:!trend.ready;width:parent.width;y:32;height:Math.max(0,parent.height-y)
+                            text:trend.current==="—"?ui.t("暂无读数"):ui.t("采样后将显示趋势")
+                            verticalAlignment:Text.AlignVCenter;horizontalAlignment:Text.AlignHCenter
+                            color:ui.secondary;font.family:ui.fontFamily;font.pixelSize:ui.captionSize
+                        }
+                        RowLayout {
+                            visible:trend.ready;width:parent.width;height:20;anchors.bottom:parent.bottom
+                            Text {
+                                text:ui.t("最近变化");font.family:ui.fontFamily;font.pixelSize:12;color:ui.secondary
+                            }
+                            Text {
+                                id:range;Layout.fillWidth:true;Layout.minimumWidth:0;horizontalAlignment:Text.AlignRight
+                                text:ui.t("最低值")+"  "+(trend.history.low || "—")+"     "+ui.t("峰值")+"  "+(trend.history.high || "—")
+                                font.family:ui.fontFamily;font.pixelSize:12;color:ui.secondary;elide:Text.ElideRight
+                                HoverHandler {id:rangeHover}
+                                ToolTip.visible:rangeHover.hovered && truncated;ToolTip.text:text
+                            }
+                        }
+                    }
+                    Rectangle {visible:root.split;x:16;y:stage.height-56;width:parent.width-32;height:1;color:ui.line}
                     RowLayout {
                         visible:root.split;x:16;y:stage.height-56;width:parent.width-32;height:56
                         Text {
-                            Layout.fillWidth:true;text:ui.t("预览")+"   "+Math.round(canvas.viewScale*100)+"%"
-                            color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12
+                            Layout.fillWidth:true;text:Math.round(canvas.designWidth)+" × "+Math.round(canvas.designHeight)+" px"
+                            color:ui.secondary;font.family:ui.fontFamily;font.pixelSize:12;elide:Text.ElideRight
                         }
                         ActionButton {
-                            objectName:"widgetEditLayout";text:ui.t("精细排版");quiet:true;implicitHeight:34
+                            objectName:"widgetEditLayout";text:ui.t("调整布局");quiet:true;implicitHeight:34
                             onClicked:{canvas.cancelDrag();root.workspaceTab="contents";root.expandedCanvas=true;workspace.contentItem.contentY=0}
                         }
                     }
                 ContentLayoutEditor {
                     id:canvas;objectName:"contentLayoutEditor"
-                    x:root.split?0:root.workspaceTab==="look"?Math.round((parent.width-width)/2):0
-                    width:root.split?parent.width:root.compactWorkspace?Math.max(196,Math.min(248,parent.width*.36)):parent.width
-                    previewLimit:root.split?1.55:1
-                    height:widgetResizing?gestureViewportHeight:root.expandedCanvas?Math.max(104,workspace.availableHeight-inspector.commonHeight-62):root.split?stage.splitHeight-56:root.naturalStageHeight
+                    y:root.split?56:0
+                    x:root.split?16:root.workspaceTab==="look"?Math.round((parent.width-width)/2):0
+                    width:root.split?parent.width-32:root.compactWorkspace?Math.max(196,Math.min(248,parent.width*.36)):parent.width
+                    previewLimit:root.split?stage.zoomLimit:1
+                    height:widgetResizing?gestureViewportHeight:root.expandedCanvas?Math.max(104,workspace.availableHeight-inspector.commonHeight-62):root.split?stage.previewHeight:root.naturalStageHeight
                     widgetKey:root.selectedKey
                     active:root.active && (root.split || root.workspaceTab!=="more")
                     resizing:root.resizing
@@ -311,38 +414,138 @@ Item {
                     width:parent.width-x-(root.expandedCanvas?0:16);height:implicitHeight;spacing:4
                     RowLayout {
                         id:metricHeading;width:metricList.width;height:root.split?44:30
-                        Text {Layout.fillWidth:true;text:ui.t("已添加的指标");color:ui.ink;font.family:ui.fontFamily;font.weight:Font.DemiBold;font.pixelSize:14;verticalAlignment:Text.AlignVCenter}
+                        Text {Layout.fillWidth:true;text:ui.t("已添加");color:ui.ink;font.family:ui.fontFamily;font.weight:Font.DemiBold;font.pixelSize:14;verticalAlignment:Text.AlignVCenter}
                     }
                     Repeater {
                         model:canvas.contents
                         Item {
-                            id:metricRow;required property string modelData;required property int index
-                            objectName:"metricListRow_"+modelData;width:metricList.width;height:44
+                            id:metricRow
+                            required property string modelData
+                            required property int index
+                            objectName:"metricListRow_"+modelData
+                            width:metricList.width;height:44
                             readonly property var info:{const draft=root.config;return stats.metricInfoFor(root.selectedKey,modelData)}
+                            readonly property bool stackValue: width<340
+                            readonly property string caption: info.label || modelData
+                            readonly property string detail: [caption, info.technical_label, info.hardware_name].filter(Boolean).join("\n")
+                            readonly property bool selected: canvas.selectedIds.includes(modelData)
+                            readonly property bool showActions: selected || rowHover.hovered || metricMouse.activeFocus
+                                || up.activeFocus || down.activeFocus || remove.activeFocus
+                            HoverHandler {id:rowHover}
                             Rectangle {
                                 anchors.fill:parent;radius:ui.controlRadius
-                                color:metricMouse.pressed?ui.pressed:canvas.selectedIds.includes(metricRow.modelData)?ui.selection:metricMouse.containsMouse?ui.hover:"transparent"
+                                color:metricMouse.pressed?ui.pressed:metricRow.selected?ui.selection:rowHover.hovered?ui.hover:"transparent"
+                                border.color:metricMouse.activeFocus?ui.accent:"transparent"
                                 Behavior on color {enabled:ui.motionAllowed;ColorAnimation {duration:100}}
                             }
-                            MouseArea {id:metricMouse;objectName:"metricListSelect_"+metricRow.modelData;anchors.fill:parent;hoverEnabled:true;onClicked:mouse=>root.chooseMetric(metricRow.modelData,mouse.modifiers)}
-                            RowLayout {
-                                anchors.fill:parent;anchors.leftMargin:9;anchors.rightMargin:3;spacing:root.compactWorkspace?6:9
-                                Text {text:metricRow.index+1;color:ui.muted;font.family:ui.numberFont;font.pixelSize:12;Layout.preferredWidth:14}
-                                Text {Layout.fillWidth:true;Layout.minimumWidth:0;text:metricRow.info.label || metricRow.modelData;textFormat:Text.PlainText;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:ui.captionSize;elide:Text.ElideRight;ToolTip.visible:metricMouse.containsMouse && truncated;ToolTip.text:text}
-                                Text {
-                                    objectName:"metricListValue_"+metricRow.modelData
-                                    text:{const data=canvas.previewReadings;return stats.readingFor(root.selectedKey,metricRow.modelData)}
-                                    color:ui.ink;font.family:ui.fontFamily;font.pixelSize:14;font.weight:Font.DemiBold
-                                    Layout.preferredWidth:Math.min(metricRow.width*.40,Math.max(root.split?112:76,implicitWidth+4))
-                                    horizontalAlignment:Text.AlignRight;elide:Text.ElideRight
-                                    HoverHandler {id:valueHover}
-                                    ToolTip.visible:valueHover.hovered && truncated;ToolTip.text:text
+                            MouseArea {
+                                id:metricMouse;objectName:"metricListSelect_"+metricRow.modelData
+                                anchors.fill:parent;hoverEnabled:true;activeFocusOnTab:true;cursorShape:Qt.PointingHandCursor
+                                Accessible.role:Accessible.ListItem
+                                Accessible.name:metricRow.caption+" "+metricValue.text
+                                Accessible.description:metricRow.info.technical_label || ""
+                                Accessible.selected:metricRow.selected
+                                Accessible.onPressAction:root.chooseMetric(metricRow.modelData,Qt.NoModifier)
+                                onClicked:mouse=>root.chooseMetric(metricRow.modelData,mouse.modifiers)
+                                Keys.onPressed:event=>{
+                                    if ([Qt.Key_Enter,Qt.Key_Return,Qt.Key_Space].includes(event.key)){
+                                        root.chooseMetric(metricRow.modelData,event.modifiers)
+                                        event.accepted=true
+                                    }
                                 }
-                                IconButton {objectName:"metricListUp_"+metricRow.modelData;symbol:"up";label:ui.t("上移");implicitWidth:26;implicitHeight:26;enabled:metricRow.index>0;onClicked:root.metricStep(metricRow.modelData,-1)}
-                                IconButton {objectName:"metricListDown_"+metricRow.modelData;symbol:"down";label:ui.t("下移");implicitWidth:26;implicitHeight:26;enabled:metricRow.index<canvas.contents.length-1;onClicked:root.metricStep(metricRow.modelData,1)}
-                                IconButton {objectName:"metricListRemove_"+metricRow.modelData;symbol:"close";label:ui.t("移除");implicitWidth:26;implicitHeight:26;enabled:canvas.contents.length>1;onClicked:canvas.removeMetricById(metricRow.modelData)}
+                            }
+                            RowLayout {
+                                anchors.fill:parent;anchors.leftMargin:10;anchors.rightMargin:6;spacing:root.compactWorkspace?6:10
+                                Icon {
+                                    Layout.preferredWidth:16;Layout.preferredHeight:16
+                                    name:metricRow.info.icon || "sensors"
+                                    ink:metricRow.selected?ui.accent:ui.secondary
+                                }
+                                GridLayout {
+                                    Layout.fillWidth:true;Layout.minimumWidth:0
+                                    columns:metricRow.stackValue?1:2;rowSpacing:0;columnSpacing:6
+                                    Text {
+                                        objectName:"metricListLabel_"+metricRow.modelData
+                                        Layout.fillWidth:true;Layout.minimumWidth:0
+                                        text:metricRow.caption;textFormat:Text.PlainText
+                                        color:ui.ink;font.family:ui.fontFamily;font.pixelSize:ui.bodySize;elide:Text.ElideRight
+                                        ToolTip.visible:(metricMouse.containsMouse || metricMouse.activeFocus) && (truncated || !!metricRow.info.technical_label)
+                                        ToolTip.text:metricRow.detail;ToolTip.delay:550
+                                    }
+                                    Text {
+                                        id:metricValue
+                                        objectName:"metricListValue_"+metricRow.modelData
+                                        text:{const data=canvas.previewReadings;return stats.readingFor(root.selectedKey,metricRow.modelData)}
+                                        color:metricRow.stackValue?ui.secondary:ui.ink;font.family:ui.fontFamily
+                                        font.pixelSize:metricRow.stackValue?11:13;font.weight:Font.Medium
+                                        Layout.preferredWidth:metricRow.stackValue?0:Math.min(metricRow.width*.40,Math.max(root.split?100:76,implicitWidth+4))
+                                        Layout.fillWidth:metricRow.stackValue
+                                        horizontalAlignment:metricRow.stackValue?Text.AlignLeft:Text.AlignRight;elide:Text.ElideRight
+                                        HoverHandler {id:valueHover}
+                                        ToolTip.visible:valueHover.hovered && truncated;ToolTip.text:text
+                                    }
+                                }
+                                Row {
+                                    spacing:2
+                                    // Keep the value column fixed. Hidden actions must not accept touch input.
+                                    Layout.preferredWidth:88
+                                    opacity:metricRow.showActions?1:0
+                                    Behavior on opacity {enabled:ui.motionAllowed;NumberAnimation {duration:90}}
+                                    IconButton {id:up;visible:metricRow.showActions;objectName:"metricListUp_"+metricRow.modelData;symbol:"up";label:ui.t("上移");implicitWidth:28;implicitHeight:30;enabled:metricRow.index>0;onClicked:root.metricStep(metricRow.modelData,-1)}
+                                    IconButton {id:down;visible:metricRow.showActions;objectName:"metricListDown_"+metricRow.modelData;symbol:"down";label:ui.t("下移");implicitWidth:28;implicitHeight:30;enabled:metricRow.index<canvas.contents.length-1;onClicked:root.metricStep(metricRow.modelData,1)}
+                                    IconButton {id:remove;visible:metricRow.showActions;objectName:"metricListRemove_"+metricRow.modelData;symbol:"trash";danger:true;label:ui.t("移除");implicitWidth:28;implicitHeight:30;enabled:canvas.contents.length>1;onClicked:canvas.removeMetricById(metricRow.modelData)}
+                                }
                             }
                         }
+                    }
+                    RowLayout {
+                        id:suggestions
+                        objectName:"widgetQuickAdd"
+                        readonly property bool room:root.split && root.active && metricList.visible
+                            && canvas.contents.length<5 && inspector.height>=170+canvas.contents.length*48
+                        // Keep a stable set of shortcuts while numbers refresh. Only
+                        // offer items with readings from the widget's own device choices.
+                        readonly property var shortcuts:{
+                            if(!room)return []
+                            const draft=root.config
+                            const byKind={
+                                cpu:["cpu_temp","cpu_usage","cpu_power","cpu_fan_rpm"],
+                                gpu:["gpu_temp","gpu_usage","gpu_power","vram_percent"],
+                                network:["net_download","net_upload","net_received_gb","net_sent_gb"],
+                                power:["cpu_power","gpu_power","battery_percent","cpu_temp","gpu_temp"],
+                                disk:["disk_read","disk_write","disk_percent","disk_free_gb"],
+                                memory:["ram_percent","ram_used_gb","ram_available_gb"]
+                            }
+                            const pool=(byKind[root.prefs.kind] || []).concat(["cpu_usage","ram_percent","net_download","net_upload"])
+                            const names=[]
+                            for(const id of pool){
+                                if(canvas.contents.includes(id) || names.includes(id))continue
+                                if(stats.readingFor(root.selectedKey,id)!=="—")names.push(id)
+                                if(names.length===2)break
+                            }
+                            return names
+                        }
+                        visible:shortcuts.length>0
+                        width:metricList.width;height:52;spacing:8
+                        Text {
+                            text:ui.t("快速添加");font.family:ui.fontFamily;font.pixelSize:12;color:ui.secondary
+                            Layout.rightMargin:4
+                        }
+                        Repeater {
+                            model:suggestions.shortcuts
+                            ActionButton {
+                                required property string modelData
+                                readonly property var info:{const draft=root.config;return stats.metricInfoFor(root.selectedKey,modelData)}
+                                objectName:"quickAdd_"+modelData
+                                Layout.minimumWidth:0;Layout.maximumWidth:Math.max(88,(suggestions.width-100)/2)
+                                quiet:true;implicitHeight:30;font.pixelSize:12;leftPadding:9;rightPadding:9
+                                text:"＋ "+info.label
+                                Accessible.name:ui.t("添加内容")+" "+info.label
+                                ToolTip.visible:hovered;ToolTip.delay:550;ToolTip.text:[info.label,info.technical_label].filter(Boolean).join("\n")
+                                onClicked:root.addShortcut(modelData)
+                            }
+                        }
+                        Item {Layout.fillWidth:true}
                     }
                     RowLayout {
                         parent:root.split?workColumn:metricList
@@ -350,9 +553,10 @@ Item {
                         x:root.split?inspector.x+16:0
                         y:root.split?stage.height-height:0
                         width:metricList.width;height:root.split?56:36;spacing:8
-                        Rectangle {visible:root.split;width:7;height:7;radius:4;color:inspector.health.available?ui.positive:ui.muted}
-                        Text {Layout.fillWidth:true;text:(inspector.health.available || 0)+" / "+(inspector.health.total || 0)+" "+ui.t("项可用");color:ui.secondary;font.family:ui.fontFamily;font.pixelSize:12}
-                        ActionButton {objectName:"metricSourcesButton";flat:root.split;text:ui.t("数据来源");quiet:true;implicitHeight:34;leftPadding:12;rightPadding:12;onClicked:root.showInspector("devices")}
+                        readonly property int missing:Math.max(0,(inspector.health.total || 0)-(inspector.health.available || 0))
+                        Rectangle {visible:root.split;width:7;height:7;radius:4;color:parent.missing?ui.muted:ui.positive}
+                        Text {Layout.fillWidth:true;Layout.minimumWidth:0;elide:Text.ElideRight;text:parent.missing?ui.t("有 %1 项暂无数据").arg(parent.missing):ui.t("已获取 %1 项数据").arg(inspector.health.available || 0);color:ui.secondary;font.family:ui.fontFamily;font.pixelSize:12}
+                        ActionButton {objectName:"metricSourcesButton";flat:root.split;text:ui.t("选择设备");quiet:true;implicitHeight:34;leftPadding:12;rightPadding:12;onClicked:root.showInspector("devices")}
                     }
                 }
                 }

@@ -194,7 +194,7 @@ class WorkspaceToolsTests(unittest.TestCase):
         self.ui._devices = dict(gpus={"1": dict(label="Synthetic GPU")})
         self.ui._data = dict(gpus={"1": dict(gpu_usage=0)})
         choices = self.ui.historyMetricChoices
-        choice = next(row for row in choices if row["scope"] == "gpus" and row["label"] == "GPU 使用率")
+        choice = next(row for row in choices if row["scope"] == "gpus" and row["metric"] == "gpu_usage")
         self.assertTrue(choice["available"])
         self.backend.query.return_value = self.response()
         result = self.ui.historyQuery(choice["id"], "1h")
@@ -216,7 +216,7 @@ class WorkspaceToolsTests(unittest.TestCase):
         self.assertEqual(result["state"], "error")
 
     def test_history_latest_time_is_the_provider_observation_time_without_a_ui_clock_substitute(self):
-        choice = next(row for row in self.ui.historyMetricChoices if row["label"] == "CPU 使用率")
+        choice = next(row for row in self.ui.historyMetricChoices if row["metric"] == "cpu_usage")
         response = self.response()
         self.backend.query.return_value = response
         result = self.ui.historyQuery(choice["id"], "10m")
@@ -225,7 +225,7 @@ class WorkspaceToolsTests(unittest.TestCase):
         self.assertIsNone(self.ui.historyQuery(choice["id"], "10m")["latest_time"])
 
     def test_backend_english_details_are_localized_in_status_and_query_without_mutating_backend(self):
-        choice = next(row for row in self.ui.historyMetricChoices if row["label"] == "CPU 使用率")
+        choice = next(row for row in self.ui.historyMetricChoices if row["metric"] == "cpu_usage")
         details = (
             ("idle", "History has not been written yet", "等待第一批历史记录。",
              "Waiting for the first history records."),
@@ -363,9 +363,9 @@ class WorkspaceToolsTests(unittest.TestCase):
         self.assertEqual([len(row["metrics"]) for row in performance["preview"]["tiles"]], [3, 3])
         self.assertEqual(performance["preview"]["tiles"][0]["metrics"][0]["icon"], "temperature")
         choices = self.ui.historyMetricChoices
-        self.assertEqual(next(row["icon"] for row in choices if row["label"] == "CPU 风扇转速"), "fan")
-        self.assertEqual(next(row["icon"] for row in choices if row["label"] == "CPU 频率"), "frequency")
-        self.assertEqual(next(row["icon"] for row in choices if row["label"] == "CPU 封装功率"), "power")
+        self.assertEqual(next(row["icon"] for row in choices if row["metric"] == "cpu_fan_rpm"), "fan")
+        self.assertEqual(next(row["icon"] for row in choices if row["metric"] == "cpu_frequency"), "frequency")
+        self.assertEqual(next(row["icon"] for row in choices if row["metric"] == "cpu_power"), "power")
 
     def test_ui_history_bins_keep_a_single_spike_among_many_low_observations(self):
         clock = {"time": 0.0}
@@ -376,7 +376,7 @@ class WorkspaceToolsTests(unittest.TestCase):
         for index in range(1000):
             clock["time"] = index / 1000
             backend.record(dict(time=base + clock["time"], cpu_usage=100 if index == 500 else 0))
-        choice = next(row for row in self.ui.historyMetricChoices if row["label"] == "CPU 使用率")
+        choice = next(row for row in self.ui.historyMetricChoices if row["metric"] == "cpu_usage")
         result = self.ui.historyQuery(choice["id"], "10m")
         observed = [point for point in result["points"] if point is not None]
         self.assertEqual(result["peak"], 100)

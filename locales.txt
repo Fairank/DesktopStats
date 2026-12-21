@@ -796,3 +796,77 @@ NVMe 通电时间|NVMe 通電時間|NVMe power-on hours|NVMe 通電時間|NVMe �
 磨砂颗粒度|磨砂顆粒度|Grain|粒状感|입자 강도|Körnung|Grain|Granulado
 透光度|透光度|Light transmission|透過度|투과율|Lichtdurchlass|Transmission|Transmisión
 系统透明效果不可用，面板使用实色背景|系統透明效果不可用，面板使用實色背景|System transparency is unavailable. The panel uses a solid background.|システムの透明効果が無効のため、背景は不透明です。|시스템 투명도 효과를 사용할 수 없어 단색 배경을 사용합니다.|Systemtransparenz ist nicht verfügbar. Der Hintergrund bleibt deckend.|Transparence système indisponible. Le fond reste opaque.|La transparencia del sistema no está disponible. Se usa un fondo opaco.
+更多设置|更多設定|More settings|その他の設定|추가 설정|Optionen|Plus d’options|Más ajustes
+屏幕与尺寸|螢幕與尺寸|Display and size|画面とサイズ|화면 및 크기|Bildschirm und Größe|Écran et taille|Pantalla y tamaño
+单独设置此屏幕|單獨設定此螢幕|Customize this display|この画面を個別に設定|이 화면만 설정|Diesen Bildschirm anpassen|Personnaliser cet écran|Personalizar esta pantalla
+显示器 %1|顯示器 %1|Display %1|ディスプレイ %1|디스플레이 %1|Bildschirm %1|Écran %1|Pantalla %1
+图标动效|圖示動效|Icon motion|アイコンの動き|아이콘 애니메이션|Symbolanimation|Animation des icônes|Animación de iconos
+按图标设置|依圖示設定|Per icon|アイコン別|아이콘별|Pro Symbol|Par icône|Por icono
+仅风扇|僅風扇|Fan only|ファンのみ|팬만|Nur Lüfter|Ventilateur|Solo ventilador
+全部静止|全部靜止|Off|すべてオフ|모두 끄기|Aus|Aucune|Ninguna
+全屏时暂停动效|全螢幕時暫停動效|Pause animations in full screen|全画面時に動きを止める|전체 화면에서 애니메이션 일시 중지|Animationen im Vollbild pausieren|Suspendre les animations en plein écran|Pausar animaciones en pantalla completa
+全屏时暂停图标动效，读数照常更新。|全螢幕時暫停圖示動效，讀數照常更新。|Readings keep updating while animations are paused.|全画面でも数値は更新されます。|애니메이션이 멈춰도 수치는 계속 업데이트됩니다.|Die Werte werden auch ohne Animationen aktualisiert.|Les données restent à jour pendant la pause.|Los datos se actualizan aunque se pausen las animaciones.
+额外显示|額外顯示|Also show|追加表示|추가 표시|Zusätzlich anzeigen|Afficher aussi|Mostrar también
+电源概览|電源概覽|Power summary|電源の概要|전원 요약|Energieübersicht|Alimentation|Resumen de energía
+Codex 运行状态|Codex 執行狀態|Codex status|Codex の状態|Codex 상태|Codex-Status|État de Codex|Estado de Codex
+本地任务每秒更新，额度每 30 分钟更新。|本機工作每秒更新，額度每 30 分鐘更新。|Local tasks update every second. Quotas refresh every 30 minutes.|ローカルタスクは毎秒、使用枠は30分ごとに更新されます。|로컬 작업은 1초마다, 할당량은 30분마다 갱신됩니다.|Lokale Aufgaben werden jede Sekunde aktualisiert, Kontingente alle 30 Minuten.|Tâches locales actualisées chaque seconde, quotas toutes les 30 minutes.|Las tareas locales se actualizan cada segundo y las cuotas cada 30 minutos.
+布局文件|版面檔案|Layout file|レイアウトファイル|배치 파일|Layoutdatei|Fichier de disposition|Archivo de diseño
+导入布局|匯入版面|Import layout|読み込む|배치 가져오기|Layout importieren|Importer|Importar diseño
+导出布局|匯出版面|Export layout|書き出す|배치 내보내기|Layout exportieren|Exporter|Exportar diseño
+导入后可先预览，应用后才会更改顶部栏。|匯入後可先預覽，套用後才會變更頂部列。|Preview an imported layout before applying it to the top bar.|読み込んだ設定はプレビュー後に適用できます。|가져온 배치를 미리 본 다음 상단 표시줄에 적용하세요.|Importierte Layouts lassen sich vor dem Anwenden ansehen.|Prévisualisez la disposition importée avant de l’appliquer.|Revisa el diseño importado antes de aplicarlo.
+文件包含屏幕和设备信息，导入不会更改桌面组件或 Codex 开关。|檔案包含螢幕和裝置資訊，匯入不會變更桌面元件或 Codex 開關。|Includes display and device settings. Importing leaves desktop widgets and the Codex switch unchanged.|画面と機器の情報を含みます。ウィジェットと Codex のオン・オフは変更されません。|화면과 장치 설정을 포함합니다. 위젯이나 Codex 스위치는 변경되지 않습니다.|Enthält Bildschirm- und Geräteeinstellungen. Widgets und Codex-Schalter bleiben unverändert.|Inclut les réglages des écrans et appareils. Les widgets et l’activation de Codex restent inchangés.|Incluye ajustes de pantallas y dispositivos. Los widgets y la activación de Codex no cambian.
+处理器温度|處理器溫度|CPU temperature|CPU 温度|CPU 온도|CPU-Temperatur|Température CPU|Temperatura de CPU
+处理器使用率|處理器使用率|CPU usage|CPU 使用率|CPU 사용률|CPU-Auslastung|Utilisation CPU|Uso de CPU
+处理器频率|處理器頻率|CPU clock speed|CPU 周波数|CPU 클럭|CPU-Takt|Fréquence CPU|Frecuencia de CPU
+处理器功耗|處理器功耗|CPU power|CPU 消費電力|CPU 소비 전력|CPU-Leistung|Puissance CPU|Potencia de CPU
+显卡温度|顯示卡溫度|GPU temperature|GPU 温度|GPU 온도|GPU-Temperatur|Température GPU|Temperatura de GPU
+显卡使用率|顯示卡使用率|GPU usage|GPU 使用率|GPU 사용률|GPU-Auslastung|Utilisation GPU|Uso de GPU
+显卡功耗|顯示卡功耗|GPU power|GPU 消費電力|GPU 소비 전력|GPU-Leistung|Puissance GPU|Potencia de GPU
+显卡芯片功耗|顯示卡晶片功耗|GPU chip power|GPU チップ消費電力|GPU 칩 소비 전력|GPU-Chipleistung|Puissance de la puce GPU|Potencia del chip GPU
+显卡核心频率|顯示卡核心頻率|GPU core clock|GPU コア周波数|GPU 코어 클럭|GPU-Kerntakt|Fréquence du cœur GPU|Frecuencia del núcleo GPU
+显卡风扇目标转速|顯示卡風扇目標轉速|GPU fan target|GPU ファン目標速度|GPU 팬 목표 속도|GPU-Lüfterziel|Vitesse cible du ventilateur GPU|Velocidad objetivo del ventilador GPU
+处理器风扇转速|處理器風扇轉速|CPU fan speed|CPU ファン回転数|CPU 팬 회전 속도|CPU-Lüfterdrehzahl|Vitesse du ventilateur CPU|Velocidad del ventilador de CPU
+显卡风扇转速|顯示卡風扇轉速|GPU fan speed|GPU ファン回転数|GPU 팬 회전 속도|GPU-Lüfterdrehzahl|Vitesse du ventilateur GPU|Velocidad del ventilador de GPU
+内存占用|記憶體使用量|Memory usage|メモリ使用率|메모리 사용률|Arbeitsspeicher|Mémoire utilisée|Uso de memoria
+显存占用|顯示記憶體使用量|Video memory usage|ビデオメモリ使用率|비디오 메모리 사용률|Grafikspeicher|Mémoire vidéo utilisée|Uso de memoria de vídeo
+电池充放电功率|電池充放電功率|Battery power|バッテリー充放電電力|배터리 충방전 전력|Akkuleistung|Puissance de la batterie|Potencia de la batería
+电池充电功率|電池充電功率|Battery charging power|バッテリー充電電力|배터리 충전 전력|Batterie-Ladeleistung|Puissance de charge|Potencia de carga
+电池放电功率|電池放電功率|Battery discharge power|バッテリー放電電力|배터리 방전 전력|Batterie-Entladeleistung|Puissance de décharge|Potencia de descarga
+直流输入功率|直流輸入功率|DC input power|直流入力電力|직류 입력 전력|DC-Eingangsleistung|Puissance d’entrée CC|Potencia de entrada CC
+磁盘读取速度|磁碟讀取速度|Disk read speed|ディスク読み取り速度|디스크 읽기 속도|Lesegeschwindigkeit|Vitesse de lecture|Velocidad de lectura
+磁盘写入速度|磁碟寫入速度|Disk write speed|ディスク書き込み速度|디스크 쓰기 속도|Schreibgeschwindigkeit|Vitesse d’écriture|Velocidad de escritura
+磁盘空间占用|磁碟空間使用量|Disk space used|ディスク使用率|디스크 공간 사용률|Belegter Speicherplatz|Espace disque utilisé|Espacio en disco usado
+使用率 + 显卡功耗|使用率 + 顯示卡功耗|Usage + GPU power|使用率 + GPU 消費電力|사용률 + GPU 소비 전력|Auslastung + GPU-Leistung|Utilisation + puissance GPU|Uso + potencia de GPU
+添加内容|新增內容|Add items|項目を追加|항목 추가|Hinzufügen|Ajouter|Añadir
+调整布局|調整配置|Edit layout|配置を編集|배치 편집|Layout ändern|Modifier la disposition|Editar diseño
+位置与设备|位置與裝置|Position & devices|位置とデバイス|위치 및 장치|Position und Geräte|Position et appareils|Posición y dispositivos
+已添加|已新增|Added|追加済み|추가한 항목|Hinzugefügt|Ajoutés|Añadidos
+按数据变化|隨數據變化|Follow activity|数値に連動|수치에 따라|Nach Aktivität|Selon l’activité|Según la actividad
+有新数据时，图标会随之变化。|有新資料時，圖示會隨之變化。|Icons change as readings update.|値の変化に合わせてアイコンが変わります。|수치가 바뀌면 아이콘도 바뀝니다.|Die Symbole passen sich den Messwerten an.|Les icônes suivent les mesures.|Los iconos cambian con los valores.
+这项数据的图标会保持静止。|這項資料的圖示會保持靜止。|This icon stays still.|このアイコンは動きません。|이 아이콘은 움직이지 않습니다.|Dieses Symbol bleibt unbewegt.|Cette icône reste fixe.|Este icono permanece estático.
+温度越高，图标的颜色越暖。|溫度越高，圖示的顏色越暖。|The icon turns warmer as the temperature rises.|温度が上がるとアイコンが暖色になります。|온도가 오르면 아이콘이 따뜻한 색으로 바뀝니다.|Bei steigender Temperatur wird die Symbolfarbe wärmer.|La couleur de l’icône se réchauffe avec la température.|El icono adquiere tonos más cálidos al subir la temperatura.
+放在一起显示|放在一起顯示|Show together|まとめて表示|함께 표시|Gruppieren|Grouper|Agrupar
+拖动调整顺序|拖曳調整順序|Drag to reorder|ドラッグして並べ替え|드래그하여 순서 변경|Zum Sortieren ziehen|Glisser pour réorganiser|Arrastra para ordenar
+搜索名称、缩写或单位|搜尋名稱、縮寫或單位|Search by name, abbreviation or unit|名前、略称、単位で検索|이름, 약어 또는 단위 검색|Name, Abkürzung oder Einheit suchen|Rechercher un nom, un sigle ou une unité|Buscar nombre, abreviatura o unidad
+最多可以选择 6 项|最多可以選擇 6 項|Choose up to 6 items|最大 6 項目まで選べます|최대 6개까지 선택하세요|Bis zu 6 Einträge auswählen|Sélectionnez jusqu’à 6 éléments|Elige hasta 6 elementos
+有 %1 项暂无数据|有 %1 項暫無資料|%1 unavailable|データなし %1 件|데이터 없음 %1개|%1 nicht verfügbar|%1 indisponibles|%1 sin datos
+选择设备|選擇裝置|Choose devices|デバイスを選択|장치 선택|Geräte wählen|Choisir les appareils|Elegir dispositivos
+宽|寬|W|幅|폭|B|L|An
+高|高|H|高さ|높이|H|H|Al
+组件背景|元件背景|Widget background|ウィジェットの背景|위젯 배경|Widget-Hintergrund|Arrière-plan du widget|Fondo del widget
+内容显示|內容顯示|Content|表示内容|콘텐츠 표시|Inhalt|Contenu|Contenido
+显示趋势图|顯示趨勢圖|Show trend chart|推移グラフを表示|추세 차트 표시|Verlauf anzeigen|Afficher la courbe|Mostrar gráfico de tendencia
+圆角大小|圓角大小|Corner radius|角の丸み|모서리 둥글기|Eckenradius|Arrondi des angles|Redondeo de esquinas
+查看内容|查看內容|Reading|表示項目|표시 항목|Messwert|Mesure|Dato
+桌面位置|桌面位置|Desktop placement|デスクトップ上の位置|바탕 화면 위치|Position auf dem Desktop|Position sur le bureau|Posición en el escritorio
+放置方式|放置方式|Placement|配置方法|배치 방식|Platzierung|Disposition|Ubicación
+显示层级|顯示層級|Window layer|ウィンドウの表示順|창 표시 순서|Fensterebene|Niveau de fenêtre|Nivel de ventana
+项目间距|項目間距|Item spacing|項目の間隔|항목 간격|Abstand|Espacement|Separación
+快捷样式|快速樣式|Quick styles|スタイル|빠른 스타일|Schnellstile|Styles rapides|Estilos rápidos
+只调整样式和间距，保留已选内容。|只調整樣式和間距，保留已選內容。|Change the style and spacing without changing your items.|選んだ項目はそのまま、スタイルと間隔を変更します。|선택한 항목은 그대로 두고 스타일과 간격만 바꿉니다.|Ändert nur Stil und Abstand, die Auswahl bleibt erhalten.|Seuls le style et l’espacement changent.|Solo cambian el estilo y el espacio entre los elementos.
+已获取 %1 项数据|已取得 %1 項資料|Live readings · %1|データ取得済み %1 件|데이터 %1개 수신 중|Aktive Werte · %1|Mesures actives · %1|Datos activos · %1
+最近变化|最近變化|Recent activity|最近の推移|최근 변화|Letzter Verlauf|Évolution récente|Cambios recientes
+快速添加|快速新增|Quick add|すぐに追加|빠른 추가|Schnell hinzufügen|Ajout rapide|Añadir rápido
+只改变预览大小，桌面组件的尺寸保持不变。|只改變預覽大小，桌面元件的尺寸保持不變。|Zoom the preview without resizing the widget.|プレビューだけを拡大・縮小し、デスクトップのサイズは変えません。|미리보기 크기만 바뀌고 위젯 크기는 유지됩니다.|Verändert nur die Vorschau, nicht die Widget-Größe.|Seul l’aperçu change de taille, le widget reste identique.|Cambia el tamaño de la vista previa sin modificar el widget.
+放大预览|放大預覽|Zoom in|拡大|확대|Vergrößern|Agrandir|Ampliar
+缩小预览|縮小預覽|Zoom out|縮小|축소|Verkleinern|Réduire|Reducir

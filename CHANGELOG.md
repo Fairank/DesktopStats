@@ -1,5 +1,12 @@
 # Changes
 
+## 0.26.0-preview.37
+
+- Preview widgets at actual size when space permits. Use the zoom controls without resizing the desktop widget.
+- Select a reading to see its recent trend, low and peak. Missing samples leave gaps. Add common readings from the same device using Quick add.
+- Search by familiar or technical names. The picker retains precise sensor names and device details.
+- Group top bar settings by task, identify displays by role and show each value in the preview tooltip.
+
 ## 0.26.0-preview.36
 
 - Default to a frosted panel with separate controls for grain and light transmission. Preserve saved styles and keep the desktop and bar material settings independent.

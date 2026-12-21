@@ -6,6 +6,7 @@ Item {
     property var options: []
     property string value: ""
     property bool underline: false
+    property bool layoutSymbols: false
     signal picked(string selected)
     implicitWidth: tabs.implicitWidth + (underline?0:6)
     implicitHeight: underline?40:36
@@ -32,7 +33,35 @@ Item {
                 focusPolicy: Qt.StrongFocus
                 onClicked: root.picked(modelData.id)
                 Accessible.name: modelData.label; Accessible.role:Accessible.PageTab;Accessible.selected:root.value===modelData.id
-                contentItem: Text { id: caption; scale:press.factor; text: tab.modelData.label; color: root.value===tab.modelData.id ? (root.underline?ui.accent:ui.ink) : ui.muted; font.family: ui.fontFamily; font.pixelSize: root.underline?14:ui.captionSize; font.weight: root.value===tab.modelData.id ? Font.DemiBold : Font.Normal; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter;elide:Text.ElideRight }
+                contentItem: Item {
+                    scale: press.factor
+                    readonly property bool decorated: root.layoutSymbols && width >= caption.implicitWidth+28
+                    Item {
+                        visible:parent.decorated
+                        x:Math.round((parent.width-caption.implicitWidth-24)/2);anchors.verticalCenter:parent.verticalCenter
+                        width:16;height:14
+                        Grid {
+                            anchors.centerIn:parent
+                            columns: tab.modelData.id==="card"?2:tab.modelData.id==="horizontal"?3:1
+                            spacing:2
+                            Repeater {
+                                model:root.layoutSymbols?(tab.modelData.id==="card"?4:3):0
+                                Rectangle {
+                                    width:tab.modelData.id==="card"?6:tab.modelData.id==="horizontal"?4:15
+                                    height:tab.modelData.id==="card"?6:tab.modelData.id==="horizontal"?12:3
+                                    color:tab.checked?ui.accent:ui.secondary;radius:1
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        id:caption;anchors.fill:parent;anchors.leftMargin:parent.decorated?24:0
+                        text:tab.modelData.label;color:tab.checked?(root.underline?ui.accent:ui.ink):ui.muted
+                        font.family:ui.fontFamily;font.pixelSize:root.underline?14:ui.captionSize
+                        font.weight:tab.checked?Font.DemiBold:Font.Normal
+                        horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight
+                    }
+                }
                 ToolTip.visible:hovered && caption.truncated;ToolTip.text:modelData.label;ToolTip.delay:600
                 background: Rectangle {
                     scale: press.factor

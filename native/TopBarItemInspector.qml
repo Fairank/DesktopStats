@@ -26,19 +26,19 @@ Item {
     readonly property var groupOptions:row.group_options || []
     readonly property var availableGroupOptions:groupOptions.filter(option=>!groupDraftMetrics.includes(option.metric)).map(option=>({id:option.metric,label:option.label}))
     readonly property bool hasTemperature:["°C","°F"].includes(row.unit) || (row.group_rows || []).some(member=>["°C","°F"].includes(member.unit))
-    readonly property var effectLabels:({off:stats.language==="en"?"Off":ui.t("关闭"),auto:ui.t("硬件联动"),heat:ui.t("热感"),flow:ui.t("流动"),spin:ui.t("旋转"),pulse:ui.t("呼吸")})
+    readonly property var effectLabels:({off:stats.language==="en"?"Off":ui.t("关闭"),auto:ui.t("按数据变化"),heat:ui.t("热感"),flow:ui.t("流动"),spin:ui.t("旋转"),pulse:ui.t("呼吸")})
     readonly property string selectedEffect:item?item.prefs.icon_effect || "off":"off"
     readonly property string hardwareHint:{
-        if(row.auto_effect==="off")return ui.t("此读数不表示实时活动，硬件联动保持静态。")
+        if(row.auto_effect==="off")return ui.t("这项数据的图标会保持静止。")
         const members=row.grouped===true?row.group_rows || []:[row]
         if(members.length && members.every(member=>member.icon==="fan"))return ui.t("按实际转速旋转；停转或缺测时静止。")
-        if(members.length && members.every(member=>member.icon==="temperature"))return ui.t("温柱随实际温度变化，高温时呈现黄红热晕；温度计不显示电流。")
+        if(members.length && members.every(member=>member.icon==="temperature"))return ui.t("温度越高，图标的颜色越暖。")
         if(members.length && members.every(member=>member.icon==="frequency"))return ui.t("按实际频率变化，不用其他读数代替。")
         const profiles=members.map(member=>(member.hardware_state || {}).profile || "")
         if(profiles.length && profiles.every(profile=>["memory","volume"].includes(profile)))return ui.t("用填充和扫光显示实际占用量。")
         if(profiles.length && profiles.every(profile=>["network","disk"].includes(profile)))return ui.t("两个方向各自变化；空闲时静止。")
         if(profiles.length && profiles.every(profile=>profile==="battery"))return ui.t("电量决定填充，充放电决定流向。")
-        return ui.t("温度驱动暖弧，功耗驱动蓝弧；只显示有数据的效果。")
+        return ui.t("有新数据时，图标会随之变化。")
     }
     readonly property var effectOptions:{
         const icons=(row.grouped===true?row.group_rows || []:[row]).map(member=>member.icon || "")
@@ -201,7 +201,11 @@ Item {
     Rectangle {anchors.fill:parent;radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine}
     RowLayout {
         id:heading;x:16;y:16;width:parent.width-32;height:34;spacing:2
-        Text {objectName:"topBarInspectorTitle";Layout.fillWidth:true;Layout.minimumWidth:0;text:root.displayTitle;textFormat:Text.PlainText;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:ui.sectionSize;font.weight:Font.DemiBold;elide:Text.ElideRight}
+        Text {objectName:"topBarInspectorTitle"
+            HoverHandler {id:titleHover}
+            ToolTip.visible:titleHover.hovered && (truncated || !!root.meta.technical_label)
+            ToolTip.text:[text,root.meta.technical_label].filter(Boolean).join("\n");ToolTip.delay:500
+            Layout.fillWidth:true;Layout.minimumWidth:0;text:root.displayTitle;textFormat:Text.PlainText;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:ui.sectionSize;font.weight:Font.DemiBold;elide:Text.ElideRight}
         IconButton {objectName:"topBarItemMoveUp";symbol:"up";label:ui.t("向前移动");enabled:root.peerIndex>0;onClicked:root.moveWithinZone(-1)}
         IconButton {objectName:"topBarItemMoveDown";symbol:"down";label:ui.t("向后移动");enabled:root.peerIndex>=0 && root.peerIndex<root.peers.length-1;onClicked:root.moveWithinZone(1)}
         IconButton {objectName:"topBarItemRemove";symbol:"trash";label:ui.t("移除");danger:true;onClicked:stats.removeTopBarMetric(root.item.id)}
@@ -230,7 +234,7 @@ Item {
         Button {
             id:groupButton;objectName:"topBarGroupButton";visible:root.row.group_supported===true
             Layout.fillWidth:true;implicitHeight:34;padding:0;leftPadding:0;rightPadding:0
-            Accessible.name:ui.t("组合指标")+(root.inlineGroup?" · "+root.groupDescription:"")+" · "+root.groupMetrics.length+" / 4"
+            Accessible.name:ui.t("放在一起显示")+(root.inlineGroup?" · "+root.groupDescription:"")+" · "+root.groupMetrics.length+" / 4"
             onClicked:root.openGroup()
             PressFeedback {id:groupPress;targetButton:groupButton}
             background:Rectangle {
@@ -239,7 +243,7 @@ Item {
                 Behavior on color {enabled:ui.motionAllowed;ColorAnimation {duration:100}}
             }
             contentItem:RowLayout {spacing:8;scale:groupPress.factor
-                Text {Layout.fillWidth:!root.inlineGroup;Layout.minimumWidth:root.labelColumnWidth+4;Layout.preferredWidth:Layout.minimumWidth;text:ui.t("组合指标");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:ui.captionSize;elide:Text.ElideRight}
+                Text {Layout.fillWidth:!root.inlineGroup;Layout.minimumWidth:root.labelColumnWidth+4;Layout.preferredWidth:Layout.minimumWidth;text:ui.t("放在一起显示");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:ui.captionSize;elide:Text.ElideRight}
                 Text {Layout.fillWidth:true;Layout.minimumWidth:0;visible:root.inlineGroup;text:root.groupDescription
                     textFormat:Text.PlainText;elide:Text.ElideRight;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:ui.captionSize}
                 Text {text:root.groupMetrics.length+" / 4";color:ui.secondary;font.family:ui.numberFont;font.pixelSize:ui.captionSize}
@@ -390,7 +394,7 @@ Item {
             ColumnLayout {
                 id:groupBody;width:groupScroll.availableWidth;spacing:12
                 RowLayout {Layout.fillWidth:true
-                    Text {Layout.fillWidth:true;text:ui.t("组合指标");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:16;font.weight:Font.DemiBold}
+                    Text {Layout.fillWidth:true;text:ui.t("放在一起显示");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:16;font.weight:Font.DemiBold}
                     IconButton {objectName:"topBarGroupClose";symbol:"close";label:ui.t("取消");implicitWidth:28;implicitHeight:28;onClicked:groupDialog.close()}
                 }
                 Text {Layout.fillWidth:true;text:ui.t("同一组可显示 1–4 项指标，一起拖动并查看详情。");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;wrapMode:Text.WordWrap}

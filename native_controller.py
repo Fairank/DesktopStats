@@ -20,7 +20,7 @@ import process_usage
 import sensors
 from backup_manager import BackupManager
 from bar_insights import Insights
-from compact_labels import label_options
+from compact_labels import display_label, label_options, metric_names
 from configuration_scopes import SCOPE_FIELDS as CONFIGURATION_SCOPES
 from configuration_scopes import merge_scope, rebase_saved_changes, scope_dirty
 from desktop_placement import desktop_plan
@@ -54,7 +54,7 @@ from skin_styles import GLASS_SKINS, effective_skin
 from stats_config import DEFAULT, MAX_WIDGETS, MODULES, SKINS, load, save, validate
 from top_bar_config import screen_defaults
 from top_bar_feedback import hardware_feedback
-from top_bar_layout import present_metric
+from top_bar_layout import metric_icon, present_metric
 from top_bar_profiles import (
     align_pair_trends,
     can_gauge,
@@ -629,7 +629,7 @@ class Controller(WorkspaceTools):
         related = []
         for metric in ("cpu_frequency", "cpu_temp", "cpu_power", "cpu_fan_rpm"):
             value, unit = formatted({} if frame_stale else data, metric, prefs)
-            related.append(dict(metric=metric, label=translate(METRICS[metric]["label"], language),
+            related.append(dict(metric=metric, **metric_names(metric, language),
                                 value=value + (" " + unit if value != "—" and unit else ""),
                                 available=value != "—", source=reading_source(data, metric, prefs),
                                 reason=translate("读数已过期", language) if frame_stale else translate(
@@ -643,6 +643,36 @@ class Controller(WorkspaceTools):
                     logical_rows=rows, displayed_count=len(rows), truncated=observed > len(rows),
                     related_rows=related)
 
+    def _history_reader(self, scope, prefs):
+        """Read widget or bar samples using a single resolved device and display units."""
+        data = self._data
+        # A dynamic selector names the current device, not a different
+        # device in every historical frame. Freeze its resolved identity
+        # for both channels; an absent device remains a real gap.
+        alias = {"networks": ("network_target", "auto", "network_active"),
+                 "volumes": ("volume_target", "system", "volume_system")}.get(scope)
+        dynamic_history = alias and (prefs.get(alias[0]) or alias[1]) == alias[1]
+        history_identity = data.get(alias[2]) if dynamic_history else None
+
+        def history_value(sample, key):
+            if dynamic_history:
+                if isinstance(history_identity, str) and history_identity:
+                    if scope in sample:
+                        raw = sample[scope].get(history_identity, {}).get(key)
+                        # Read the exact table entry even if a device is
+                        # literally named 'auto' or 'system'. The selector
+                        # tokens must not re-resolve in this older frame.
+                        return display_value({key: raw}, key, prefs)[0]
+                    # Legacy flat frames are usable only with the same
+                    # recorded identity; never fill a missing table entry.
+                    return (display_value(sample, key, prefs)[0]
+                            if sample.get(alias[2]) == history_identity else None)
+                if scope in data or alias[2] in data or scope in sample or alias[2] in sample:
+                    return None
+            return display_value(sample, key, prefs)[0]
+
+        return history_value
+
     def _top_bar_rows(self, config, *, detail_id=None, include_related=True,
                       include_groups=True, force_history=False):
         data = self._data
@@ -651,10 +681,6 @@ class Controller(WorkspaceTools):
         language = config["language"]
         samples = list(self._history)[-40:]
         sample_times = [sample.get('time') for sample in samples]
-
-        def label_for(metric, prefs):
-            label = metric_info(metric, prefs)["label"]
-            return label if metric in EXTERNAL_SLOTS else translate(label, language)
 
         for item in config["top_bar"]["items"]:
             if detail_id is not None and item["id"] != detail_id:
@@ -678,30 +704,7 @@ class Controller(WorkspaceTools):
                 target = data.get("network_active", "auto")
             if scope == "volumes" and target == "system":
                 target = data.get("volume_system", "system")
-            # A dynamic selector names the current device, not a different
-            # device in every historical frame. Freeze its resolved identity
-            # for both channels; an absent device remains a real gap.
-            alias = {"networks": ("network_target", "auto", "network_active"),
-                     "volumes": ("volume_target", "system", "volume_system")}.get(scope)
-            dynamic_history = alias and (prefs.get(alias[0]) or alias[1]) == alias[1]
-            history_identity = data.get(alias[2]) if dynamic_history else None
-
-            def history_value(sample, key):
-                if dynamic_history:
-                    if isinstance(history_identity, str) and history_identity:
-                        if scope in sample:
-                            raw = sample[scope].get(history_identity, {}).get(key)
-                            # Read the exact table entry even if a device is
-                            # literally named 'auto' or 'system'. The selector
-                            # tokens must not re-resolve in this older frame.
-                            return display_value({key: raw}, key, prefs)[0]
-                        # Legacy flat frames are usable only with the same
-                        # recorded identity; never fill a missing table entry.
-                        return (display_value(sample, key, prefs)[0]
-                                if sample.get(alias[2]) == history_identity else None)
-                    if scope in data or alias[2] in data or scope in sample or alias[2] in sample:
-                        return None
-                return display_value(sample, key, prefs)[0]
+            history_value = self._history_reader(scope, prefs)
             device = data.get(scope, {}).get(target, {})
             hardware_name = (
                 binding["hardware_name"]
@@ -761,7 +764,7 @@ class Controller(WorkspaceTools):
                 related.append(
                     dict(
                         metric=other,
-                        label=label_for(other, prefs),
+                        **metric_names(other, language, prefs, other_unit),
                         value=val + (" " + other_unit if val != "—" and other_unit else ""),
                         available=val != "—",
                         source=reading_source(data, other, prefs),
@@ -795,7 +798,7 @@ class Controller(WorkspaceTools):
             for other, direction in channels:
                 val, other_unit = formatted({} if stale else data, other, prefs)
                 channel = dict(metric=other, direction=direction,
-                    label=label_for(other, prefs), number_text=val,
+                    **metric_names(other, language, prefs, other_unit), number_text=val,
                     unit_text=other_unit if val != '—' else '',
                     unit=other_unit,
                     value=val + (' ' + other_unit if val != '—' and other_unit else ''),
@@ -823,16 +826,17 @@ class Controller(WorkspaceTools):
                 if numeric(used) and numeric(total) and 0 <= used <= total and total > 0:
                     used_text, used_unit = formatted(data, used_key, prefs)
                     total_text, total_unit = formatted(data, total_key, prefs)
-                    capacity_summary = dict(label=label_for(used_key, prefs),
+                    capacity_summary = dict(label=display_label(used_key, language, prefs),
                         used_text=used_text+' '+used_unit, total_text=total_text+' '+total_unit,
                         fraction=used/total)
             include_history = force_history or detail_id is not None or prefs.get('style') in ('trend_value', 'graph')
+            names = metric_names(metric, language, prefs, unit)
             result.append(
                 dict(
                     id=item["id"],
                     metric=metric,
-                    label=label_for(metric, prefs),
-                    bar_label=label_options(metric, label_for(metric, prefs), language)[-1],
+                    **names,
+                    bar_label=label_options(metric, names["label"], language)[-1],
                     value=value + (" " + unit if value != "—" and unit else ""),
                     number_text=value,
                     unit_text=unit if value != "—" else "",
@@ -890,7 +894,7 @@ class Controller(WorkspaceTools):
             selected = prefs.get('metrics', [row['metric']])
             candidates = group_channels(row['metric'])
             if candidates not in group_options:
-                group_options[candidates] = [dict(metric=metric, label=label_for(metric, prefs))
+                group_options[candidates] = [dict(metric=metric, **metric_names(metric, language, prefs))
                                              for metric in candidates]
             row.update(
                 grouped=len(selected) > 1,
@@ -1080,7 +1084,8 @@ class Controller(WorkspaceTools):
 
     def _top_bar_screens(self):
         rows = [
-            dict(id=s["native_id"], label=s.get("label", s["native_id"]))
+            dict(id=s["native_id"], label=s.get("label", s["native_id"]),
+                 primary=bool(s.get("primary")), disconnected=False)
             for s in self._preview_screens
             if s.get("native_id")
         ]
@@ -1090,7 +1095,8 @@ class Controller(WorkspaceTools):
                 row["label"] += " · " + row["id"]
         present = {row["id"] for row in rows}
         rows.extend(
-            dict(id=identifier, label=identifier + " · " + self.tr("未连接"))
+            dict(id=identifier, label=identifier + " · " + self.tr("未连接"),
+                 primary=False, disconnected=True)
             for identifier in dict.fromkeys([*self._draft["top_bar"]["screens"],
                                              *self._draft["top_bar"].get("screen_layouts", {})])
             if identifier not in present
@@ -1321,16 +1327,8 @@ class Controller(WorkspaceTools):
                             tr(meta["label"]),
                             meta["description"],
                             tr(meta["description"]),
-                            " ".join(
-                                item
-                                + " "
-                                + METRICS[item]["label"]
-                                + " "
-                                + tr(METRICS[item]["label"])
-                                + " "
-                                + METRICS[item]["unit"]
-                                for item in meta["content"]
-                            ),
+                            " ".join(metric_names(item, self.language)["search"]
+                                     for item in meta["content"]),
                         )
                     ),
                 )
@@ -1364,7 +1362,8 @@ class Controller(WorkspaceTools):
             "metrics": [
                 dict(
                     id=key,
-                    label=tr(meta["label"]),
+                    **metric_names(key, self.language),
+                    icon=metric_icon(key),
                     category=meta["category"],
                     unit=meta["unit"],
                     scope=meta["scope"],
@@ -2234,14 +2233,14 @@ class Controller(WorkspaceTools):
         if metric not in METRICS:
             return {}
         meta = dict(metric_info(metric, prefs))
-        meta["label"] = self.metric_label(metric, prefs)
+        meta["icon"] = metric_icon(metric, prefs)
+        meta.update(metric_names(metric, self.language, prefs))
         binding = sensor_binding(metric, prefs)
         meta["hardware_name"] = binding["hardware_name"] if binding else ""
         return meta
 
     def metric_label(self, key, prefs=None):
-        meta = metric_info(key, prefs)
-        return meta["label"] if key in EXTERNAL_SLOTS else self.tr(meta["label"])
+        return display_label(key, self.language, prefs)
 
     @Slot(str, str, result=str)
     def unitFor(self, key, metric):
@@ -2251,6 +2250,26 @@ class Controller(WorkspaceTools):
     def readingFor(self, key, metric):
         value, unit = formatted(self._data, metric, self._draft["widgets"].get(key, {}))
         return value + (" " + unit if value != "—" and unit else "")
+
+    @Slot(str, str, result="QVariantMap")
+    def widgetTrendFor(self, key, metric):
+        """Project only the selected draft reading from the existing 40-sample buffer."""
+        prefs = self._draft["widgets"].get(key)
+        if not prefs or metric not in METRICS or metric not in self._content_for(prefs):
+            return dict(points=[], count=0, low="—", high="—")
+        read = self._history_reader(metric_info(metric, prefs)["scope"], prefs)
+        points = []
+        for sample in self._history:
+            value = read(sample, metric)
+            points.append(float(value) if numeric(value) else None)
+        valid = [value for value in points if value is not None]
+        if not valid:
+            return dict(points=points, count=0, low="—", high="—")
+        _, unit, digits = display_value({}, metric, prefs)
+        suffix = " " + unit if unit else ""
+        return dict(points=points, count=len(valid),
+                    low=f"{min(valid):.{digits}f}{suffix}",
+                    high=f"{max(valid):.{digits}f}{suffix}")
 
     @Slot(str, str, result="QVariantList")
     def deviceChoices(self, key, scope):
@@ -2891,7 +2910,8 @@ class Controller(WorkspaceTools):
                 dict(
                     id=key,
                     history=history_id,
-                    label=self.metric_label(key, prefs),
+                    **metric_names(key, self.language, prefs, unit),
+                    icon=metric_icon(key, prefs),
                     value=value + (" " + unit if value != "—" else ""),
                     source=source,
                     available=value != "—",
@@ -2908,7 +2928,6 @@ class Controller(WorkspaceTools):
                         if meta.get("scope") == "storages"
                         else ""
                     ),
-                    search=" ".join((key, meta["label"], self.tr(meta["label"]), unit)),
                 )
             )
         bound = {b["sensor_id"] for b in (prefs or {}).get("sensor_bindings", {}).values()}
@@ -2921,6 +2940,7 @@ class Controller(WorkspaceTools):
                 dict(
                     id=row_id,
                     label=channel["name"],
+                    technical_label="",
                     hardware_name=channel["hardware_name"],
                     sensor_type=channel["type"],
                     provider=PROVIDER,

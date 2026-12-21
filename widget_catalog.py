@@ -19,11 +19,11 @@ MODULES = {
         subtitle="温度 · 使用率 · 功率",
         color="#16a6a1",
         category="gpu",
-        primary={"temp": "温度", "usage": "使用率", "power": "GPU 功率"},
+        primary={"temp": "温度", "usage": "使用率", "power": "显卡功耗"},
         secondary={
-            "usage_power": "使用率 + GPU 功率",
+            "usage_power": "使用率 + 显卡功耗",
             "usage": "使用率",
-            "power": "GPU 功率",
+            "power": "显卡功耗",
             "vram": "显存",
             "none": "不显示",
         },
@@ -73,7 +73,7 @@ MODULES = {
         subtitle="读写速度 · 存储空间",
         color="#c18160",
         category="disk",
-        primary={"read": "磁盘读取", "write": "磁盘写入", "percent": "磁盘占用率"},
+        primary={"read": "磁盘读取速度", "write": "磁盘写入速度", "percent": "磁盘空间占用"},
         secondary={"none": "不显示"},
     ),
     "custom": dict(
@@ -81,7 +81,7 @@ MODULES = {
         subtitle="把关心的指标放在一起",
         color="#887bd8",
         category="custom",
-        primary={"usage": "CPU 使用率"},
+        primary={"usage": "处理器使用率"},
         secondary={"none": "不显示"},
     ),
 }
@@ -145,7 +145,7 @@ TEMPLATES = {
     ),
     "gpu": dict(
         kind="gpu",
-        label="图形处理器",
+        label="显卡",
         description="显卡负载、温度和板卡功率",
         content=["gpu_usage", "gpu_temp", "gpu_power"],
     ),

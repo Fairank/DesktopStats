@@ -1,5 +1,13 @@
 # Desktop Stats for Windows
 
+## 0.26.0-preview.37
+
+Under **Widgets → Contents**, the preview starts at 100% and scales down if needed. Use the minus and plus buttons to zoom. Click the percentage to reset. Only the width and height fields or resizing in **Edit layout** change the actual size.
+
+In wide windows, select a row to see its recent values. The chart uses up to 40 samples for the selected device, in the widget’s display units. Gaps mark missing data. Hover over a name for the original sensor name, or search for either name in **Add items**. Quick add offers available readings when the list has room. Select, hover or use the keyboard to reach the reorder and remove buttons.
+
+In **Top bar → More settings**, choose the displays and size, change icon motion or import a layout. The display selector lists hardware model names below familiar display names. The preview shows how the readings fit. Drag them to reorder.
+
 ## 0.26.0-preview.36
 
 Open Preferences with Ctrl+6 and choose Frosted. New profiles start with 22% grain and 55% light transmission. Previously saved styles are preserved. Drag either slider for a live preview or use the arrow keys, Home and End. Apply preferences saves both values. Revert discards your pending preferences. Grain at 0% removes the texture. Light transmission at 0% makes the panel opaque. At 100% a thin tint remains for legibility. If Windows transparency is unavailable, the window keeps a solid background. Desktop and top bar skins have independent controls.
@@ -114,16 +122,16 @@ Menu-bar detail windows prepare their retained native material while hidden, the
 1. 解压发布包，保留 DesktopStats.exe 与 _internal 在同一目录。双击运行，或用 Install.cmd 安装。升级前先应用或撤销待保存设置；旧版本如不能安全自动退出，请从托盘退出后重试。安装先准备新目录，再换入并保留原版备份；准备、替换或注册失败会尝试回滚并明确记录未完成的步骤，配置文件保持独立。
 2. 左侧保留 **桌面组件 / 顶部栏 / 历史记录 / 偏好** 四个主要入口。在组件列表旁按 **＋** 添加模板。选中组件后，在同一页查看预览和指标，并调整皮肤、透明度、标题及大小；窄窗口直接上下滚动，不必逐层打开抽屉。
 3. 点击 **卡片 / 横条 / 竖条** 一键选择布局。**＋添加指标** 支持连续选择，点击“添加所选”才一次加入；取消或 Esc 不更改组件。每组件最多六项，同一模板可重复添加。
-4. 默认使用自适应排列，拖动指标调整顺序。需要手工编辑时展开 **精细排版**；开启 **自由摆放** 后，拖动有边缘/中心吸附和参考线，按住 Alt 临时关闭吸附。拖到另一项中央可交换位置，拖动选中项的小角可调整其区域。
+4. 默认使用自适应排列，拖动指标调整顺序。需要手工编辑时展开 **调整布局**；开启 **自由摆放** 后，拖动有边缘/中心吸附和参考线，按住 Alt 临时关闭吸附。拖到另一项中央可交换位置，拖动选中项的小角可调整其区域。
 5. 按住 Ctrl 点击多选，再使用 **对齐与均分**。重叠或空间不足的操作不会部分提交；新增指标会保留手动摆放的旧位置，没有空位时向下扩展。移除指标不重铺剩余项。
-6. 在组件页直接修改精确宽高，或在 **精细排版** 画布拖动右下角调整真实宽高，内部自动布局随尺寸重排。**适合 / 100% / Ctrl＋滚轮** 只调整编辑显示比例；普通滚轮滚动内容。移动主窗口边缘时暂缓昂贵预览重绘，停下后恢复到最终尺寸，编辑输入和草稿保留。
+6. 在组件页直接修改精确宽高，或在 **调整布局** 画布拖动右下角调整真实宽高，内部自动布局随尺寸重排。**适合 / 100% / Ctrl＋滚轮** 只调整编辑显示比例；普通滚轮滚动内容。移动主窗口边缘时暂缓昂贵预览重绘，停下后恢复到最终尺寸，编辑输入和草稿保留。
 7. 使用画布底部 **撤销 / 重做** 或 Ctrl+Z / Ctrl+Shift+Z 回退草稿操作。连续标题输入或滑条调整合并为一步；拖动只在松手提交，Esc 可取消当前拖动。**应用到桌面 / 应用顶部栏 / 应用偏好** 只保存当前区域；**恢复** 也只撤销当前区域。其他区域的草稿和撤销记录保留。导入或恢复默认会明确进入“将替换全部设置”预览，点击 **应用全部设置** 才整体保存；取消可回到之前的草稿。
 8. 指标清单保留完整名称和实时值，可点选、排序或移除；数据来源与单位、位置等较少使用的选项按需展开。调整皮肤、透明度或圆角时，现有桌面组件即时预览；点击固定底部的 **应用到桌面** 或 Ctrl+S 才保存。关闭整个设置窗口会恢复已保存外观，未保存草稿仍可重新打开继续修改。布局、设备、采样等其它设置在应用后生效。
 9. 在 **桌面组件 → 桌面默认设置** 调整组件的全局材质、大小、布局和磁吸；**偏好** 首屏设置语言、深浅外观、登录启动及检测间隔，**传感器与来源** 查看真实通道和来源。托盘“退出”完全关闭软件。
 
 ### 顶部栏组合读数
 
-选中 CPU 或 GPU 指标后，打开 **组合指标**。可一键加入使用率、温度与功耗，也可从同一硬件的读数中选择最多四项。主指标保留在首位，其余项可调整顺序或移除；清除附加项即可回到原来的单项显示。每组沿用同一个显卡选择、单位和显示样式，拖动、溢出收纳与悬停都以整组为单位。缺测项显示“—”，不会从另一块显卡借数。混合温度、功率的组合使用数字、图标或趋势等样式，不将不同单位当成同一个百分比仪表。
+选中 CPU 或 GPU 指标后，打开 **放在一起显示**。可一键加入使用率、温度与功耗，也可从同一硬件的读数中选择最多四项。主指标保留在首位，其余项可调整顺序或移除；清除附加项即可回到原来的单项显示。每组沿用同一个显卡选择、单位和显示样式，拖动、溢出收纳与悬停都以整组为单位。缺测项显示“—”，不会从另一块显卡借数。混合温度、功率的组合使用数字、图标或趋势等样式，不将不同单位当成同一个百分比仪表。
 
 列表每项右侧的调整按钮打开该项设置，垃圾桶移除当前项，误删可撤销。组合窗口内的修改先暂存，点击 **确认** 才提交到顶部栏草稿，再点击 **应用顶部栏** 保存；**取消**、Esc 或点窗口外部不提交。保存失败保留输入，组合在别处被更改时会提示重新打开，避免互相覆盖。
 
@@ -131,7 +139,7 @@ Menu-bar detail windows prepare their retained native material while hidden, the
 
 悬停 CPU 组或 CPU 指标可查看逐 **逻辑处理器使用率**，编号从 CPU 0 开始。逻辑处理器可能包括同时多线程，不能当作独立物理核心；物理核心数另列。较多通道可在网格内滚动，最多展示 1024 项并明确显示截断数量。温度、频率、封装功率与 CPU 风扇按实际来源关联，不编造每核心温度或功耗。首轮采样或故障恢复时先建立基线，过期或失败读数显示原因，不以 0 代替。逐逻辑读数仅实时展示，不增加硬件轮询或持久历史。
 
-顶部栏指标设置中的 **图标动效** 默认关闭，可选择硬件联动、热感、流动、旋转或呼吸（按指标提供适用选项）。硬件联动按各硬件的真实通道分别呈现，组合成员及网络上下行也各自判断。动效仅为视觉反馈，不代表告警或额外传感器；缺测、零活动、窗口隐藏和系统减少动画时停止，切换温度或网速单位不会改变其强度。原有静态图标与显示样式保留。
+顶部栏指标设置中的 **图标动效** 默认关闭，可选择“按数据变化”、热感、流动、旋转或呼吸（按指标提供适用选项）。硬件联动按各硬件的真实通道分别呈现，组合成员及网络上下行也各自判断。动效仅为视觉反馈，不代表告警或额外传感器；缺测、零活动、窗口隐藏和系统减少动画时停止，切换温度或网速单位不会改变其强度。原有静态图标与显示样式保留。
 
 硬件联动对 CPU/GPU 分别使用负载、温度和功耗，黄红热感与蓝色功耗电弧可同时出现。短电弧会在不同位置和方向出现、分叉、熄灭，十个视觉阶段逐步增加幅度、放电次数和重叠细丝，并在阶段之间平滑过渡；真实读数不分成十档。内存使用实际占用量，网络和磁盘分别使用两个方向，电池分别使用电量、充电和放电，风扇使用实际转速或设备报告的风扇百分比，NVMe 使用真实温度。只叠加有来源的通道；缺测不借另一块设备的值，不从内存占用推测温度，也不把 SSD 损耗作为当前负载。主使用率为零或缺失时，有真实温度或功耗的层仍可独立呈现。
 

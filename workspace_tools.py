@@ -12,6 +12,7 @@ from pathlib import Path
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 from PySide6.QtWidgets import QFileDialog
 
+from compact_labels import metric_names
 from diagnostic_actions import cards, safe_report
 from history_store import DEFAULT_METRICS, HistoryStore
 from metrics import METRICS, SCOPE_FIELDS, metric_value, numeric
@@ -123,7 +124,8 @@ class WorkspaceTools(QObject):
             key = _history_choice_id(metric, scope, identifier)
             prefs = {SCOPE_FIELDS[scope]: identifier} if scope else {}
             meta = METRICS[metric]
-            rows.append(dict(id=key, metric=metric, label=self.tr(meta["label"]), unit=meta["unit"], scope=scope,
+            rows.append(dict(id=key, metric=metric, **metric_names(metric, self.language),
+                             unit=meta["unit"], scope=scope,
                              device_id=identifier, device_label=label, icon=metric_icon(metric),
                              available=numeric(metric_value(self._data, metric, prefs))))
             choices[key] = (metric, scope, identifier)
@@ -171,7 +173,7 @@ class WorkspaceTools(QObject):
             history_key = _history_choice_id(metric, scope, "0" if scope == "gpus" else "")
             points = [metric_value(sample, metric) for sample in history]
             real = [n for n in points if numeric(n)]
-            cards.append(dict(metric=metric, label=self.tr(meta["label"]), icon=metric_icon(metric),
+            cards.append(dict(metric=metric, **metric_names(metric, self.language), icon=metric_icon(metric),
                               value=current if numeric(current) else None, unit=meta["unit"],
                               points=points, peak=max(real) if real else None, history=history_key))
         threads = latest.get("cpu_threads")
@@ -229,7 +231,7 @@ class WorkspaceTools(QObject):
         readable = response.get("read_ok", status["state"] != "unavailable")
         return dict(state="error" if not readable else "ready" if summary["count"] else "empty",
                     detail=self.tr(_HISTORY_DETAILS.get(status["detail"], status["detail"])),
-                    metric=metric, label=self.tr(METRICS[metric]["label"]),
+                    metric=metric, **metric_names(metric, self.language),
                     unit=response["unit"], start=response["start"], end=response["end"],
                     points=[None if row["gap"] else dict(timestamp=row["time"], value=row["mean"],
                                 minimum=row["minimum"], peak=row["peak"]) for row in bins],

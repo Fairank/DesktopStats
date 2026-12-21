@@ -7,7 +7,7 @@ from math import isfinite
 
 PROFILES = {
     'cpu': ('处理器', ('cpu_usage', 'cpu_temp', 'cpu_power', 'cpu_frequency', 'cpu_cores', 'cpu_threads')),
-    'gpu': ('图形处理器', ('gpu_usage', 'gpu_temp', 'gpu_power', 'vram_gb', 'vram_total_gb',
+    'gpu': ('显卡', ('gpu_usage', 'gpu_temp', 'gpu_power', 'vram_gb', 'vram_total_gb',
                           'vram_percent', 'gpu_clock', 'gpu_memory_clock', 'gpu_fan_percent')),
     'memory': ('内存', ('ram_percent', 'ram_used_gb', 'ram_total_gb', 'ram_available_gb',
                       'swap_percent', 'swap_used_gb')),

@@ -18,7 +18,7 @@ from PySide6.QtGui import QFontDatabase, QFontMetricsF, QImage, QPainter
 from PySide6.QtWidgets import QApplication
 
 from card_layout import Box, core_boxes, plan
-from compact_labels import COMPACT_LABELS, label_options
+from compact_labels import COMPACT_LABELS, display_label, label_options
 from localization import LANGUAGES
 from native_card import HardwareCard, _CardPainter
 from stats_config import DEFAULT
@@ -245,8 +245,8 @@ class CardLayoutTests(unittest.TestCase):
                       battery_discharge_watts=0, battery_watts=0,
                       battery_present=True, power_online=True)
         expected = {
-            "zh-CN": ("CPU 封装功率", "GPU 功率", "电池放电输出"),
-            "de": ("CPU-Paketleistung", "GPU-Leist.", "Batterie-Entladeleistung"),
+            "zh-CN": ("处理器功耗", "显卡功耗", "电池放电功率"),
+            "de": ("CPU-Leistung", "GPU-Leistung", "Batterie-Entladeleistung"),
         }
         for language, names in expected.items():
             for title in (False, True):
@@ -285,8 +285,6 @@ class CardLayoutTests(unittest.TestCase):
                                 COMPACT_LABELS["battery_discharge_watts"][language])
 
     def test_three_power_labels_remain_complete_across_all_presentations(self):
-        from localization import translate
-        from metrics import METRICS
         content = ("cpu_power", "gpu_power", "battery_discharge_watts")
         values = dict(time=time.time(), cpu_power=55.1, gpu_power=30.7,
                       battery_discharge_watts=0, battery_watts=0,
@@ -299,7 +297,7 @@ class CardLayoutTests(unittest.TestCase):
                     labels = {r["text"] for r in result.labels}
                     for metric in content:
                         self.assertTrue(labels.intersection({
-                            translate(METRICS[metric]["label"], language),
+                            display_label(metric, language),
                             COMPACT_LABELS[metric][language]}), (metric, labels))
                     self.assertFalse(result.overflows, result.overflows)
                     for label in result.labels:
@@ -318,8 +316,6 @@ class CardLayoutTests(unittest.TestCase):
         self.assertTrue(all(abs(a-b) <= 1 for a,b in zip(units, units[1:])), units)
 
     def test_small_wide_power_names_and_numbers_fit_in_all_eight_languages(self):
-        from localization import translate
-        from metrics import METRICS
         content = ("cpu_power", "gpu_power", "battery_charge_watts",
                    "battery_discharge_watts", "adapter_input_watts", "system_power")
         values = dict(zip(content, (55.1, 30.7, 8.9, 0, 120, 100)))
@@ -333,7 +329,7 @@ class CardLayoutTests(unittest.TestCase):
                     labels = {r["text"] for r in result.labels}
                     for metric in content[:count]:
                         self.assertTrue(labels.intersection({
-                            translate(METRICS[metric]["label"], language),
+                            display_label(metric, language),
                             COMPACT_LABELS[metric][language]}), (metric, labels))
                     self.assertFalse(result.overflows, result.overflows)
                     for label in result.labels:

@@ -14,6 +14,7 @@ Item {
     property bool devicesOpen:true
     property bool positionOpen:true
     property bool displayOpen:true
+    property bool backgroundOpen:true
     property bool defaultsOpen:false
     property bool missingOpen:false
     property Item pendingReveal:null
@@ -50,6 +51,34 @@ Item {
         Layout.fillWidth:true;Layout.leftMargin:16;Layout.rightMargin:16
         implicitHeight:1;color:ui.line
     }
+    component DimensionInput: TextField {
+        id:input
+        required property string axis
+        property bool userEdited:false
+        property string targetKey:""
+        Layout.preferredWidth:94;Layout.minimumWidth:82;implicitHeight:ui.controlHeight
+        leftPadding:prefix.implicitWidth+16;rightPadding:10
+        font.family:ui.numberFont;font.pixelSize:ui.bodySize;color:ui.ink
+        horizontalAlignment:TextInput.AlignRight;selectByMouse:true
+        onTextEdited:{userEdited=true;targetKey=root.widgetKey}
+        onEditingFinished:root.commitSize(input)
+        Keys.onShortcutOverride:event=>{if(event.key===Qt.Key_Escape && userEdited)event.accepted=true}
+        Keys.onEscapePressed:event=>{
+            if(!userEdited){event.accepted=false;return}
+            root.resetSize()
+            sizeNotice.text=""
+        }
+        Text {
+            id:prefix;objectName:input.objectName+"Label"
+            anchors.left:parent.left;anchors.leftMargin:10;anchors.verticalCenter:parent.verticalCenter
+            text:input.axis;color:input.activeFocus?ui.accent:ui.secondary
+            font.family:ui.fontFamily;font.pixelSize:ui.captionSize
+        }
+        background:GlassSurface {tone:"field";focused:input.activeFocus;highlighted:input.hovered}
+        Accessible.description:validator.bottom+"–"+validator.top+" px"
+        ToolTip.visible:hovered;ToolTip.delay:500
+        ToolTip.text:Accessible.name+"   "+Accessible.description
+    }
     component ControlRow: Item {
         id:field
         required property string label
@@ -83,10 +112,23 @@ Item {
     onActiveChanged:refreshHealth()
     Component.onCompleted:refreshHealth()
     Connections {target:stats;enabled:root.active;function onDataChanged(){root.refreshHealth()}function onDraftChanged(){root.refreshHealth()}}
-    function commitSize(field){if(field.userEdited && field.targetKey===widgetKey){if(!stats.setWidgetDimensions(widgetKey,Number(widthInput.text),Number(heightInput.text)))sizeNotice.text=ui.t("尺寸未更改，请检查输入范围与布局。");else sizeNotice.text=""}widthInput.userEdited=false;heightInput.userEdited=false;widthInput.text=Qt.binding(()=>String(root.dimensions.width || 168));heightInput.text=Qt.binding(()=>String(root.dimensions.height || 168))}
+    function resetSize(){
+        widthInput.userEdited=false
+        heightInput.userEdited=false
+        widthInput.text=Qt.binding(()=>String(root.dimensions.width || 168))
+        heightInput.text=Qt.binding(()=>String(root.dimensions.height || 168))
+    }
+    function commitSize(field){
+        if(!field.userEdited)return
+        if(field.targetKey===widgetKey){
+            const changed=stats.setWidgetDimensions(widgetKey,Number(widthInput.text),Number(heightInput.text))
+            sizeNotice.text=changed?"":ui.t("尺寸未更改，请检查输入范围与布局。")
+        }
+        resetSize()
+    }
     function revealFocus(){const win=root.Window.window,item=win?win.activeFocusItem:null,flick=scroll.contentItem;if(!item || !flick || flick.contentY===undefined)return;let ancestor=item;while(ancestor && ancestor!==fields)ancestor=ancestor.parent;if(ancestor!==fields)return;const p=item.mapToItem(fields,0,0);if(p.y<flick.contentY+5)flick.contentY=Math.max(0,p.y-5);else if(p.y+item.height>flick.contentY+scroll.availableHeight-5)flick.contentY=Math.min(Math.max(0,flick.contentHeight-scroll.availableHeight),p.y+item.height-scroll.availableHeight+5)}
     Connections {target:root.Window.window;enabled:root.scrollInside;function onActiveFocusItemChanged(){Qt.callLater(root.revealFocus)}}
-    onWidgetKeyChanged:{advanced=false;devicesOpen=true;positionOpen=true;displayOpen=true;defaultsOpen=false;missingOpen=false;resetScroll();refreshHealth()}
+    onWidgetKeyChanged:{advanced=false;devicesOpen=true;positionOpen=true;displayOpen=true;backgroundOpen=true;defaultsOpen=false;missingOpen=false;sizeNotice.text="";resetScroll();refreshHealth()}
     ColumnLayout {
         anchors.fill:parent;anchors.margins:root.inlineMode?0:16;spacing:12
         OptionTabs {visible:!root.inlineMode;Layout.fillWidth:true;options:[{id:"style",label:ui.t("外观"),objectName:"widgetStyleTab"},{id:"devices",label:ui.t("数据"),objectName:"widgetDevicesTab"},{id:"position",label:ui.t("位置"),objectName:"widgetPositionTab"}];value:root.section;onPicked:selected=>root.selectSection(selected)}
@@ -113,35 +155,49 @@ Item {
                     id:sizeRow;visible:!root.inlineMode || root.pageMode==="contents";Layout.fillWidth:true;spacing:8
                     Layout.leftMargin:root.inlineMode && !root.canvas.enabled?16:0;Layout.rightMargin:Layout.leftMargin
                     Layout.topMargin:root.inlineMode && !root.canvas.enabled?12:0;Layout.bottomMargin:root.separatePreview?16:8
-                    Text {text:ui.t("尺寸");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:ui.bodySize}
-                    TextField {id:widthInput;objectName:"widgetWidthInput";Layout.preferredWidth:72;implicitHeight:34;property bool userEdited:false;property string targetKey:"";text:String(root.dimensions.width || 168);validator:IntValidator {bottom:80;top:4096}
-                        font.family:ui.numberFont;font.pixelSize:ui.bodySize;color:ui.ink;selectByMouse:true;onTextEdited:{userEdited=true;targetKey=root.widgetKey}onEditingFinished:root.commitSize(widthInput);Accessible.name:ui.t("宽度");background:GlassSurface {tone:"field";focused:widthInput.activeFocus;highlighted:widthInput.hovered}}
-                    Text {text:"×";color:ui.muted;font.family:ui.numberFont;font.pixelSize:ui.bodySize}
-                    TextField {id:heightInput;objectName:"widgetHeightInput";Layout.preferredWidth:72;implicitHeight:34;property bool userEdited:false;property string targetKey:"";text:String(root.dimensions.height || 168);validator:IntValidator {bottom:32;top:2160}
-                        font.family:ui.numberFont;font.pixelSize:ui.bodySize;color:ui.ink;selectByMouse:true;onTextEdited:{userEdited=true;targetKey=root.widgetKey}onEditingFinished:root.commitSize(heightInput);Accessible.name:ui.t("高度");background:GlassSurface {tone:"field";focused:heightInput.activeFocus;highlighted:heightInput.hovered}}
-                    Text {text:"px";color:ui.muted;font.family:ui.fontFamily;font.pixelSize:ui.metaSize}
-                    Item {Layout.fillWidth:true}
-                    Text {text:ui.t("显示标题");font.family:ui.fontFamily;font.pixelSize:ui.captionSize;color:ui.ink}
+                    DimensionInput {
+                        id:widthInput;objectName:"widgetWidthInput";axis:ui.t("宽")
+                        text:String(root.dimensions.width || 168);validator:IntValidator {bottom:80;top:4096}
+                        Accessible.name:ui.t("宽度")
+                    }
+                    Text {visible:sizeRow.width>=360;text:"×";color:ui.muted;font.family:ui.numberFont;font.pixelSize:ui.bodySize}
+                    DimensionInput {
+                        id:heightInput;objectName:"widgetHeightInput";axis:ui.t("高")
+                        text:String(root.dimensions.height || 168);validator:IntValidator {bottom:32;top:2160}
+                        Accessible.name:ui.t("高度")
+                    }
+                    Text {text:"px";color:ui.secondary;font.family:ui.fontFamily;font.pixelSize:ui.captionSize}
+                    Text {
+                        Layout.fillWidth:true;Layout.minimumWidth:0
+                        text:ui.t("显示标题");font.family:ui.fontFamily;font.pixelSize:ui.bodySize;color:ui.ink
+                        horizontalAlignment:Text.AlignRight;wrapMode:Text.WordWrap
+                    }
                     Toggle {objectName:"showTitleToggle";checked:root.prefs.show_title!==false;Accessible.name:ui.t("显示标题");onToggled:stats.changeWidget(root.widgetKey,"show_title",checked)}
                 }
                 Text {id:sizeNotice;Layout.fillWidth:true;Layout.leftMargin:sizeRow.Layout.leftMargin;Layout.rightMargin:Layout.leftMargin;visible:sizeRow.visible && !!text;text:"";color:ui.danger;font.family:ui.fontFamily;font.pixelSize:ui.captionSize;wrapMode:Text.WordWrap}
                 Divider {visible:root.separatePreview && root.pageMode==="contents"}
+                SectionButton {
+                    objectName:"widgetBackgroundToggle";visible:root.inlineMode && root.pageMode==="look"
+                    text:ui.t("组件背景");sectionIcon:"sliders";sectionExpanded:root.backgroundOpen
+                    onClicked:{if(!root.backgroundOpen)root.pendingReveal=this;root.backgroundOpen=!root.backgroundOpen}
+                }
                 ColumnLayout {
                     id:styleFields;Layout.leftMargin:root.inlineMode?16:0;Layout.rightMargin:Layout.leftMargin
-                    Layout.topMargin:root.inlineMode?16:0;Layout.bottomMargin:Layout.topMargin
-                    visible:(root.inlineMode?root.pageMode==="look":root.section==="style") && !root.canvas.enabled;Layout.fillWidth:true;spacing:10
+                    Layout.bottomMargin:root.inlineMode?16:0
+                    visible:(root.inlineMode?root.pageMode==="look" && root.backgroundOpen:root.section==="style") && !root.canvas.enabled
+                    Layout.fillWidth:true;spacing:14
                     SkinPicker {objectName:"widgetSkinPicker";Layout.fillWidth:true;allowGlobal:true;compact:root.inlineMode;widgetKey:root.widgetKey;value:root.prefs.skin || "global";onPicked:selected=>stats.changeWidget(root.widgetKey,"skin",selected==="global"?null:selected)}
                     Text {objectName:"glassControlsApplicability";visible:!root.glassSkin;Layout.fillWidth:true;text:ui.t("当前皮肤不使用玻璃参数。");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;wrapMode:Text.WordWrap}
-                    GridLayout {Layout.fillWidth:true;columns:root.inlineMode && !root.separatePreview && width>=430?2:1;uniformCellWidths:true;columnSpacing:24;rowSpacing:12
+                    GridLayout {visible:root.glassSkin;Layout.fillWidth:true;columns:root.inlineMode && !root.separatePreview && width>=430?2:1;uniformCellWidths:true;columnSpacing:24;rowSpacing:12
                     Repeater {
-                        model:root.glassSkin?[{field:"glass_transparency",label:"玻璃透明度"},{field:"glass_curvature",label:"圆角曲率"}]:[]
+                        model:root.glassSkin?[{field:"glass_transparency",label:"透明度"},{field:"glass_curvature",label:"圆角大小"}]:[]
                         ColumnLayout {
                             id:glass;required property var modelData;Layout.fillWidth:true;spacing:4
                             readonly property bool inherited:root.prefs[modelData.field]===null || root.prefs[modelData.field]===undefined
                             readonly property real resolved:inherited?root.config[modelData.field]:root.prefs[modelData.field]
                             RowLayout {
                                 Layout.fillWidth:true;spacing:5
-                                Text {Layout.fillWidth:true;text:ui.t(glass.modelData.label);color:ui.ink;font.family:ui.fontFamily;font.pixelSize:12;wrapMode:Text.WordWrap}
+                                Text {Layout.fillWidth:true;text:ui.t(glass.modelData.label);color:ui.ink;font.family:ui.fontFamily;font.pixelSize:ui.bodySize;wrapMode:Text.WordWrap}
                                 Check {objectName:"inherit_"+glass.modelData.field;text:ui.t("跟随全局");checked:glass.inherited;implicitHeight:24;Accessible.name:ui.t(glass.modelData.label)+" · "+ui.t("跟随全局");onToggled:stats.changeWidget(root.widgetKey,glass.modelData.field,checked?null:glass.resolved)}
                             }
                             RowLayout {
@@ -152,31 +208,35 @@ Item {
                         }
                     }}
                 }
-                Item {id:previewHost;visible:!root.inlineMode || root.pageMode==="contents" || (root.pageMode==="look" && !root.separatePreview);objectName:"widgetPreviewHost";Layout.fillWidth:true;implicitHeight:childrenRect.height}
+                Item {
+                    id:previewHost;objectName:"widgetPreviewHost";Layout.fillWidth:true;implicitHeight:childrenRect.height
+                    visible:!root.inlineMode || root.pageMode==="contents" || (root.pageMode==="look" && !root.separatePreview)
+                    Layout.bottomMargin:root.inlineMode && !root.separatePreview && !root.canvas.enabled && root.pageMode==="contents"?12:0
+                }
                 Divider {visible:root.inlineMode && root.pageMode==="look"}
                 SectionButton {
                     id:displaySettings;objectName:"displayOptionsToggle"
                     visible:!root.inlineMode || root.pageMode==="look"
-                    text:ui.t("显示选项");sectionIcon:"sliders";sectionExpanded:root.displayOpen
+                    text:ui.t("内容显示");sectionIcon:"grid";sectionExpanded:root.displayOpen
                     onClicked:{if(!root.displayOpen)root.pendingReveal=this;root.displayOpen=!root.displayOpen}
                 }
                 ColumnLayout {
                     visible:root.displayOpen && (!root.inlineMode || root.pageMode==="look")
                     Layout.fillWidth:true;Layout.leftMargin:16;Layout.rightMargin:16;Layout.bottomMargin:12;spacing:0
-                    SettingRow {
-                        Layout.fillWidth:true;Layout.preferredHeight:44;label:ui.t("显示图表")
-                        Toggle {objectName:"showChartToggle";Accessible.name:ui.t("显示图表");checked:root.prefs.chart || false;onToggled:stats.changeWidget(root.widgetKey,"chart",checked)}
-                    }
                     ControlRow {
-                        label:ui.t("信息样式")
+                        label:ui.t("显示方式")
                         Choice {
                             objectName:"widgetPresentation";Layout.fillWidth:true;Layout.minimumWidth:0
-                            Accessible.name:ui.t("信息样式")
+                            Accessible.name:ui.t("显示方式")
                             model:[{id:"auto",label:ui.t("自动")},{id:"hero",label:ui.t("大数字")},{id:"list",label:ui.t("详细列表")}]
                                 .concat(root.percentFirst || ["ring","bar"].includes(root.prefs.presentation)?[{id:"ring",label:ui.t("圆环")},{id:"bar",label:ui.t("进度条")}]:[])
                                 .concat(root.prefs.kind==="cpu"?[{id:"cores",label:ui.t("每核负载")}]:[])
                             value:root.prefs.presentation;onPicked:selected=>stats.changeWidget(root.widgetKey,"presentation",selected)
                         }
+                    }
+                    SettingRow {
+                        Layout.fillWidth:true;Layout.preferredHeight:44;label:ui.t("显示趋势图")
+                        Toggle {objectName:"showChartToggle";Accessible.name:ui.t("显示趋势图");checked:root.prefs.chart || false;onToggled:stats.changeWidget(root.widgetKey,"chart",checked)}
                     }
                 }
                 SectionButton {
@@ -188,27 +248,38 @@ Item {
                     visible:root.inlineMode?root.pageMode==="more" && root.devicesOpen:root.section==="devices"
                     Layout.fillWidth:true;Layout.leftMargin:16;Layout.rightMargin:16;Layout.bottomMargin:10;spacing:0
                     ControlRow {
-                        label:ui.t("已添加的指标")
+                        label:ui.t("查看内容")
                         Choice {
-                            objectName:"widgetSourceMetric";Layout.fillWidth:true;Layout.minimumWidth:0
-                            enabled:root.canvas.contents.length>1;Accessible.name:ui.t("选择一个指标查看数据来源")
+                            id:sourceMetric;objectName:"widgetSourceMetric";Layout.fillWidth:true;Layout.minimumWidth:0
+                            visible:enabled;enabled:root.canvas.contents.length>1;Accessible.name:ui.t("选择一个指标查看数据来源")
+                            Accessible.description:sourceNote.details
                             model:{const draft=root.config;return root.canvas.contents.map(key=>({id:key,label:stats.metricInfoFor(root.widgetKey,key).label || key}))}
                             value:root.canvas.selectedMetric || root.canvas.contents[0] || ""
                             onPicked:key=>root.canvas.pick(key,Qt.NoModifier)
+                            ToolTip.visible:hovered && !popup.visible && !!sourceNote.details
+                            ToolTip.text:sourceNote.details;ToolTip.delay:500
+                        }
+                        Text {
+                            objectName:"widgetSingleReading";visible:!sourceMetric.enabled
+                            Layout.fillWidth:true;Layout.minimumWidth:0;leftPadding:11
+                            text:sourceMetric.displayText;textFormat:Text.PlainText;elide:Text.ElideRight
+                            color:ui.ink;font.family:ui.fontFamily;font.pixelSize:ui.bodySize
+                            HoverHandler {id:singleReadingHover}
+                            ToolTip.visible:singleReadingHover.hovered && (truncated || !!sourceNote.details)
+                            ToolTip.text:[text,sourceNote.details].filter(Boolean).join("\n");ToolTip.delay:500
                         }
                     }
                     RowLayout {
                         Layout.fillWidth:true;Layout.bottomMargin:4;spacing:8
                         Text {
+                            id:sourceNote;objectName:"widgetSourceNote"
                             Layout.fillWidth:true;Layout.minimumWidth:0
-                            text:{
-                                const meta=root.canvas.selectedMeta
-                                const source=[meta.hardware_name,meta.note].filter(Boolean).join("  ·  ")
-                                return source || ui.t("传感器")
-                            }
+                            readonly property var meta:root.canvas.selectedMeta
+                            readonly property string details:[meta.technical_label,meta.hardware_name,meta.note].filter(Boolean).join("\n")
+                            text:[meta.hardware_name,meta.note].filter(Boolean).join("  ·  ")
                             textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;elide:Text.ElideRight
                             HoverHandler {id:hardwareHover}
-                            ToolTip.visible:truncated && hardwareHover.hovered;ToolTip.text:text;ToolTip.delay:400
+                            ToolTip.visible:(truncated || !!meta.technical_label) && hardwareHover.hovered;ToolTip.text:details;ToolTip.delay:400
                         }
                         Text {
                             visible:!healthButton.enabled;text:healthButton.text
@@ -260,9 +331,9 @@ Item {
                     }
                     ControlRow {
                         visible:{const draft=root.config;return root.canvas.contents.some(id=>id.startsWith("net_") || stats.metricInfoFor(root.widgetKey,id).scope==="networks")}
-                        label:ui.t("网络单位")
+                        label:ui.t("网速单位")
                         Choice {
-                            objectName:"widgetNetworkUnit";Layout.fillWidth:true;Layout.minimumWidth:0;Accessible.name:ui.t("网络单位")
+                            objectName:"widgetNetworkUnit";Layout.fillWidth:true;Layout.minimumWidth:0;Accessible.name:ui.t("网速单位")
                             model:[{id:"MBps",label:"MB/s"},{id:"Mbps",label:"Mbps"}]
                             value:root.prefs.network_unit;onPicked:selected=>stats.changeWidget(root.widgetKey,"network_unit",selected)
                         }
@@ -279,24 +350,24 @@ Item {
                 Divider {visible:root.inlineMode && root.pageMode==="more"}
                 SectionButton {
                     id:positionSettings;objectName:"inlinePositionSettings";visible:root.inlineMode && root.pageMode==="more"
-                    text:ui.t("放置位置");sectionIcon:"topbar";sectionExpanded:root.positionOpen
+                    text:ui.t("桌面位置");sectionIcon:"topbar";sectionExpanded:root.positionOpen
                     onClicked:{if(!root.positionOpen)root.pendingReveal=this;root.positionOpen=!root.positionOpen}
                 }
                 ColumnLayout {
                     visible:root.inlineMode?root.pageMode==="more" && root.positionOpen:root.section==="position"
                     Layout.fillWidth:true;Layout.leftMargin:16;Layout.rightMargin:16;Layout.bottomMargin:12;spacing:0
                     ControlRow {
-                        label:ui.t("位置")
+                        label:ui.t("放置方式")
                         Choice {
-                            objectName:"widgetDock";Layout.fillWidth:true;Layout.minimumWidth:0;Accessible.name:ui.t("放置位置")
+                            objectName:"widgetDock";Layout.fillWidth:true;Layout.minimumWidth:0;Accessible.name:ui.t("放置方式")
                             model:[{id:"free",label:ui.t("自由放置")},{id:"top",label:ui.t("屏幕顶部")}]
                             value:root.prefs.dock || "free";onPicked:selected=>stats.changeWidget(root.widgetKey,"dock",selected)
                         }
                     }
                     ControlRow {
-                        label:ui.t("窗口层级")
+                        label:ui.t("显示层级")
                         Choice {
-                            objectName:"widgetLayer";Layout.fillWidth:true;Layout.minimumWidth:0;Accessible.name:ui.t("窗口层级")
+                            objectName:"widgetLayer";Layout.fillWidth:true;Layout.minimumWidth:0;Accessible.name:ui.t("显示层级")
                             Accessible.description:layerNote.text
                             ToolTip.visible:hovered && !layerNote.visible
                             ToolTip.text:layerNote.text;ToolTip.delay:500

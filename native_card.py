@@ -9,7 +9,7 @@ from PySide6.QtQuick import QQuickPaintedItem
 
 from battery_sensor import power_state
 from card_layout import Box, core_boxes, plan
-from compact_labels import label_options
+from compact_labels import display_label, label_options, metric_names
 from localization import translate
 from metrics import display_value, metric_info, metric_value, numeric
 from native_surface import paint_surface
@@ -183,12 +183,7 @@ class HardwareCard(QQuickPaintedItem):
         )
 
         def labels(metric):
-            info = metric_info(metric, prefs)
-            full = (
-                info["label"]
-                if info["source"] == "external"
-                else translate(info["label"], config["language"])
-            )
+            full = display_label(metric, config["language"], prefs)
             return label_options(metric, full, config["language"])
 
         if any(
@@ -236,12 +231,8 @@ class HardwareCard(QQuickPaintedItem):
             return ""
         prefs = self._config["widgets"][self._key]
         content = self._content(prefs, prefs.get("kind", self._key))
-        info = metric_info(content[index], prefs)
-        return (
-            info["label"]
-            if info["source"] == "external"
-            else translate(info["label"], self._config["language"])
-        )
+        names = metric_names(content[index], self._config["language"], prefs)
+        return " · ".join(filter(None, (names["label"], names["technical_label"])))
 
     def _paint_responsive(self, painter, config, prefs, data, meta, content, colors, metric_label):
         width, height = self.width(), self.height()
@@ -366,8 +357,7 @@ class HardwareCard(QQuickPaintedItem):
             return translate(value, config["language"])
 
         def metric_label(metric):
-            info = metric_info(metric, prefs)
-            return info["label"] if info["source"] == "external" else tr(info["label"])
+            return display_label(metric, config["language"], prefs)
 
         content = self._content(prefs, kind)
         style = prefs.get("presentation", "auto")

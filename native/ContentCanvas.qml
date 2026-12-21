@@ -160,7 +160,7 @@ ghostPositions=all}
                             onPressed:function(mouse){root.startMetric(tile.modelData.id,mapToItem(viewport.contentItem,mouse.x,mouse.y),false,mouse.modifiers);if(root.selectedIds.includes(tile.modelData.id))tile.forceActiveFocus();else {const selected=root.tileFor(root.selectedMetric);if(selected)selected.forceActiveFocus()}}
                             onPositionChanged:function(mouse){if(pressed)root.moveMetric(mapToItem(viewport.contentItem,mouse.x,mouse.y),mouse.modifiers)}
                             onReleased:root.endMetric();onCanceled:root.cancelDrag()
-                            ToolTip.visible:containsMouse && !pressed;ToolTip.delay:700;ToolTip.text:{const draft=root.config;const meta=stats.metricInfoFor(root.widgetKey,tile.modelData.id);return [meta.label,meta.hardware_name].filter(Boolean).join("\n")}
+                            ToolTip.visible:containsMouse && !pressed;ToolTip.delay:700;ToolTip.text:{const draft=root.config;const meta=stats.metricInfoFor(root.widgetKey,tile.modelData.id);return [meta.label,meta.technical_label,meta.hardware_name].filter(Boolean).join("\n")}
                         }
                         MouseArea {
                             objectName:"layoutResize_"+tile.modelData.id;visible:root.enabled && root.manual && tile.selected;width:18;height:18;anchors.right:parent.right;anchors.bottom:parent.bottom;preventStealing:true;cursorShape:Qt.SizeFDiagCursor

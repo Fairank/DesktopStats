@@ -11,6 +11,7 @@ Item {
     property bool hovered:false
     property bool pressed:false
     property bool selected:false
+    property bool subtleSelection:false
     property bool pinned:false
     property bool dragged:false
     property bool focused:false
@@ -34,7 +35,7 @@ Item {
         color:root.pressed?root.tone(root.ink,.13):root.engaged?root.tone(root.accent,root.capsule?.13:.09)
             :root.hovered?root.tone(root.ink,root.capsule?.10:.075)
             :root.tone(root.ink,root.capsule?.05:root.instrument?.025:0)
-        border.width:root.focused || root.engaged || root.dragged?1:root.capsule || root.instrument?root.hairline:0
+        border.width:root.focused || (root.engaged && !root.subtleSelection) || root.dragged?1:root.capsule || root.instrument?root.hairline:0
         border.color:root.focused || root.engaged || root.dragged?root.tone(root.accent,.7):root.tone(root.ink,root.capsule?.11:.095)
         Behavior on color {
             enabled:root.motionEnabled && root.visible && !!root.Window.window && root.Window.window.visible

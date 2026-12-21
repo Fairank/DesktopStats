@@ -166,9 +166,9 @@ ColumnLayout {
             config: root.appearanceConfig
             frosted: stats.coatingAllowed
             menuBar: true
-            cornerRadius: 0
+            cornerRadius: root.framed ? ui.controlRadius : 0
         }
-        TopBarChrome {objectName:root.sampleOnly?root.objectName+"BandChrome":"topBarPreviewBandChrome";anchors.fill:parent;role:"band";design:root.barDesign;ink:root.barInk;accent:root.barAccent}
+        TopBarChrome {visible:!root.framed;objectName:root.sampleOnly?root.objectName+"BandChrome":"topBarPreviewBandChrome";anchors.fill:parent;role:"band";design:root.barDesign;ink:root.barInk;accent:root.barAccent}
         TopBarChrome {x:8;width:Math.max(root.barHeight,24);height:root.barHeight;role:"menu";design:root.barDesign;ink:root.barInk;accent:root.barAccent}
         ToolButton {
             x: 8 + (Math.max(root.barHeight, 24) - width) / 2
@@ -188,7 +188,11 @@ ColumnLayout {
             enabled:root.interactivePreview
             PressFeedback {id:metricPress;targetButton:metric;down:previewMouse.pressed || metric.down;allowed:!root.dragging}
             padding: 0
-            Accessible.name: (modelData.grouped?modelData.group_label:modelData.label) + " " + (modelData.grouped?modelData.group_value:modelData.value)
+            readonly property string description: {
+                const members=modelData.grouped?(modelData.group_rows || []):[modelData]
+                return members.map(row=>[row.label, row.value, row.technical_label].filter(Boolean).join("  ")).join("\n")
+            }
+            Accessible.name:description
             onClicked: root.selected(modelData.id)
             Keys.onShortcutOverride:function(event){if(root.dragHeld && event.key===Qt.Key_Escape)event.accepted=true}
             Keys.onPressed:function(event){
@@ -219,7 +223,7 @@ ColumnLayout {
                 anchors.fill: parent
                 design:root.barDesign;ink:root.barInk;accent:root.barAccent
                 motionEnabled:root.interactivePreview && stats.motionEnabled
-                selected:metric.modelData.id===root.selectedId
+                selected:metric.modelData.id===root.selectedId;subtleSelection:root.framed
                 hovered:previewMouse.containsMouse;pressed:metricPress.down
                 focused:metric.activeFocus;dragged:root.dragging && root.draggedId===metric.modelData.id
             }
@@ -231,7 +235,7 @@ ColumnLayout {
                 onReleased:{if(!root.dragHeld)return;if(root.dragging)root.finishDrag();else{const id=root.draggedId;root.cancelDrag();root.selected(id)}}
                 onCanceled:root.cancelDrag()
             }
-            PlainTip { visible: previewMouse.containsMouse && !root.dragHeld; text: (metric.modelData.grouped?metric.modelData.group_label:metric.modelData.label) + "  " + (metric.modelData.grouped?metric.modelData.group_value:metric.modelData.value) }
+            PlainTip { visible: previewMouse.containsMouse && !root.dragHeld; text: metric.description }
         }
         Row {
             x: 8 + Math.max(root.barHeight, 24) + root.itemSpacing

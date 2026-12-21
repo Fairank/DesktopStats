@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
 
+from compact_labels import display_label
 from configuration_scopes import DESKTOP_FIELDS
 from metrics import METRICS
 from stats_config import validate
@@ -85,7 +86,7 @@ def preview(snapshot):
         if not prefs.get("enabled", True):
             continue
         content = prefs.get("content") or TEMPLATES.get(prefs.get("template"), {}).get("content", [])
-        entries = [dict(label=METRICS[metric]["label"], icon=metric_icon(metric))
+        entries = [dict(label=display_label(metric, "zh-CN"), icon=metric_icon(metric))
                    for metric in content if metric in METRICS]
         label = prefs.get("title") or TEMPLATES.get(prefs.get("template"), {}).get("label")
         label = label or MODULES.get(prefs.get("kind"), {}).get("label", "小组件")
@@ -97,7 +98,7 @@ def preview(snapshot):
             if metric not in metrics and metric in METRICS:
                 metrics.append(metric)
     return dict(kind="bar" if len(tiles) == 1 and tiles[0]["form"] == "bar" else "cards",
-                metrics=[dict(label=METRICS[key]["label"], icon=metric_icon(key)) for key in metrics[:6]],
+                metrics=[dict(label=display_label(key, "zh-CN"), icon=metric_icon(key)) for key in metrics[:6]],
                 tiles=tiles, widget_count=len(tiles))
 
 

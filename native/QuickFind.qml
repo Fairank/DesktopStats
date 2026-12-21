@@ -44,7 +44,7 @@ Popup {
     }
     onOpened: {
         readings = stats.historyMetricChoices.map(row => ({
-            title: row.label, glyph: row.icon, metric: row.id, keywords: row.metric,
+            title: row.label, glyph: row.icon, metric: row.id, keywords: row.search || row.metric,
             note: [ui.t("历史记录"), row.device_label, row.unit].filter(Boolean).join("  ·  ")
         }))
         input.clear()

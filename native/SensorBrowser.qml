@@ -273,7 +273,7 @@ ColumnLayout {
                 Accessible.description:(live.available ? live.value : live.reason || "")+(hasHistory?" · "+ui.t("查看历史记录"):"")
                 ToolTip.visible:hovered || visualFocus
                 ToolTip.delay:450
-                ToolTip.text:[live.hardware_name,live.label,live.source,live.available?live.value:live.reason,live.note,
+                ToolTip.text:[live.label,live.technical_label,live.hardware_name,live.source,live.available?live.value:live.reason,live.note,
                               hasHistory?ui.t("查看历史记录")+"  Enter":""].filter(Boolean).join("\n")
             }
         }
