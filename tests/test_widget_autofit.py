@@ -44,10 +44,12 @@ class AutoFitGeometryTests(unittest.TestCase):
         for count in range(1, 7):
             for width in (80, 131, 132, 191, 192, 251, 252, 312, 372, 640):
                 with self.subTest(count=count, width=width):
-                    config, prefs = free_card(width, 32, count)
+                    # At 38 DIP the user can still drag the width down to
+                    # wrap. Below it, a single row takes priority.
+                    config, prefs = free_card(width, 38, count)
                     before = copy.deepcopy(prefs)
                     w, h = dimensions(config, "test")
-                    self.assertEqual((w, h), (width, minimum_dimensions(prefs, width)[1]))
+                    self.assertEqual((w, h), (width, max(38, minimum_dimensions(prefs, width)[1])))
                     layout = responsive_plan(w, h, prefs["content"], prefs)
                     self.assertEqual([r.metric for r in layout.readings], prefs["content"])
                     for i, item in enumerate(layout.readings):

@@ -1,5 +1,7 @@
 """Declarative widget templates, independent of desktop instance identities."""
 
+from responsive_layout import STRIP_HEIGHT
+
 GLASS_DEFAULTS = {
     "glass_transparency": 50.0,
     "glass_curvature": 50.0,
@@ -115,7 +117,7 @@ TEMPLATES = {
         form="bar",
         layout_mode="auto",
         width=900,
-        height=40,
+        height=STRIP_HEIGHT,
         dock="top",
         layer="desktop",
         show_title=False,

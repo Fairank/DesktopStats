@@ -49,11 +49,14 @@ from native_layout import (
 from presets import CATALOG_INFO, catalogue
 from product_version import VERSION
 from responsive_layout import (
+    STRIP_HEIGHT,
+    STRIP_MIN_HEIGHT,
     ResponsiveLayoutError,
     dimensions,
     is_responsive,
     metric_rects,
     minimum_dimensions,
+    resize_minimum,
     responsive_plan,
 )
 from sensor_diagnostics import cooling_noise_rows, reading_source, source_rows, unavailable_reason
@@ -1756,7 +1759,7 @@ class Controller(WorkspaceTools):
     def setWidgetDimensions(self, key, width, height):
         if key not in self._draft["widgets"] or not numeric(width) or not numeric(height):
             return False
-        if not 80 <= width <= 4096 or not 32 <= height <= 2160:
+        if not 80 <= width <= 4096 or not STRIP_MIN_HEIGHT <= height <= 2160:
             return False
         value = copy.deepcopy(self._draft)
         prefs = value["widgets"][key]
@@ -1782,7 +1785,7 @@ class Controller(WorkspaceTools):
         if form == "bar":
             prefs.update(
                 width=900,
-                height=40,
+                height=STRIP_HEIGHT,
                 layout_mode="auto",
                 show_title=False,
                 chart=False,
@@ -1858,6 +1861,7 @@ class Controller(WorkspaceTools):
             return dict(
                 width=width,
                 height=height,
+                strip=any(reading.mode == "strip" for reading in layout.readings),
                 rows=len(row_counts),
                 columns=max(row_counts.values(), default=0),
                 body=asdict(layout.body),
@@ -1989,9 +1993,9 @@ class Controller(WorkspaceTools):
         prefs["content"] = self._content_for(prefs)
         prefs.update(layout_mode="auto", metric_positions={})
         if preset == "horizontal":
-            prefs.update(
-                form="bar", width=900, height=40, dock="top", show_title=False, chart=False
-            )
+            # Shape and screen placement are independent. Compact rendering
+            # hides the title and chart only while the widget is thin.
+            prefs.update(form="bar", width=140 * len(prefs["content"]), height=STRIP_HEIGHT)
         elif preset == "vertical":
             prefs.update(
                 form="free",
@@ -2005,8 +2009,6 @@ class Controller(WorkspaceTools):
         else:
             width, height = dimensions(self._draft, key)
             prefs.update(form="free", width=width, height=height)
-            if self._draft["widgets"][key]["form"] == "bar":
-                prefs["dock"] = "free"
             prefs["width"], prefs["height"] = dimensions(candidate, key)
         return self.edit(candidate)
 
@@ -2415,9 +2417,10 @@ class Controller(WorkspaceTools):
 
     @Slot(str, result="QVariantMap")
     @Slot(str, float, result="QVariantMap")
-    def resizeLimits(self, key, candidate_width=0):
+    @Slot(str, float, float, result="QVariantMap")
+    def resizeLimits(self, key, candidate_width=0, candidate_height=0):
         key = logical_widget_id(key)
-        if not numeric(candidate_width):
+        if not numeric(candidate_width) or not numeric(candidate_height):
             return {}
         spec = next((item for item in windows(self._saved) if item["id"] == key), None)
         if not spec:
@@ -2425,15 +2428,22 @@ class Controller(WorkspaceTools):
         sizes = [effective_size(self._saved, cell["key"]) for cell in spec["cells"]]
         floors = [minimum_size(self._saved, cell["key"]) for cell in spec["cells"]]
         minimum_ratio = max(floor / size for floor, size in zip(floors, sizes))
+        frame_width = frame_height = 0
         if len(spec["cells"]) == 1:
-            prefs = copy.deepcopy(self._saved["widgets"][spec["cells"][0]["key"]])
-            prefs.update(width=spec["width"], height=spec["height"])
+            cell = spec["cells"][0]
+            # A one-widget group has an outer frame. The layout engine
+            # and desktop renderer both work in the inner card's units.
+            frame_width = spec["width"] - cell["width"]
+            frame_height = spec["height"] - cell["height"]
+            prefs = copy.deepcopy(self._saved["widgets"][cell["key"]])
             if prefs["form"] in ("square", "wide"):
                 prefs["form"] = "free"
-            min_width, _ = minimum_dimensions(prefs, 4096)
-            _, min_height = minimum_dimensions(
-                prefs, max(min_width, min(4096, round(candidate_width or spec["width"])))
-            )
+            width = max(80, min(4096, round(candidate_width or spec["width"]) - frame_width))
+            height = max(STRIP_MIN_HEIGHT, round(candidate_height) - frame_height) if candidate_height else 0
+            prefs.update(width=width, height=height or cell["height"])
+            min_width, min_height = resize_minimum(prefs, width, height)
+            min_width += frame_width
+            min_height += frame_height
         else:
             min_width = max(80, spec["width"] * minimum_ratio)
             min_height = max(32, spec["height"] * minimum_ratio)
@@ -2444,8 +2454,8 @@ class Controller(WorkspaceTools):
             maximum_ratio=min(180 / size for size in sizes),
             min_width=min_width,
             min_height=min_height,
-            max_width=max(4096, min_width),
-            max_height=max(2160, min_height),
+            max_width=max(4096 + frame_width, min_width),
+            max_height=max(2160 + frame_height, min_height),
         )
 
     @Slot(str, float, float, result=bool)
@@ -2474,7 +2484,7 @@ class Controller(WorkspaceTools):
                 prefs = value["widgets"][cell["key"]]
                 prefs.update(
                     width=max(80, min(4096, round(cell["width"] * sx))),
-                    height=max(32, min(2160, round(cell["height"] * sy))),
+                    height=max(STRIP_MIN_HEIGHT, min(2160, round(cell["height"] * sy))),
                 )
                 if prefs["form"] in ("square", "wide"):
                     prefs["form"] = "free"
@@ -2652,7 +2662,7 @@ class Controller(WorkspaceTools):
             if selected == "bar":
                 prefs.update(
                     width=900,
-                    height=40,
+                    height=STRIP_HEIGHT,
                     layout_mode="auto",
                     metric_positions={},
                     dock="top",

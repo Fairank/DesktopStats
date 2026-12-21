@@ -38,7 +38,8 @@ Item {
     readonly property bool pendingInput:inspector.pendingInput
     property bool expandedCanvas:false
     property bool gestureCompact:false
-    readonly property bool compactEligible:!expandedCanvas && workWidth>=430 && canvas.zoom<=1 && currentPreset!=="horizontal"
+    readonly property bool compactEligible:!expandedCanvas && workWidth>=430 && canvas.zoom<=1
+        && currentPreset!=="horizontal" && !canvas.stripControls
     readonly property bool compactWorkspace:canvas.widgetResizing?gestureCompact:compactEligible
     readonly property real compactStageLimit:Math.max(160,Math.min(360,workspace.height*.66))
     readonly property real naturalStageHeight:root.compactWorkspace?Math.max(150,Math.min(192,canvas.designHeight+28)):Math.max(104,Math.min(220,canvas.designHeight+64))
@@ -126,7 +127,7 @@ Item {
         if(stats.addMetrics(root.selectedKey,[key]))canvas.pick(key,Qt.NoModifier)
     }
     function metricStep(id,delta){const at=canvas.contents.indexOf(id);canvas.cancelDrag();if(stats.reorderMetric(root.selectedKey,at,at+delta))canvas.restoreMetricFocus(id)}
-    onSelectedKeyChanged:{stage.zoomLimit=1;expandedCanvas=false;workspaceTab="contents";if(workspace.contentItem)workspace.contentItem.contentY=0}
+    onSelectedKeyChanged:{stage.zoomLimit=1;stage.stripZoom=0;expandedCanvas=false;workspaceTab="contents";if(workspace.contentItem)workspace.contentItem.contentY=0}
     Connections {target:root.Window.window;function onActiveFocusItemChanged(){Qt.callLater(root.revealFocus)}}
     Item {
         id:editorFrame;width:root.centerWidth;height:parent.height
@@ -185,6 +186,7 @@ Item {
                     canvas.cancelDrag()
                     stats.applyLayoutPreset(root.selectedKey,name==="card"?"auto":name)
                     canvas.zoom=0
+                    stage.stripZoom=0
                     root.expandedCanvas=false
                     workspace.contentItem.contentY=0
                 }
@@ -273,8 +275,13 @@ Item {
                     readonly property real preferredHeight:Math.max(168,Math.min(220,Math.round(splitHeight*.44)))
                     readonly property real previewHeight:showDisplays?Math.min(preferredHeight,splitHeight-268):
                         withTrend?preferredHeight:splitHeight-132
-                    readonly property real fit:Math.min(1.5,Math.floor(canvas.fitScale*100)/100)
+                    readonly property real fit:Math.min(canvas.strip?2:1.5,Math.floor(canvas.fitScale*100)/100)
                     property real zoomLimit:1
+                    property real stripZoom:0
+                    function setPreviewScale(value){
+                        if(canvas.strip)stripZoom=value
+                        else zoomLimit=value
+                    }
                     RowLayout {
                         visible:root.split;x:16;y:12;width:parent.width-32;height:34;spacing:6
                         Text {
@@ -286,20 +293,20 @@ Item {
                             objectName:"widgetPreviewSmaller";text:"−";flat:true;quiet:true
                             implicitWidth:30;implicitHeight:30;leftPadding:0;rightPadding:0;font.pixelSize:17
                             Accessible.name:ui.t("缩小预览");enabled:canvas.viewScale>.5
-                            onClicked:stage.zoomLimit=Math.max(.5,Math.ceil(canvas.viewScale*4-1)/4)
+                            onClicked:stage.setPreviewScale(Math.max(.5,Math.ceil(canvas.viewScale*4-1)/4))
                         }
                         ActionButton {
                             objectName:"widgetPreviewReset";text:Math.round(canvas.paintScale*100)+"%"
                             quiet:true;implicitWidth:62;implicitHeight:30;leftPadding:4;rightPadding:4;font.pixelSize:12
                             Accessible.name:ui.t("实际大小");Accessible.description:text
                             ToolTip.visible:hovered;ToolTip.delay:550;ToolTip.text:ui.t("只改变预览大小，桌面组件的尺寸保持不变。")
-                            onClicked:stage.zoomLimit=1
+                            onClicked:stage.setPreviewScale(1)
                         }
                         ActionButton {
                             objectName:"widgetPreviewLarger";text:"+";flat:true;quiet:true
                             implicitWidth:30;implicitHeight:30;leftPadding:0;rightPadding:0;font.pixelSize:17
                             Accessible.name:ui.t("放大预览");enabled:canvas.viewScale+.001<stage.fit
-                            onClicked:stage.zoomLimit=Math.min(stage.fit,Math.floor(canvas.viewScale*4+1)/4)
+                            onClicked:stage.setPreviewScale(Math.min(stage.fit,Math.floor(canvas.viewScale*4+1)/4))
                         }
                     }
                     DesktopBackdrop {
@@ -405,7 +412,7 @@ Item {
                     y:root.split?56:0
                     x:root.split?16:root.workspaceTab==="look"?Math.round((parent.width-width)/2):0
                     width:root.split?parent.width-32:root.compactWorkspace?Math.max(196,Math.min(248,parent.width*.36)):parent.width
-                    previewLimit:root.split?stage.zoomLimit:1
+                    previewLimit:!root.split?preferredScale:strip?(stage.stripZoom || preferredScale):stage.zoomLimit
                     height:widgetResizing?gestureViewportHeight:root.expandedCanvas?Math.max(104,workspace.availableHeight-inspector.commonHeight-62):root.split?stage.previewHeight:root.naturalStageHeight
                     widgetKey:root.selectedKey
                     active:root.active && (root.split || root.workspaceTab!=="more")

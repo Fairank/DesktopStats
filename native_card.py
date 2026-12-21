@@ -271,14 +271,16 @@ class HardwareCard(QQuickPaintedItem):
                 color.setAlpha(46)
                 painter.setPen(QPen(color, 0.7))
                 painter.drawLine(
-                    QPointF(separator.x, separator.y), QPointF(separator.x, separator.bottom)
+                    QPointF(separator.x, separator.y), QPointF(separator.right, separator.bottom)
                 )
             for reading in layout.readings:
                 metric = content[reading.index]
                 value, unit = formatted(data, metric, prefs)
                 labels = label_options(metric, metric_label(metric), config["language"])
                 box = reading.box
-                if reading.mode == "compact":
+                if reading.mode == "strip":
+                    draw.strip(labels, value, unit, box, reading.size)
+                elif reading.mode == "compact":
                     draw.compact(labels, value, unit, box, reading.size)
                 elif reading.mode == "row":
                     draw.responsive_row(labels, value, unit, box, reading.size)
@@ -588,16 +590,48 @@ class _CardPainter:
         y = box.y + max(0, (box.height - total) / 2)
         self._paint_caption(caption, Box(box.x, y, box.width, label_height), align)
         line = Box(box.x, y + label_height + gap, box.width, measured["height"])
-        if measured["width"] > box.width:
-            # Scale only the line that still exceeds its cell after font fitting.
-            self.painter.save()
-            self.painter.translate(line.x, line.y)
-            self.painter.scale(box.width / measured["width"], 1)
-            fitted = Box(0, 0, measured["width"], line.height)
-            self.readout(value, unit, fitted, size, align=align, measured=measured)
-            self.painter.restore()
-        else:
-            self.readout(value, unit, line, size, align=align, measured=measured)
+        self._fitted_readout(line, measured, align)
+
+    def _fitted_readout(self, box, measured, align):
+        """Condense only lines that remain too wide after reaching the font floor."""
+        value, unit = measured["value"], measured["unit"]
+        size = measured["font"].pixelSize()
+        if measured["width"] <= box.width:
+            self.readout(value, unit, box, size, align=align, measured=measured)
+            return
+        self.painter.save()
+        self.painter.translate(box.x, box.y)
+        self.painter.scale(box.width / measured["width"], 1)
+        fitted = Box(0, 0, measured["width"], box.height)
+        self.readout(value, unit, fitted, size, align=align, measured=measured)
+        self.painter.restore()
+
+    def strip(self, labels, value, unit, box, size):
+        """Fit a single horizontal group, keeping the exact reading ahead of its caption."""
+        # Keep text clear of separators. Narrow cells can use their full width.
+        inset = min(4, max(0, (box.width - 96) / 2))
+        box = Box(box.x + inset, box.y, box.width - 2 * inset, box.height)
+        size = max(self.number_min, min(size, round(box.height * 0.76)))
+        gap = max(3, round(box.height * 0.2))
+        shortest = self.label_width(labels, self.label_min)
+        # Reserve space for a compact name, but give the value at least half the cell.
+        target = max(box.width / 2, box.width - gap - shortest)
+        measured = self.measure(value, unit, target, box.height - 2, size, exact=True)
+        available = box.width - gap - measured["width"]
+        if shortest > 1.2 * available:
+            # The hover target keeps the complete name, even for an unnamed cell.
+            measured = self.measure(value, unit, box.width, box.height - 2, size, exact=True)
+            self._fitted_readout(box, measured, Qt.AlignmentFlag.AlignHCenter)
+            return
+        caption = self._responsive_caption(labels, available, min(16, box.height * 0.48))
+        width = min(available, caption[2])
+        # Keep the name and value close even when the strip spans a large monitor.
+        space = box.width - width - measured["width"]
+        gap = min(space, gap * 2)
+        x = box.x + (space - gap) / 2
+        self._paint_caption(caption, Box(x, box.y, width, box.height))
+        line = Box(x + width + gap, box.y, measured["width"], box.height)
+        self._fitted_readout(line, measured, Qt.AlignmentFlag.AlignLeft)
 
     def compact(self, labels, value, unit, box, size):
         self.responsive_stack(labels, value, unit, box, size, Qt.AlignmentFlag.AlignHCenter)
@@ -631,12 +665,13 @@ class _CardPainter:
             mantissa = mantissa.rstrip("0").rstrip(".") if "." in mantissa else mantissa
             yield mantissa + "e" + str(int(exponent))
 
-    def measure(self, value, unit, width, height, size, *, condense=False):
+    def measure(self, value, unit, width, height, size, *, condense=False, exact=False):
         unit = unit if value != "—" else ""
         initial = max(self.number_min, min(size, height * 0.86))
         minimum = min(initial, self.number_min)
         selected = None
-        for number in self._compact_numbers(value):
+        numbers = (value,) if exact else self._compact_numbers(value)
+        for number in numbers:
             current = initial
             while current >= minimum - 0.01:
                 number_font = self.font(current, QFont.Weight.DemiBold)

@@ -1,5 +1,13 @@
 # Desktop Stats for Windows
 
+## 0.26.0-preview.39
+
+In **Widgets → Contents**, choose **Row** for a slim horizontal strip. The preset starts at 24 px high and keeps the widget on its current display with the same docking preference. Drag the bottom edge up or enter **16** in the height field for the thinnest strip. The same gesture works in **Automatic**. Use the right edge for width, or the corner for both dimensions.
+
+The text scales with the widget. The strip keeps values and units visible, shortening or hiding labels as needed. Hover over a reading for its full name. The title and chart settings return when the widget is tall enough. Preview zoom affects only the editor.
+
+If the row would be too narrow, the editor widens the strip just enough to fit all readings. On a display that cannot fit a single row, the widget wraps its readings to keep them visible.
+
 ## 0.26.0-preview.38
 
 In **Widgets → Contents**, choose **Automatic**. Drag the right edge, bottom edge or blue corner of the widget in the preview. The size and row count update as you drag. Four readings can form a two-by-two grid, a single wide row or a narrow column. Press Esc to cancel. Release to update the draft and apply it to the desktop when ready. The zoom controls change the preview scale only. A fixed row, column or manual layout keeps its arrangement until you select Automatic.

@@ -12,6 +12,7 @@ from external_sensor import EXTERNAL_SLOTS, validate_bindings
 from localization import LANGUAGES
 from metrics import METRICS
 from profile_paths import resolve_profile_paths
+from responsive_layout import STRIP_MIN_HEIGHT, dimensions
 from skin_styles import SKINS
 from top_bar_config import default_top_bar, validate_top_bar
 from widget_catalog import GLASS_DEFAULTS, MODULES, TEMPLATES, from_template, widget_defaults
@@ -217,7 +218,7 @@ def validate(value):
             ):
                 raise ValueError("请先绑定外部传感器")
         prefs["content"] = content
-        for field, lo, hi in (("width", 80, 4096), ("height", 32, 2160)):
+        for field, lo, hi in (("width", 80, 4096), ("height", STRIP_MIN_HEIGHT, 2160)):
             number = source.get(field)
             if number is not None and (type(number) is not int or not lo <= number <= hi):
                 raise ValueError("组件尺寸超出范围")
@@ -326,8 +327,6 @@ def validate(value):
     out["widget_order"] = order
     # Schema-valid normalized rectangles must also fit the renderer's supported
     # readable dimensions, including dormant widgets and title changes.
-    from responsive_layout import dimensions
-
     for key in out["widgets"]:
         dimensions(out, key)
     return out

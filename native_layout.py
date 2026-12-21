@@ -146,13 +146,20 @@ def constrain(spec, width, height):
         result = deepcopy(spec)
         cell = result["cells"][0]
         prefs = result["preferences"][cell["key"]]
-        new_width = min(cell["width"], max(80, int(width - 36)))
-        minimum_width, minimum_height = minimum_dimensions(prefs, new_width)
-        if new_width < minimum_width or minimum_height > height - 36:
+        # A combined window can contain just one card. Its panel padding is
+        # outside the cell and cannot be removed without moving that cell.
+        extra_width = spec["width"] - cell["width"]
+        extra_height = spec["height"] - cell["height"]
+        new_width = min(cell["width"], int(width - 36 - extra_width))
+        available_height = int(height - 36 - extra_height)
+        if new_width < 80:
             raise LayoutCapacityError("Work area cannot fit the responsive content")
-        new_height = max(minimum_height, min(cell["height"], int(height - 36)))
+        minimum_width, minimum_height = minimum_dimensions(prefs, new_width)
+        if new_width < minimum_width or minimum_height > available_height:
+            raise LayoutCapacityError("Work area cannot fit the responsive content")
+        new_height = max(minimum_height, min(cell["height"], available_height))
         cell.update(width=new_width, height=new_height)
-        result.update(width=new_width, height=new_height)
+        result.update(width=new_width + extra_width, height=new_height + extra_height)
         result["minimum_edges"][cell["key"]] = minimum_height
         return result
     ratio = min(1, max(1, width - 36) / spec["width"], max(1, height - 36) / spec["height"])
@@ -178,6 +185,17 @@ def grid_plan(specs, width, height, layout="grid", gap=10):
     """Pack variable-size cards without overlaps; wrap/fit to the work area."""
     if not specs:
         return [], []
+    # A full-width strip or wrapped card at its height floor cannot be
+    # scaled uniformly. Fit the width first, respecting desktop_plan's
+    # 12 DIP inset, then pack the resulting rows at their readable height.
+    prepared = []
+    margin, inset = 50, 24
+    for spec in specs:
+        if spec.get("responsive") and len(spec["cells"]) == 1 and spec["width"] > width - 50:
+            spec = constrain(spec, width + 12, height + 12)
+            margin, inset = 24, 12
+        prepared.append(spec)
+    specs = prepared
     desired = 1 if layout == "column" else len(specs) if layout == "row" else 2
     candidates = []
     for columns in range(1, len(specs) + 1):
@@ -189,7 +207,7 @@ def grid_plan(specs, width, height, layout="grid", gap=10):
         ]
         ratio = min(
             1,
-            max(1, width - 50 - gap * (columns - 1)) / sum(column_widths),
+            max(1, width - margin - gap * (columns - 1)) / sum(column_widths),
             max(1, height - 52 - gap * (rows - 1)) / sum(row_heights),
         )
         candidates.append((ratio, -abs(columns - desired), columns, column_widths, row_heights))
@@ -206,7 +224,7 @@ def grid_plan(specs, width, height, layout="grid", gap=10):
         max(item["height"] for item in arranged[i * columns : (i + 1) * columns])
         for i in range(math.ceil(len(specs) / columns))
     ]
-    origin = width - sum(column_widths) - gap * (columns - 1) - 24
+    origin = width - sum(column_widths) - gap * (columns - 1) - inset
     points = [
         (
             round(origin + sum(column_widths[: i % columns]) + gap * (i % columns)),

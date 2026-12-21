@@ -81,7 +81,8 @@ class ResponsiveLayoutTests(unittest.TestCase):
 
     def test_bar_has_fixed_readable_actual_dip_sizes_and_narrow_request_reflows(self):
         config, prefs = configuration()
-        self.assertEqual(minimum_dimensions(prefs), (148, 38))
+        self.assertEqual(minimum_dimensions(prefs), (148, 16))
+        self.assertEqual(minimum_dimensions(prefs, 320), (148, 114))
         self.assertEqual(dimensions(config, "test"), (900, 40))
         prefs["width"] = 320
         original = copy.deepcopy(prefs)
@@ -113,7 +114,8 @@ class ResponsiveLayoutTests(unittest.TestCase):
                                     self.assertGreaterEqual(box.y, layout.body.y - 0.01)
                                     self.assertLessEqual(box.right, layout.body.right + 0.01)
                                     self.assertLessEqual(box.bottom, layout.body.bottom + 0.01)
-                                    self.assertGreaterEqual(box.width, 128 - 0.01)
+                                    floor = 64 if reading.mode == "strip" else 128
+                                    self.assertGreaterEqual(box.width, floor - 0.01)
                                     self.assertGreaterEqual(box.height, 30 - 0.01)
                                 for index, a in enumerate(layout.readings):
                                     for b in layout.readings[index + 1 :]:

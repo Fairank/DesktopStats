@@ -1,5 +1,11 @@
 # Changes
 
+## 0.26.0-preview.39
+
+- Choose Row for a 24 px strip or drag an automatic widget down to 16 px. Resizing keeps the current display assignment and docking preference.
+- Fit names, exact values and units to one line, with full names on hover. Restore the title and chart as the widget grows.
+- Resize from the right edge, bottom or corner on the unlocked desktop. Adapt wide strips separately to each monitor.
+
 ## 0.26.0-preview.38
 
 - Drag a widget’s edges or corner in the preview. See its size and grid update, press Esc to cancel or undo the change after release.

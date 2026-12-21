@@ -164,16 +164,32 @@ Item {
                     Text {visible:sizeRow.width>=360;text:"×";color:ui.muted;font.family:ui.numberFont;font.pixelSize:ui.bodySize}
                     DimensionInput {
                         id:heightInput;objectName:"widgetHeightInput";axis:ui.t("高")
-                        text:String(root.dimensions.height || 168);validator:IntValidator {bottom:32;top:2160}
+                        text:String(root.dimensions.height || 168);validator:IntValidator {bottom:root.canvas.heightFloor;top:2160}
                         Accessible.name:ui.t("高度")
                     }
                     Text {text:"px";color:ui.secondary;font.family:ui.fontFamily;font.pixelSize:ui.captionSize}
-                    Text {
-                        Layout.fillWidth:true;Layout.minimumWidth:0
-                        text:ui.t("显示标题");font.family:ui.fontFamily;font.pixelSize:ui.bodySize;color:ui.ink
-                        horizontalAlignment:Text.AlignRight;wrapMode:Text.WordWrap
+                    ColumnLayout {
+                        Layout.fillWidth:true;Layout.minimumWidth:0;spacing:0
+                        Text {
+                            Layout.fillWidth:true;Layout.minimumWidth:0
+                            text:ui.t("显示标题");font.family:ui.fontFamily;font.pixelSize:ui.bodySize;color:ui.ink
+                            horizontalAlignment:Text.AlignRight;wrapMode:Text.WordWrap
+                        }
+                        Text {
+                            id:stripTitleNote;objectName:"widgetStripTitleNote"
+                            visible:root.canvas.stripControls && titleToggle.checked
+                            Layout.fillWidth:true;Layout.minimumWidth:0
+                            text:ui.t("横条暂不显示");font.family:ui.fontFamily;font.pixelSize:ui.metaSize;color:ui.secondary
+                            horizontalAlignment:Text.AlignRight;elide:Text.ElideRight
+                            HoverHandler {id:noteHover}
+                            ToolTip.visible:truncated && noteHover.hovered;ToolTip.text:text
+                        }
                     }
-                    Toggle {objectName:"showTitleToggle";checked:root.prefs.show_title!==false;Accessible.name:ui.t("显示标题");onToggled:stats.changeWidget(root.widgetKey,"show_title",checked)}
+                    Toggle {
+                        id:titleToggle;objectName:"showTitleToggle";checked:root.prefs.show_title!==false
+                        Accessible.name:ui.t("显示标题");Accessible.description:stripTitleNote.visible?stripTitleNote.text:""
+                        onToggled:stats.changeWidget(root.widgetKey,"show_title",checked)
+                    }
                 }
                 Text {id:sizeNotice;Layout.fillWidth:true;Layout.leftMargin:sizeRow.Layout.leftMargin;Layout.rightMargin:Layout.leftMargin;visible:sizeRow.visible && !!text;text:"";color:ui.danger;font.family:ui.fontFamily;font.pixelSize:ui.captionSize;wrapMode:Text.WordWrap}
                 Divider {visible:root.separatePreview && root.pageMode==="contents"}
@@ -238,6 +254,12 @@ Item {
                     SettingRow {
                         Layout.fillWidth:true;Layout.preferredHeight:44;label:ui.t("显示趋势图")
                         Toggle {objectName:"showChartToggle";Accessible.name:ui.t("显示趋势图");checked:root.prefs.chart || false;onToggled:stats.changeWidget(root.widgetKey,"chart",checked)}
+                    }
+                    Text {
+                        objectName:"widgetStripDisplayNote";visible:root.canvas.stripControls
+                        Layout.fillWidth:true;Layout.topMargin:4
+                        text:ui.t("横条只显示读数。加高组件后会恢复所选样式。")
+                        color:ui.secondary;font.family:ui.fontFamily;font.pixelSize:ui.captionSize;wrapMode:Text.WordWrap
                     }
                 }
                 SectionButton {

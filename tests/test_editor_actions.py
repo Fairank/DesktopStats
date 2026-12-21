@@ -51,7 +51,7 @@ class EditorActionTests(unittest.TestCase):
         original = copy.deepcopy(self.ui._draft)
         self.assertTrue(self.ui.applyLayoutPreset("w_edit", "horizontal"))
         prefs = self.ui._draft["widgets"]["w_edit"]
-        self.assertEqual((prefs["width"], prefs["height"], prefs["dock"]), (900, 40, "top"))
+        self.assertEqual((prefs["width"], prefs["height"], prefs["dock"]), (280, 24, "free"))
         for field in ("content", "precision", "title", "network_unit"):
             self.assertEqual(prefs[field], original["widgets"]["w_edit"][field])
         self.assertTrue(self.ui.undoDraft())

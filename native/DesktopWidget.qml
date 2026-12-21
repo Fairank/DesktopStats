@@ -18,10 +18,17 @@ Window {
     maximumWidth: 8192; maximumHeight: 8192
     visible: false; color: "transparent"
     title: "Desktop Stats · " + spec.id
+    function cardAt(xx, yy) {
+        for (let i = 0; i < cards.count; ++i) {
+            const card = cards.itemAt(i)
+            if (card && xx >= card.x && xx < card.x + card.width
+                     && yy >= card.y && yy < card.y + card.height) return card
+        }
+        return null
+    }
     function keyAt(xx, yy) {
-        xx=xx*root.spec.width/root.width; yy=yy*root.spec.height/root.height
-        const cell=root.spec.cells.find(c=>xx>=c.x&&xx<c.x+c.width&&yy>=c.y&&yy<c.y+c.height)
-        return cell?cell.key:root.widgetId
+        const card = cardAt(xx, yy)
+        return card ? card.moduleKey : root.widgetId
     }
     flags: nativeFlags
     onClosing: function(event) {
@@ -48,8 +55,15 @@ Window {
         HardwareCard {
             required property var modelData
             property var cardPrefs: root.paintConfig.widgets[modelData.key] || ({})
-            x:modelData.x*root.width/root.spec.width; y:modelData.y*root.height/root.spec.height
-            width:modelData.width*root.width/root.spec.width; height:modelData.height*root.height/root.spec.height
+            // Leave the frame around a single grouped card at its original
+            // thickness, just as resizeWindow does when the drag finishes.
+            readonly property bool single: root.spec.cells.length === 1
+            x: single ? modelData.x : modelData.x * root.width / root.spec.width
+            y: single ? modelData.y : modelData.y * root.height / root.spec.height
+            width: single ? root.width - (root.spec.width - modelData.width)
+                          : modelData.width * root.width / root.spec.width
+            height: single ? root.height - (root.spec.height - modelData.height)
+                           : modelData.height * root.height / root.spec.height
             moduleKey:modelData.key
             config: {
                 if(!root.resizing)return root.paintConfig
@@ -87,14 +101,8 @@ Window {
         }
         onPositionChanged:function(mouse) {
             if(!pressed) {
-                hoverLabel=""
-                for(let i=0;i<cards.count;i++) {
-                    const card=cards.itemAt(i)
-                    if(mouse.x>=card.x&&mouse.x<card.x+card.width&&mouse.y>=card.y&&mouse.y<card.y+card.height) {
-                        hoverLabel=card.metricLabelAt(mouse.x-card.x,mouse.y-card.y)
-                        break
-                    }
-                }
+                const card = root.cardAt(mouse.x, mouse.y)
+                hoverLabel = card ? card.metricLabelAt(mouse.x - card.x, mouse.y - card.y) : ""
                 return
             }
             if(stats.saved.locked || !(pressedButtons&Qt.LeftButton))return
@@ -125,17 +133,11 @@ Window {
         onClicked:function(mouse) {
             if(mouse.button===Qt.RightButton)stats.widgetMenu(root.keyAt(mouse.x,mouse.y))
             else if(!dragged) {
-                const key=root.keyAt(mouse.x,mouse.y)
-                const prefs=stats.saved.widgets[key] || ({})
-                if(prefs.form==="bar") {
-                    for(let i=0;i<cards.count;i++) {
-                        const card=cards.itemAt(i)
-                        if(card.moduleKey===key) {
-                            const index=card.metricAt(mouse.x-card.x,mouse.y-card.y)
-                            if(index>=0)stats.openDetails(key,index,root.x+mouse.x,root.y+root.height)
-                            break
-                        }
-                    }
+                const card = root.cardAt(mouse.x, mouse.y)
+                if (card && card.cardPrefs.form === "bar") {
+                    const index = card.metricAt(mouse.x - card.x, mouse.y - card.y)
+                    if (index >= 0)
+                        stats.openDetails(card.moduleKey, index, root.x + mouse.x, root.y + root.height)
                 }
             }
         }
@@ -147,58 +149,139 @@ Window {
         ToolTip.delay:750
         ToolTip.timeout:4000
     }
-    MouseArea {
-        id:resizeHandle
-        objectName:"resizeHandle"
-        anchors.right:parent ? parent.right : undefined
-        anchors.bottom:parent ? parent.bottom : undefined
-        width:26; height:26; z:3
-        visible:!stats.saved.locked
-        hoverEnabled:true; cursorShape:Qt.SizeFDiagCursor
-        preventStealing:true
-        ToolTip.visible:containsMouse && !pressed
-        ToolTip.delay:600
-        ToolTip.text:stats.tr("缩放小组件")
-        property real startX:0
-        property real startY:0
-        property real startWidth:0
-        property real startHeight:0
-        property var limits:({})
-        onPressed:function(mouse) {
-            const point=mapToGlobal(mouse.x,mouse.y)
-            startX=point.x;startY=point.y;startWidth=root.width;startHeight=root.height
-            limits=stats.resizeLimits(root.widgetId)
+    // A thin widget keeps its middle free for dragging, opening readings
+    // and double-clicking. The only visible strip grip sits in the end padding.
+    readonly property bool thin: height < 38
+    readonly property color gripColor: stats.saved.theme==="dark" ? "#d9e4f2" : "#65768b"
+    component ResizeZone: MouseArea {
+        property bool changeWidth: true
+        property bool changeHeight: true
+        property point origin
+        property size originalSize
+        property bool dragged: false
+        visible: !stats.saved.locked
+        z: 3
+        acceptedButtons: Qt.LeftButton
+        hoverEnabled: true
+        preventStealing: true
+        propagateComposedEvents: true
+        cursorShape: changeWidth && changeHeight ? Qt.SizeFDiagCursor
+                   : changeWidth ? Qt.SizeHorCursor : Qt.SizeVerCursor
+        Accessible.name: stats.tr("缩放小组件")
+        ToolTip.visible: containsMouse && !pressed
+        ToolTip.delay: 600
+        ToolTip.text: Accessible.name
+        onPressed: function(mouse) {
+            origin = mapToGlobal(mouse.x, mouse.y)
+            originalSize = Qt.size(root.width, root.height)
+            dragged = false
+            moveArea.dragged = false
         }
-        onPositionChanged:function(mouse) {
-            if(!pressed || stats.saved.locked)return
-            const point=mapToGlobal(mouse.x,mouse.y)
-            if(!root.resizing && Math.hypot(point.x-startX,point.y-startY)<3)return
-            root.resizing=true
-            const candidateWidth=Math.round(startWidth+point.x-startX)
-            limits=stats.resizeLimits(root.widgetId,candidateWidth)
-            root.width=Math.round(Math.max(limits.min_width || 80,Math.min(limits.max_width || 4096,candidateWidth)))
-            root.height=Math.round(Math.max(limits.min_height || 32,Math.min(limits.max_height || 2160,startHeight+point.y-startY)))
+        onPositionChanged: function(mouse) {
+            if (!pressed || stats.saved.locked) return
+            const point = mapToGlobal(mouse.x, mouse.y)
+            const dx = changeWidth ? point.x - origin.x : 0
+            const dy = changeHeight ? point.y - origin.y : 0
+            if (!dragged && Math.hypot(dx, dy) < 3) return
+            const area = root.spec.screen_area
+            const maxWidth = area ? area[2] : root.screen.width
+            const maxHeight = area ? area[3] : root.screen.height
+            const w = Math.max(1, Math.min(maxWidth, Math.round(originalSize.width + dx)))
+            const h = Math.max(1, Math.min(maxHeight, Math.round(originalSize.height + dy)))
+            let limits = stats.resizeLimits(root.widgetId, w, h)
+            // A display too narrow for one row needs the wrapped height.
+            if (limits.min_width > maxWidth)
+                limits = stats.resizeLimits(root.widgetId, w, 0)
+            if (!limits.min_width || limits.min_width > maxWidth || limits.min_height > maxHeight) return
+            dragged = true
+            root.resizing = true
+            root.width = Math.round(Math.max(limits.min_width, Math.min(limits.max_width, w)))
+            root.height = Math.round(Math.max(limits.min_height, Math.min(limits.max_height, h)))
         }
         onReleased: {
-            if(!root.resizing)return
-            const changed=root.width!==startWidth || root.height!==startHeight
-            const accepted=changed && stats.resizeWindow(root.widgetId,root.width,root.height)
-            root.resizing=false
-            if(!accepted) {root.width=root.spec.width;root.height=root.spec.height}
+            if (!dragged) return
+            const changed = root.width !== originalSize.width || root.height !== originalSize.height
+            // Dragging just the bottom on a narrower mirror should not shorten
+            // the user's requested width on the other displays.
+            const prefs = root.paintConfig.widgets[root.widgetId]
+            const w = !changeWidth && root.width === originalSize.width && prefs
+                    ? Math.max(root.width, prefs.width || 0) : root.width
+            const accepted = changed && stats.resizeWindow(root.widgetId, w, root.height)
+            root.resizing = false
+            if (!accepted) {
+                root.width = originalSize.width
+                root.height = originalSize.height
+            }
         }
-        onCanceled: {root.resizing=false;root.width=root.spec.width;root.height=root.spec.height}
+        onCanceled: {
+            if (!dragged) return
+            root.resizing = false
+            root.width = originalSize.width
+            root.height = originalSize.height
+        }
+        onClicked: mouse => mouse.accepted = dragged
+        onDoubleClicked: mouse => mouse.accepted = false
+    }
+    ResizeZone {
+        id: rightEdge
+        objectName: "resizeRightEdge"
+        changeHeight: false
+        anchors.right: parent.right
+        anchors.top: parent.top
+        width: 7
+        height: root.height - resizeHandle.height
+    }
+    ResizeZone {
+        id: bottomEdge
+        objectName: "resizeBottomEdge"
+        changeWidth: false
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        width: root.width - resizeHandle.width
+        height: root.thin ? 3 : 5
+        Rectangle {
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(36, parent.width / 3)
+            height: 1
+            color: root.gripColor
+            opacity: bottomEdge.containsMouse || bottomEdge.pressed ? .85 : 0
+            Behavior on opacity {enabled: stats.motionEnabled; NumberAnimation {duration: 90}}
+        }
+    }
+    ResizeZone {
+        id: resizeHandle
+        objectName: "resizeHandle"
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        width: root.thin ? 8 : 20
+        height: Math.min(root.thin ? 12 : 20, Math.floor(root.height / 2))
         Canvas {
-            anchors.right:parent.right;anchors.bottom:parent.bottom;anchors.margins:7;width:12;height:12
+            visible: !root.thin
+            anchors.right:parent.right;anchors.bottom:parent.bottom;anchors.margins:5;width:12;height:12
             opacity:resizeHandle.containsMouse || resizeHandle.pressed ? 1 : moveArea.containsMouse ? .72 : .24
             scale:resizeHandle.pressed ? .92 : resizeHandle.containsMouse ? 1.15 : 1
             Behavior on opacity {enabled:stats.motionEnabled;NumberAnimation {duration:110}}
             Behavior on scale {enabled:stats.motionEnabled;NumberAnimation {duration:180;easing.type:Easing.OutBack}}
             onPaint: {
                 let ctx=getContext("2d")
-                ctx.clearRect(0,0,width,height);ctx.strokeStyle=stats.saved.theme==="dark"?"#d9e4f2":"#65768b";ctx.lineWidth=1.2
+                ctx.clearRect(0,0,width,height);ctx.strokeStyle=root.gripColor.toString();ctx.lineWidth=1.2
                 ctx.beginPath();ctx.moveTo(3,10);ctx.lineTo(10,3);ctx.moveTo(7,10);ctx.lineTo(10,7);ctx.stroke()
             }
         }
-        Accessible.name:stats.tr("缩放小组件")
+    }
+    Rectangle {
+        objectName: "stripEdgeHint"
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.right: parent.right
+        anchors.rightMargin: 4
+        visible: root.thin && !stats.saved.locked
+        width: 2
+        height: Math.min(12, root.height - 8)
+        radius: 1
+        color: root.gripColor
+        opacity: rightEdge.containsMouse || resizeHandle.containsMouse || root.resizing ? 1
+               : moveArea.containsMouse ? .65 : .28
+        Behavior on opacity {enabled: stats.motionEnabled; NumberAnimation {duration: 100}}
     }
 }

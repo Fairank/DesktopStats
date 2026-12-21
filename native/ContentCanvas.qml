@@ -31,6 +31,14 @@ Item {
     readonly property var geometry:{const draft=root.config;const size=temporarySize;return stats.widgetContentLayout(widgetKey,size.x || dimensions.width || 168,size.y || dimensions.height || 168)}
     readonly property real designWidth:geometry.width || requestedWidth
     readonly property real designHeight:geometry.height || requestedHeight
+    readonly property int heightFloor:["auto","horizontal"].includes(prefs.layout_mode || "auto") ? 16 : 32
+    readonly property bool strip:geometry.strip===true
+    // Hold the controls and the surrounding form in the layout the gesture
+    // started in, even if the live drawing has already become a strip.
+    readonly property bool stripControls:widgetResizing?sizeGesture.strip:strip
+    // Keep near-native previews pixel aligned instead of stretching text by
+    // just one or two percent to fill the last pixels beside a long strip.
+    readonly property real preferredScale:strip && fitScale>=1.05?Math.min(2,Math.max(1,36/designHeight)):1
     readonly property string sizeLabel:Math.round(designWidth)+" × "+Math.round(designHeight)+" px"
     readonly property string gridLabel:geometry.rows && geometry.columns && contents.length>1 && !manual
         ? ui.t("%1 行 × %2 列").arg(geometry.rows).arg(geometry.columns) : ""
@@ -46,7 +54,7 @@ Item {
     readonly property int fitInset:enabled?64:28
     readonly property real fitScale:Math.max(.01,Math.min(3,(viewport.width-fitInset)/Math.max(1,designWidth),(viewport.height-fitInset)/Math.max(1,designHeight)))
     property real frozenScale:0
-    readonly property real viewScale:frozenScale>0?frozenScale:enabled && zoom>0?zoom:Math.min(enabled?1:previewLimit,fitScale)
+    readonly property real viewScale:frozenScale>0?frozenScale:enabled && zoom>0?zoom:Math.min(enabled?preferredScale:previewLimit,fitScale)
     // Pointer deltas always use the zoom at mouse-down. Fit only the painted
     // preview when the live rectangle outgrows its fixed preview area.
     readonly property real paintScale:widgetResizing && !enabled?Math.min(frozenScale,fitScale):viewScale
@@ -94,7 +102,7 @@ for(const id of contents){const box=rectFor(id);if(box)map[id]=box}return map}
         viewport.cancelFlick()
         frozenScale=viewScale
         sizeGesture={
-            key:widgetKey,origin:point,changeWidth,changeHeight,
+            key:widgetKey,origin:point,changeWidth,changeHeight,strip,
             initialWidth:designWidth,initialHeight:designHeight,
             x:plane.x,y:plane.y,height:root.height,
             contentWidth:viewport.contentWidth,contentHeight:viewport.contentHeight
@@ -111,7 +119,7 @@ for(const id of contents){const box=rectFor(id);if(box)map[id]=box}return map}
         // previous minimum height can be too large when a column becomes a row.
         temporarySize=Qt.point(
             Math.max(80,Math.min(4096,Math.round(start.initialWidth+dx/frozenScale))),
-            Math.max(32,Math.min(2160,Math.round(start.initialHeight+dy/frozenScale))))
+            Math.max(heightFloor,Math.min(2160,Math.round(start.initialHeight+dy/frozenScale))))
     }
     function endSize(point){
         const start=sizeGesture
@@ -212,7 +220,16 @@ ghostPositions=all}
                             onPressed:function(mouse){root.startMetric(tile.modelData.id,mapToItem(viewport.contentItem,mouse.x,mouse.y),false,mouse.modifiers);if(root.selectedIds.includes(tile.modelData.id))tile.forceActiveFocus();else {const selected=root.tileFor(root.selectedMetric);if(selected)selected.forceActiveFocus()}}
                             onPositionChanged:function(mouse){if(pressed)root.moveMetric(mapToItem(viewport.contentItem,mouse.x,mouse.y),mouse.modifiers)}
                             onReleased:root.endMetric();onCanceled:root.cancelDrag()
-                            ToolTip.visible:containsMouse && !pressed;ToolTip.delay:700;ToolTip.text:{const draft=root.config;const meta=stats.metricInfoFor(root.widgetKey,tile.modelData.id);return [meta.label,meta.technical_label,meta.hardware_name].filter(Boolean).join("\n")}
+                            ToolTip.visible:containsMouse && !pressed;ToolTip.delay:700
+                            ToolTip.text:{
+                                const draft=root.config,key=tile.modelData.id,meta=stats.metricInfoFor(root.widgetKey,key)
+                                let title=meta.label
+                                if(root.strip && containsMouse){
+                                    const sample=root.previewReadings
+                                    title+="   "+stats.readingFor(root.widgetKey,key)
+                                }
+                                return [title,meta.technical_label,meta.hardware_name].filter(Boolean).join("\n")
+                            }
                         }
                         MouseArea {
                             objectName:"layoutResize_"+tile.modelData.id;visible:root.enabled && root.manual && tile.selected;width:18;height:18;anchors.right:parent.right;anchors.bottom:parent.bottom;preventStealing:true;cursorShape:Qt.SizeFDiagCursor
@@ -231,11 +248,9 @@ ghostPositions=all}
         }
     }
     component SizeGrip: MouseArea {
-        id:grip
         property bool changeWidth:true
         property bool changeHeight:true
         readonly property bool corner:changeWidth && changeHeight
-        readonly property bool highlighted:pressed || containsMouse
         preventStealing:true;hoverEnabled:true
         cursorShape:corner?Qt.SizeFDiagCursor:changeWidth?Qt.SizeHorCursor:Qt.SizeVerCursor
         Accessible.name:ui.t(corner?"缩放小组件":changeWidth?"宽度":"高度")
@@ -263,6 +278,42 @@ ghostPositions=all}
             id:frame
             x:plane.x-viewport.contentX;y:plane.y-viewport.contentY
             width:plane.width;height:plane.height
+            readonly property bool edgeGrips:root.previewResizable || (root.enabled && root.stripControls)
+            // Keep three distinct targets even when a long strip fits on screen
+            // at a height of only a few pixels. The hit areas extend outwards.
+            readonly property real cornerInset:Math.min(12,Math.max(2,height*.25))
+            HoverHandler {
+                id:stripHover
+                enabled:root.previewResizable && root.strip && !root.widgetResizing
+                margin:4
+            }
+            // In a small preview a reading may have room only for its number.
+            // Keep its complete name and value readable at normal text size.
+            Rectangle {
+                id:readingHint
+                readonly property var metric:{
+                    if(!stripHover.enabled || !stripHover.hovered || rightGrip.containsMouse ||
+                            bottomGrip.containsMouse || cornerGrip.containsMouse)return null
+                    const left=stripHover.point.position.x/root.paintScale
+                    return root.readings.find(row=>left>=row.x && left<=row.x+row.width) || null
+                }
+                visible:!!metric
+                width:Math.max(20,Math.min(grips.width-12,hintText.implicitWidth+20));height:28
+                x:metric?Math.max(6-frame.x,Math.min(grips.width-frame.x-width-6,
+                    (metric.x+metric.width/2)*root.paintScale-width/2)):0
+                y:-height-5;radius:ui.controlRadius;color:ui.popupTop;border.color:ui.panelLine
+                Text {
+                    id:hintText;objectName:"widgetStripReadingHint"
+                    anchors.centerIn:parent;width:parent.width-20
+                    text:{
+                        if(!readingHint.metric)return ""
+                        const key=readingHint.metric.id,draft=root.config,sample=root.previewReadings
+                        return (stats.metricInfoFor(root.widgetKey,key).label || key)+"   "+stats.readingFor(root.widgetKey,key)
+                    }
+                    textFormat:Text.PlainText;elide:Text.ElideMiddle
+                    font.family:ui.fontFamily;font.pixelSize:ui.bodySize;color:ui.ink
+                }
+            }
             Rectangle {
                 visible:root.widgetResizing || cornerGrip.containsMouse || rightGrip.containsMouse || bottomGrip.containsMouse
                 anchors.fill:parent;anchors.margins:-2
@@ -270,17 +321,32 @@ ghostPositions=all}
             }
             SizeGrip {
                 id:rightGrip;objectName:"widgetCanvasResizeRight"
-                visible:root.previewResizable;changeHeight:false
-                x:parent.width-7;y:0;width:14;height:Math.max(0,parent.height-11)
+                visible:frame.edgeGrips;changeHeight:false
+                x:frame.width-7;y:frame.height-height-frame.cornerInset
+                width:18;height:Math.max(18,frame.height-frame.cornerInset)
+                Rectangle {
+                    visible:root.stripControls && (rightGrip.containsMouse || rightGrip.pressed)
+                    x:10;anchors.verticalCenter:parent.verticalCenter
+                    width:3;height:14;radius:1.5;color:ui.accent
+                }
             }
             SizeGrip {
                 id:bottomGrip;objectName:"widgetCanvasResizeBottom"
-                visible:root.previewResizable;changeWidth:false
-                x:0;y:parent.height-7;width:Math.max(0,parent.width-11);height:14
+                visible:frame.edgeGrips;changeWidth:false
+                x:0;y:frame.height-(root.stripControls?2:7)
+                width:Math.max(0,frame.width-12);height:root.stripControls?16:14
+                Rectangle {
+                    visible:root.stripControls
+                    x:(frame.width-width)/2;y:6
+                    width:24;height:3;radius:1.5
+                    color:bottomGrip.containsMouse || bottomGrip.pressed?ui.accent:ui.secondary
+                    opacity:bottomGrip.containsMouse || bottomGrip.pressed?1:.65
+                }
             }
             SizeGrip {
                 id:cornerGrip;objectName:"widgetCanvasResizeHandle"
-                x:parent.width-width/2;y:parent.height-height/2;width:24;height:24
+                x:parent.width-width/2;y:frame.height-frame.cornerInset
+                width:24;height:frame.cornerInset+12
                 Rectangle {
                     anchors.centerIn:parent;width:12;height:12;radius:root.enabled?3:6
                     scale:cornerGrip.pressed?.9:cornerGrip.containsMouse?1.2:1

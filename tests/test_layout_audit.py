@@ -81,10 +81,12 @@ class IndependentGeometryTests(unittest.TestCase):
 
     def test_narrow_monitor_bar_grows_height_to_preserve_every_reading(self):
         config = config_for({"w_bar": from_template("status_bar")})
-        specs, points = desktop_plan(config, [screen(width=800)])
-        validate_drawn_cells(config, specs)
-        self.assertEqual((specs[0]["width"], specs[0]["height"]), (776, 76))
-        self.assertEqual(points["w_bar"][1], 8)
+        for screen_width, expected in ((800, (776, 24)), (400, (376, 114))):
+            with self.subTest(screen_width=screen_width):
+                specs, points = desktop_plan(config, [screen(width=screen_width)])
+                validate_drawn_cells(config, specs)
+                self.assertEqual((specs[0]["width"], specs[0]["height"]), expected)
+                self.assertEqual(points["w_bar"][1], 8)
 
     def test_undocked_bar_retains_its_window_in_combined_mode(self):
         config = config_for(

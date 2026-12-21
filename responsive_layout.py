@@ -20,6 +20,21 @@ PAD_X = 10
 PAD_Y = 4
 TITLE_HEIGHT = 22
 
+# Short, single-line readings need room for a value and its unit. The
+# painter fits the full name, then a shorter name, into any remaining space.
+STRIP_MIN_HEIGHT = 16
+STRIP_HEIGHT = 24
+STRIP_PAD = 8
+STRIP_CELL = 64
+
+
+def strip_width(count):
+    return 2 * STRIP_PAD + count * STRIP_CELL + (count - 1) * GAP
+
+
+def _can_strip(prefs):
+    return _mode(prefs) in ("auto", "horizontal") and is_responsive(prefs)
+
 
 class ResponsiveLayoutError(ValueError):
     """The requested content rectangle is incomplete or too small."""
@@ -123,7 +138,7 @@ def _manual_positions(prefs, metrics):
     return result
 
 
-def minimum_dimensions(prefs, width=None):
+def _regular_minimum(prefs, width=None):
     """Readable geometry floor; optional width gives an auto-flow height floor.
 
     Returns a (width, height) pair in DIP. In auto mode narrow widths require
@@ -146,7 +161,8 @@ def minimum_dimensions(prefs, width=None):
             ceil(2 * PAD_X + max(CELL_WIDTH / item[2] for item in positions) - 1e-8),
             ceil(2 * PAD_Y + title + max(ROW_HEIGHT / item[3] for item in positions) - 1e-8),
         )
-    minimum_width = max(80, 2 * PAD_X + (AUTO_CELL_WIDTH if _auto_card(prefs) else CELL_WIDTH))
+    compact_cell = _auto_card(prefs) or (mode == "auto" and count == 1)
+    minimum_width = max(80, 2 * PAD_X + (AUTO_CELL_WIDTH if compact_cell else CELL_WIDTH))
     if mode in ("horizontal", "grid", "vertical"):
         columns = _columns(4096, count, prefs)
         minimum_width = 2 * PAD_X + columns * CELL_WIDTH + (columns - 1) * GAP
@@ -161,6 +177,44 @@ def minimum_dimensions(prefs, width=None):
     rows = ceil(count / columns)
     minimum_height = max(32, 2 * PAD_Y + title + rows * ROW_HEIGHT + (rows - 1) * GAP)
     return ceil(minimum_width), ceil(minimum_height)
+
+
+def minimum_dimensions(prefs, width=None):
+    """Width-constrained floor for desktop fitting, including narrow monitors."""
+    min_width, min_height = _regular_minimum(prefs, width)
+    if _can_strip(prefs):
+        required = strip_width(metric_count(prefs))
+        if _mode(prefs) == "horizontal" and 0 < (prefs.get("height") or 0) < 2 * PAD_Y + ROW_HEIGHT:
+            min_width = required
+        if width is None or width >= required:
+            min_height = STRIP_MIN_HEIGHT
+    return min_width, min_height
+
+
+def resize_minimum(prefs, width, height):
+    """Honor an intentional flat drag by growing just enough for a single line.
+
+    Screen fitting instead calls minimum_dimensions with its fixed width and
+    can wrap the content when even the shortest captions will not fit.
+    """
+    if 0 < height < 2 * PAD_Y + ROW_HEIGHT and _can_strip(prefs):
+        return strip_width(metric_count(prefs)), STRIP_MIN_HEIGHT
+    return minimum_dimensions(prefs, width)
+
+
+def _strip_plan(width, height, metrics):
+    body = Box(STRIP_PAD, 0, width - 2 * STRIP_PAD, height)
+    stride = (body.width + GAP) / len(metrics)
+    size = round(min(28, max(12, height * .68)))
+    readings = tuple(
+        Reading(i, Box(body.x + i * stride, 0, stride - GAP, height), "strip", size, metric)
+        for i, metric in enumerate(metrics)
+    )
+    inset = round(height * .23)
+    separators = tuple(
+        Box(r.box.right + GAP / 2, inset, 0, height - 2 * inset) for r in readings[:-1]
+    )
+    return CardLayout(body, readings, separators=separators)
 
 
 def dimensions(config, key):
@@ -187,7 +241,7 @@ def dimensions(config, key):
         or not isfinite(requested_height)
     ):
         raise ResponsiveLayoutError("Invalid widget dimensions")
-    minimum_width, _ = minimum_dimensions(prefs, requested_width)
+    minimum_width, _ = resize_minimum(prefs, requested_width, round(requested_height))
     width = max(minimum_width, round(requested_width))
     _, minimum_height = minimum_dimensions(prefs, width)
     height = max(minimum_height, round(requested_height))
@@ -253,6 +307,12 @@ def responsive_plan(width, height, metrics, prefs):
         raise ResponsiveLayoutError(
             f"Readable content needs at least {minimum_width} × {minimum_height} DIP"
         )
+    # A thin strip temporarily omits decorative content. Growing it restores
+    # the original title, chart and presentation without a settings mutation.
+    if minimum_height == STRIP_MIN_HEIGHT:
+        regular_width, regular_height = _regular_minimum(options, width)
+        if height < regular_height or width < regular_width:
+            return _strip_plan(width, height, metrics)
     title_height = TITLE_HEIGHT if _title(prefs) else 0
     body = Box(PAD_X, PAD_Y + title_height, width - 2 * PAD_X, height - 2 * PAD_Y - title_height)
     title = Box(PAD_X, PAD_Y, width - 2 * PAD_X, TITLE_HEIGHT - 2) if title_height else None
