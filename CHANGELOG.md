@@ -1,5 +1,11 @@
 # Changes
 
+## 0.26.0-preview.35
+
+- Choose Minimal, Studio dark or Glass in Preferences. Preview a style across the panel before applying it. Studio dark keeps the desktop and bar theme independent.
+- Align load and cooling trends in three columns. Reduce borders in History and Codex and line up the desktop and top bar editors at wide and narrow sizes.
+- Give buttons a short press and release animation that respects reduced motion and keeps hit areas fixed.
+
 ## 0.26.0-preview.34
 
 - Search pages, widgets and history metrics with Ctrl+K. Jump to the six sidebar pages with Ctrl+1 through Ctrl+6. Mark editors that have pending changes.

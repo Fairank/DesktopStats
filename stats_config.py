@@ -36,6 +36,7 @@ ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]{0,47}$")
 DEFAULT = dict(
     version=8,
     theme="light",
+    panel_style="minimal",
     language="zh-CN",
     skin="glass",
     opacity=94,
@@ -97,6 +98,7 @@ def validate(value):
         value.setdefault("skin", "glass")
     for key, options in [
         ("theme", ("light", "dark")),
+        ("panel_style", ("minimal", "studio", "glass")),
         ("language", tuple(LANGUAGES)),
         ("skin", tuple(SKINS)),
         ("mode", ("separate", "combined", "mixed")),

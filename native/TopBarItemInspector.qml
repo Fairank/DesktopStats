@@ -24,7 +24,7 @@ Item {
     readonly property var groupOptions:row.group_options || []
     readonly property var availableGroupOptions:groupOptions.filter(option=>!groupDraftMetrics.includes(option.metric)).map(option=>({id:option.metric,label:option.label}))
     readonly property bool hasTemperature:["°C","°F"].includes(row.unit) || (row.group_rows || []).some(member=>["°C","°F"].includes(member.unit))
-    readonly property var effectLabels:({off:ui.t("关闭"),auto:ui.t("硬件联动"),heat:ui.t("热感"),flow:ui.t("流动"),spin:ui.t("旋转"),pulse:ui.t("呼吸")})
+    readonly property var effectLabels:({off:stats.language==="en"?"Off":ui.t("关闭"),auto:ui.t("硬件联动"),heat:ui.t("热感"),flow:ui.t("流动"),spin:ui.t("旋转"),pulse:ui.t("呼吸")})
     readonly property string selectedEffect:item?item.prefs.icon_effect || "off":"off"
     readonly property string hardwareHint:{
         if(row.auto_effect==="off")return ui.t("此读数不表示实时活动，硬件联动保持静态。")
@@ -47,7 +47,7 @@ Item {
         if(!ids.includes(selectedEffect))ids.push(selectedEffect)
         return ids.map(id=>({id:id,label:effectLabels[id] || id}))
     }
-    readonly property real labelColumnWidth:width>=320?92:76
+    readonly property real labelColumnWidth:stats.language==="en" && width>=280?104:width>=320?92:76
     signal revealRequested(var target)
     readonly property var stylePreviewRow: {
         const revision=stats.sensorRevision, draft=stats.draft, current=root.row
@@ -181,7 +181,7 @@ Item {
     component RowLabel:Text {
         objectName:"topBarLabel_"+text
         Layout.minimumWidth:root.labelColumnWidth;Layout.preferredWidth:root.labelColumnWidth;Layout.maximumWidth:root.labelColumnWidth
-        textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11
+        textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:ui.captionSize
         wrapMode:Text.Wrap
     }
     function deviceOptions(){
@@ -196,33 +196,38 @@ Item {
         const before=delta<0?peers[peerIndex-1].id:(peers[peerIndex+2]?peers[peerIndex+2].id:"")
         stats.placeTopBarMetric(item.id,before,item.prefs.placement || "right")
     }
-    GlassSurface {anchors.fill:parent;tone:"card";radius:13}
-    ColumnLayout {id:content;x:12;y:12;width:parent.width-24;spacing:root.narrow?12:6
-        RowLayout {Layout.fillWidth:true;spacing:2
-            Text {objectName:"topBarInspectorTitle";Layout.fillWidth:true;Layout.minimumWidth:0;text:root.displayTitle;textFormat:Text.PlainText;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:13;font.weight:Font.DemiBold;elide:Text.ElideRight}
+    Rectangle {anchors.fill:parent;radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine}
+    ColumnLayout {id:content;x:16;y:12;width:parent.width-32;spacing:root.narrow?12:8
+        RowLayout {Layout.fillWidth:true;Layout.minimumHeight:32;spacing:2
+            Text {objectName:"topBarInspectorTitle";Layout.fillWidth:true;Layout.minimumWidth:0;text:root.displayTitle;textFormat:Text.PlainText;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:ui.sectionSize;font.weight:Font.DemiBold;elide:Text.ElideRight}
             IconButton {objectName:"topBarItemMoveUp";symbol:"up";label:ui.t("向前移动");enabled:root.peerIndex>0;implicitWidth:28;implicitHeight:28;onClicked:root.moveWithinZone(-1)}
             IconButton {objectName:"topBarItemMoveDown";symbol:"down";label:ui.t("向后移动");enabled:root.peerIndex>=0 && root.peerIndex<root.peers.length-1;implicitWidth:28;implicitHeight:28;onClicked:root.moveWithinZone(1)}
             IconButton {objectName:"topBarItemRemove";symbol:"trash";label:ui.t("移除");danger:true;implicitWidth:28;implicitHeight:28;onClicked:stats.removeTopBarMetric(root.item.id)}
         }
         Text {Layout.fillWidth:true;visible:!root.inlineGroup && root.groupDescription!=="";text:root.groupDescription;textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;wrapMode:Text.WordWrap}
         Rectangle {
-            Layout.fillWidth:true;implicitHeight:root.narrow?64:50;radius:9;color:ui.well
+            objectName:"topBarCurrentStyleSurface"
+            Layout.fillWidth:true;implicitHeight:root.narrow?56:44;radius:ui.controlRadius;color:ui.soft
             HoverHandler {id:currentPreviewHover}
             ToolTip.visible:currentPreviewHover.hovered;ToolTip.text:root.sampleTip(root.selectedStyle,root.selectedStyleLabel);ToolTip.delay:600
             StyleSample {objectName:"topBarCurrentStylePreview";anchors.fill:parent;anchors.margins:root.narrow?10:6;sampleStyle:root.selectedStyle;sampleName:"topBarCurrentStyleSample"}
         }
         Button {
             id:groupButton;objectName:"topBarGroupButton";visible:root.row.group_supported===true
-            Layout.fillWidth:true;implicitHeight:34;leftPadding:10;rightPadding:10
+            Layout.fillWidth:true;implicitHeight:34;padding:0
             Accessible.name:ui.t("组合指标")+(root.inlineGroup?" · "+root.groupDescription:"")+" · "+root.groupMetrics.length+" / 4"
             onClicked:root.openGroup()
-            background:GlassSurface {tone:"field";radius:8;focused:groupButton.activeFocus;highlighted:groupButton.hovered}
+            background:Rectangle {
+                radius:ui.controlRadius;color:groupButton.down?ui.pressed:groupButton.hovered?ui.hover:"transparent"
+                border.color:groupButton.visualFocus?ui.accent:"transparent"
+                Behavior on color {enabled:ui.motionAllowed;ColorAnimation {duration:100}}
+            }
             contentItem:RowLayout {spacing:8
-                Text {Layout.fillWidth:!root.inlineGroup;text:ui.t("组合指标");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:12}
+                Text {Layout.fillWidth:!root.inlineGroup;Layout.minimumWidth:root.labelColumnWidth+4;Layout.preferredWidth:Layout.minimumWidth;text:ui.t("组合指标");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:ui.captionSize;elide:Text.ElideRight}
                 Text {Layout.fillWidth:true;Layout.minimumWidth:0;visible:root.inlineGroup;text:root.groupDescription
-                    textFormat:Text.PlainText;elide:Text.ElideRight;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11}
-                Text {text:root.groupMetrics.length+" / 4";color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11}
-                Icon {name:"chevron";ink:ui.muted;Layout.preferredWidth:12;Layout.preferredHeight:12}
+                    textFormat:Text.PlainText;elide:Text.ElideRight;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:ui.captionSize}
+                Text {text:root.groupMetrics.length+" / 4";color:ui.secondary;font.family:ui.numberFont;font.pixelSize:ui.captionSize}
+                Icon {name:"chevron";ink:ui.secondary;Layout.preferredWidth:14;Layout.preferredHeight:14;Layout.rightMargin:9}
             }
         }
         GridLayout {Layout.fillWidth:true;columns:2;columnSpacing:12;rowSpacing:8
@@ -277,7 +282,6 @@ Item {
                 }
             }
         }
-        Rectangle {Layout.fillWidth:true;implicitHeight:1;color:ui.line}
         GridLayout {Layout.fillWidth:true;columns:2;columnSpacing:12;rowSpacing:8
             RowLabel {text:ui.t("小数位数")}
             Choice {objectName:"topBarPrecision";Layout.fillWidth:true;Layout.minimumWidth:128;model:[{id:"auto",label:ui.t("自动")},{id:"0",label:"0"},{id:"1",label:"1"},{id:"2",label:"2"}];value:root.item?root.item.prefs.precision || "auto":"auto";onPicked:selected=>stats.changeTopBarItem(root.item.id,"precision",selected)}
@@ -331,7 +335,6 @@ Item {
             Text {Layout.minimumWidth:38;text:(root.item && root.item.prefs.effect_speed!==undefined?root.item.prefs.effect_speed:1).toFixed(2)+"×";color:ui.ink;font.family:ui.fontFamily;font.pixelSize:11;horizontalAlignment:Text.AlignRight}
         }
         Text {objectName:"topBarIconEffectDecorationHint";Layout.fillWidth:true;visible:root.selectedEffect!=="off";text:ui.t("图标动效为装饰，不代表告警、真实转速或额外传感器。");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:10;wrapMode:Text.WordWrap}
-        Rectangle {Layout.fillWidth:true;implicitHeight:1;color:ui.line}
         GridLayout {Layout.fillWidth:true;columns:2;columnSpacing:12;rowSpacing:8
             RowLabel {text:ui.t("位置")}
             Choice {objectName:"topBarPlacement";Layout.fillWidth:true;Layout.minimumWidth:128;model:[{id:"left",label:ui.t("左侧")},{id:"right",label:ui.t("右侧")}];value:root.item?root.item.prefs.placement || "right":"right";onPicked:selected=>stats.placeTopBarMetric(root.item.id,"",selected)}
@@ -344,9 +347,9 @@ Item {
             Accessible.name:ui.t("数据来源");Accessible.checkable:true;Accessible.checked:root.sourceOpen
             onClicked:root.sourceOpen=!root.sourceOpen
             contentItem:RowLayout {spacing:8
-                Text {text:ui.t("数据来源");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11}
-                Text {Layout.fillWidth:true;Layout.minimumWidth:0;text:root.row.hardware_name || root.row.source || ui.t("等待读数");textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:10;horizontalAlignment:Text.AlignRight;elide:Text.ElideRight}
-                Icon {name:"down";ink:ui.muted;rotation:root.sourceOpen?180:0;Layout.preferredWidth:12;Layout.preferredHeight:12}
+                Text {text:ui.t("数据来源");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:ui.captionSize}
+                Text {Layout.fillWidth:true;Layout.minimumWidth:0;text:root.row.hardware_name || root.row.source || ui.t("等待读数");textFormat:Text.PlainText;color:ui.secondary;font.family:ui.fontFamily;font.pixelSize:ui.captionSize;horizontalAlignment:Text.AlignRight;elide:Text.ElideRight}
+                Icon {name:"down";ink:ui.muted;rotation:root.sourceOpen?180:0;Layout.preferredWidth:14;Layout.preferredHeight:14;Layout.rightMargin:9}
             }
             background:Rectangle {radius:5;color:ui.hover;visible:sourceToggle.hovered || sourceToggle.visualFocus;border.width:sourceToggle.visualFocus?1:0;border.color:ui.accent}
         }

@@ -96,6 +96,14 @@ class _SessionNotifications(QWindow):
             self.destroy()
 
 
+def _panel_theme(controller):
+    if getattr(controller, "panelStyle", "") == "studio":
+        return "dark"
+    if hasattr(controller, "_draft"):
+        return controller._draft["theme"]
+    return controller.theme
+
+
 class Runtime(QObject):
     def __init__(self, application, background=False, headless=False):
         super().__init__()
@@ -144,7 +152,7 @@ class Runtime(QObject):
         self.engine.rootContext().setContextProperty("stats", self.controller)
         self.settings = self.settings_host = self.settings_blur = self.settings_material = None
         self._settings_loading = False
-        self.settings_theme = self.controller._draft["theme"]
+        self.settings_theme = _panel_theme(self.controller)
         self.controller.draftChanged.connect(self.settings_draft_changed)
         if not background or headless:
             self._create_settings()
@@ -274,7 +282,7 @@ class Runtime(QObject):
             logging.warning("Native interface: %s", warning.toString())
 
     def settings_draft_changed(self):
-        theme = self.controller._draft["theme"]
+        theme = _panel_theme(self.controller)
         if theme != self.settings_theme:
             self.settings_theme = theme
             if (self.settings is not None and self.settings.isVisible()):
@@ -696,7 +704,7 @@ class Runtime(QObject):
         # only the latest target once in this transaction, then use the existing
         # finite recovery budget if it changes again; never add a polling timer.
         for attempt in range(2):
-            caption = {"caption_theme": self.controller.theme} if host is not None else {}
+            caption = {"caption_theme": _panel_theme(self.controller)} if host is not None else {}
             report = (self.settings_blur.apply(handle, policy, surface_id=serial, **caption,
                 valid=lambda: self._settings_surface_current(
                     handle, serial, frame_epoch=epoch, preparation_token=preparation))
@@ -705,7 +713,7 @@ class Runtime(QObject):
                     coating_allowed=False, coating_translucent=False, blur_configured=False,
                     compositing_verified=False))
             if (not report.get("ok") or not report.get("caption_configured")
-                    or caption["caption_theme"] == self.controller.theme):
+                    or caption["caption_theme"] == _panel_theme(self.controller)):
                 break
             if attempt == 1:
                 cleanup = self.settings_blur.clear(handle, surface_id=serial,

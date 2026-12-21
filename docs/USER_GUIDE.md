@@ -1,5 +1,11 @@
 # Desktop Stats for Windows
 
+## 0.26.0-preview.35
+
+Open Preferences with Ctrl+6. Select Minimal, Studio dark or Glass and visit another page to see the result. Apply preferences saves the choice. Revert discards pending preferences, keeping desktop and top bar edits intact.
+
+Minimal and Glass follow the selected light or dark mode. Studio dark keeps the panel dark, so the light and dark controls affect desktop widgets and the top bar. Glass uses a gradient background when Windows transparency is unavailable. Disabling animations in Windows also disables button rebound.
+
 ## 0.26.0-preview.34
 
 Press Ctrl+K to find a page, widget or history metric. Try `cpu temp`, select a result with the arrow keys and press Enter. Ctrl+1 through Ctrl+6 follow the sidebar order. A dot beside an editor means changes are waiting to be applied. Opening a different page keeps the draft intact.

@@ -788,3 +788,7 @@ NVMe 通电时间|NVMe 通電時間|NVMe power-on hours|NVMe 通電時間|NVMe �
 搜索页面、组件或历史指标|搜尋頁面、元件或歷史指標|Search pages, widgets or history metrics|ページ、ウィジェット、履歴指標を検索|페이지, 위젯 또는 기록 지표 검색|Seiten, Widgets oder Messwerte suchen|Rechercher des pages, widgets ou mesures|Buscar páginas, widgets o métricas
 ↑ ↓ 选择    Enter 打开    Esc 关闭|↑ ↓ 選擇    Enter 開啟    Esc 關閉|↑ ↓ Select    Enter Open    Esc Close|↑ ↓ 選択    Enter 開く    Esc 閉じる|↑ ↓ 선택    Enter 열기    Esc 닫기|↑ ↓ Auswählen    Enter Öffnen    Esc Schließen|↑ ↓ Sélectionner    Entrée Ouvrir    Échap Fermer|↑ ↓ Seleccionar    Enter Abrir    Esc Cerrar
 对比负载|比較負載|Compare usage|負荷を比較|부하 비교|Auslastung vergleichen|Comparer les charges|Comparar cargas
+清新极简|清新極簡|Minimal|シンプル|미니멀|Minimal|Minimaliste|Minimalista
+专业深色|專業深色|Studio dark|プロダーク|스튜디오 다크|Studio dunkel|Studio sombre|Estudio oscuro
+轻透玻璃|輕透玻璃|Glass|ガラス|글래스|Glas|Verre|Cristal
+面板风格|面板風格|Panel style|パネルスタイル|패널 스타일|Fensterstil|Style du panneau|Estilo del panel

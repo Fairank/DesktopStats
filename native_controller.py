@@ -183,6 +183,7 @@ class Controller(WorkspaceTools):
     devices = Property("QVariantMap", lambda self: self._devices, notify=devicesChanged)
     language = Property(str, lambda self: self._draft["language"], notify=languageChanged)
     theme = Property(str, lambda self: self._draft["theme"], notify=themeChanged)
+    panelStyle = Property(str, lambda self: self._draft["panel_style"], notify=draftChanged)
     texts = Property(
         "QVariantMap", lambda self: MESSAGES[self._draft["language"]], notify=languageChanged
     )

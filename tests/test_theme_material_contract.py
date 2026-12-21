@@ -300,7 +300,7 @@ class ThemeMaterialTests(unittest.TestCase):
         qmlRegisterType(HardwareCard, "DesktopStats", 1, 0, "HardwareCard")
         qmlRegisterType(MaterialSurface, "DesktopStats", 1, 0, "MaterialSurface")
         config = copy.deepcopy(DEFAULT)
-        config.update(language="zh-CN", theme="light", widget_order=["cpu", "gpu", "memory"])
+        config.update(language="zh-CN", theme="light", panel_style="glass", widget_order=["cpu", "gpu", "memory"])
         config["widgets"]["gpu"]["enabled"] = False
         with patch.object(controls, "load", return_value=config):
             controller = controls.Controller()

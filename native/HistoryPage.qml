@@ -19,6 +19,7 @@ Item {
     property var comparisons:[]
     // Keep a metric's line colour when it becomes the primary series.
     property var colorOrder:[0,1,2,3]
+    readonly property var lineColors:[ui.chartBlue,ui.chartViolet,ui.chartMint,ui.studio?ui.danger:chart.colorAt(3)].map(color=>String(color))
     property bool openingSeries:false
     readonly property bool en:stats.language==="en"
     readonly property bool mixedUnits:comparisons.some(entry=>entry.unit && entry.unit!==root.result.unit)
@@ -39,7 +40,7 @@ Item {
     readonly property var plotSeries:[result].concat(comparisons).map((entry,i)=>{
         const key=i===0?selectedId:compareIds[i-1]
         const meta=i===0?selectedMetadata:entry
-        const row={id:key,color:chart.colorAt(colorOrder[i]),label:(entry.label || meta.label || "")+(meta.device_label?" · "+meta.device_label:""),
+        const row={id:key,color:lineColors[colorOrder[i]],label:(entry.label || meta.label || "")+(meta.device_label?" · "+meta.device_label:""),
                    unit:entry.unit || meta.unit || "",points:entry.points || []}
         if(!mixedUnits)return row
         const lo=entry.minimum,hi=entry.peak
@@ -67,7 +68,8 @@ Item {
     readonly property bool loading:result.state==="loading" || status.state==="loading"
     readonly property bool failed:result.state==="error" || result.state==="failed"
     readonly property bool readable:!failed && !loading && typeof result.latest==="number" && Number.isFinite(result.latest)
-    readonly property bool narrow:width<650
+    readonly property bool narrow:width<730
+    readonly property int inset:narrow?14:20
     readonly property bool singleRow:width>=890
     implicitWidth:760;implicitHeight:620
     Theme {id:ui}
@@ -180,16 +182,19 @@ Item {
         ColumnLayout {
             id:content
             width:Math.min(1000,scroll.availableWidth);x:Math.round((scroll.availableWidth-width)/2)
-            spacing:root.narrow?12:16
+            spacing:root.narrow?14:18
             RowLayout {
-                Layout.fillWidth:true;spacing:12
-                ColumnLayout {
-                    Layout.fillWidth:true;spacing:2
-                    Text {Layout.fillWidth:true;text:ui.t("历史记录");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:ui.pageTitle;font.weight:Font.DemiBold}
+                Layout.fillWidth:true;Layout.preferredHeight:36;spacing:root.width<440?4:10
+                Text {
+                    Layout.fillWidth:true;Layout.minimumWidth:0;text:ui.t("历史记录")
+                    color:ui.ink;font.family:ui.fontFamily;font.pixelSize:ui.pageTitle;font.weight:Font.DemiBold
+                    elide:Text.ElideRight
                 }
-                ActionButton {objectName:"historySourcesButton";flat:true;text:ui.t("传感器与来源")+"  ›";quiet:true;onClicked:root.showSources()}
-                Rectangle {Layout.preferredWidth:1;Layout.preferredHeight:18;color:ui.panelLine}
-                Text {text:root.recording?ui.t("正在记录"):ui.t("已暂停记录");color:root.recording?ui.positive:ui.muted;font.family:ui.fontFamily;font.pixelSize:ui.captionSize}
+                ActionButton {
+                    objectName:"historySourcesButton";flat:true;quiet:true
+                    text:ui.t("传感器与来源")+"  ›";onClicked:root.showSources()
+                }
+                Text {visible:root.width>=440;text:root.recording?ui.t("正在记录"):ui.t("已暂停记录");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:ui.captionSize}
                 Toggle {objectName:"historyRecordingToggle";checked:root.recording;Accessible.name:ui.t("记录历史");onToggled:{root.controller.setHistoryRecording(checked);checked=Qt.binding(()=>root.recording)}}
             }
             ColumnLayout {
@@ -216,9 +221,9 @@ Item {
                         }
                     }
                     RowLayout {
-                        Layout.fillWidth:true;Layout.preferredWidth:228;Layout.minimumWidth:0;spacing:4
-                        ActionButton {
-                            text:"‹";quiet:true;Layout.preferredWidth:34;Accessible.name:ui.t("前一天")
+                        Layout.fillWidth:true;Layout.preferredWidth:228;Layout.minimumWidth:0;spacing:2
+                        IconButton {
+                            label:ui.t("前一天");symbol:"chevron";contentItem.rotation:180
                             enabled:dayChoice.currentIndex<root.dateChoices.length-1
                             onClicked:root.selectDay(root.dateChoices[Math.min(root.dateChoices.length-1,Math.max(2,dayChoice.currentIndex+1))].id)
                         }
@@ -227,8 +232,8 @@ Item {
                             model:root.dateChoices;value:root.calendarDay;onPicked:key=>root.selectDay(key)
                             Accessible.name:ui.t("选择日期")
                         }
-                        ActionButton {
-                            text:"›";quiet:true;Layout.preferredWidth:34;Accessible.name:ui.t("后一天")
+                        IconButton {
+                            label:ui.t("后一天");symbol:"chevron"
                             enabled:dayChoice.currentIndex>0
                             onClicked:root.selectDay(root.dateChoices[dayChoice.currentIndex-1].id)
                         }
@@ -249,12 +254,18 @@ Item {
                             readonly property string action:primary?(root.en?"Primary metric":"主指标"):(root.en?"Make primary":"设为主指标")
                             Layout.fillWidth:true;Layout.minimumWidth:0
                             implicitHeight:34;radius:ui.controlRadius
-                            color:primary?ui.selection:selectSeries.hovered?ui.cardHover:ui.card
-                            border.color:selectSeries.visualFocus?ui.accent:primary?ui.selectedLine:ui.controlBorder
+                            color:primary?ui.cardSelected:ui.card
+                            border.color:selectSeries.visualFocus?ui.accent:primary?ui.selectedLine:"transparent"
+                            Rectangle {
+                                anchors.fill:parent;radius:parent.radius
+                                color:selectSeries.down?ui.pressed:selectSeries.hovered?ui.hover:"transparent"
+                                Behavior on color {enabled:ui.motionAllowed;ColorAnimation {duration:110}}
+                            }
                             RowLayout {
                                 anchors.fill:parent;anchors.rightMargin:2;spacing:0
                                 AbstractButton {
                                     id:selectSeries
+                                    PressFeedback {id:chipPress;targetButton:selectSeries}
                                     objectName:"historyPrimary_"+chip.index
                                     Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumWidth:0
                                     hoverEnabled:true;focusPolicy:Qt.StrongFocus;leftPadding:11;rightPadding:4
@@ -262,7 +273,7 @@ Item {
                                     ToolTip.visible:hovered;ToolTip.delay:400;ToolTip.text:Accessible.name
                                     onClicked:if(!chip.primary)root.choose(chip.row.id)
                                     contentItem:RowLayout {
-                                        spacing:7
+                                        spacing:7;scale:chipPress.factor
                                         Rectangle {width:8;height:8;radius:4;color:chip.row.color || ui.accent}
                                         Text {
                                             Layout.fillWidth:true;Layout.minimumWidth:0;text:chip.label;textFormat:Text.PlainText
@@ -295,16 +306,14 @@ Item {
             Rectangle {
                 objectName:"historyPlotFrame";Layout.fillWidth:true
                 radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
-                implicitHeight:historyPlot.implicitHeight+(root.narrow?28:40)
+                implicitHeight:historyPlot.implicitHeight+2*root.inset
                 ColumnLayout {
-                    id:historyPlot;anchors.centerIn:parent;width:parent.width-(root.narrow?28:44);spacing:12
+                    id:historyPlot;anchors.centerIn:parent;width:parent.width-2*root.inset;spacing:root.narrow?10:12
                     RowLayout {
-                        Layout.fillWidth:true;spacing:12
-                        Rectangle {
-                            visible:root.width>=444;Layout.preferredWidth:36;Layout.preferredHeight:36;radius:10
-                            readonly property color tone:chart.colorAt(root.colorOrder[0])
-                            color:Qt.rgba(tone.r,tone.g,tone.b,ui.dark?.16:.10)
-                            Icon {anchors.centerIn:parent;width:18;height:18;name:root.selectedMetadata.icon || "sensors";ink:parent.tone}
+                        Layout.fillWidth:true;spacing:root.narrow?10:14
+                        Icon {
+                            visible:root.width>=444;Layout.preferredWidth:22;Layout.preferredHeight:22
+                            name:root.selectedMetadata.icon || "sensors";ink:root.lineColors[root.colorOrder[0]]
                         }
                         ColumnLayout {
                             Layout.fillWidth:true;Layout.minimumWidth:0;spacing:4
@@ -312,9 +321,12 @@ Item {
                             Text {objectName:"historyDeviceLabel";Layout.fillWidth:true;text:root.selectedMetadata.device_label || ui.t("本机");textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;elide:Text.ElideRight;HoverHandler {id:deviceHover}ToolTip.visible:deviceHover.hovered && truncated;ToolTip.text:text;ToolTip.delay:500}
                         }
                         ActionButton {objectName:"historyRetryButton";visible:root.failed;text:ui.t("重试");quiet:true;onClicked:root.refresh()}
-                        Text {objectName:"historyLatestValue";text:root.readable?root.number(root.result.latest):"—";color:ui.ink;font.family:ui.numberFont;font.features:({"tnum":1});font.pixelSize:root.narrow?28:36;font.weight:Font.DemiBold}
-                        Text {objectName:"historyLatestUnit";text:root.result.unit || root.selectedMetadata.unit || "";color:ui.muted;font.family:ui.fontFamily;font.pixelSize:13;Layout.alignment:Qt.AlignBottom;Layout.bottomMargin:5}
-                        Rectangle {Layout.preferredWidth:1;Layout.preferredHeight:28;color:ui.panelLine}
+                        RowLayout {
+                            spacing:5
+                            Text {objectName:"historyLatestValue";Layout.alignment:Qt.AlignBaseline;text:root.readable?root.number(root.result.latest):"—";color:ui.ink;font.family:ui.numberFont;font.features:({"tnum":1});font.pixelSize:root.narrow?28:36;font.weight:Font.DemiBold}
+                            Text {objectName:"historyLatestUnit";text:root.result.unit || root.selectedMetadata.unit || "";color:ui.muted;font.family:ui.fontFamily;font.pixelSize:14;Layout.alignment:Qt.AlignBaseline}
+                        }
+                        Rectangle {Layout.preferredWidth:1;Layout.preferredHeight:28;color:ui.line}
                         ColumnLayout {
                             Layout.minimumWidth:0;spacing:4;Layout.alignment:Qt.AlignRight
                             Text {Layout.alignment:Qt.AlignRight;text:ui.t("最近记录");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12}
@@ -337,13 +349,15 @@ Item {
                         errorText:root.failed?root.result.detail || ui.t("无法读取历史记录"):""
                         emptyText:root.options.length?ui.t("这段时间还没有记录"):ui.t("开启记录后，可在这里查看设备的变化")
                     }
-                    Rectangle {Layout.fillWidth:true;implicitHeight:1;color:ui.panelLine;visible:!root.failed && !root.loading && root.result.count>0}
+                    Rectangle {Layout.fillWidth:true;implicitHeight:1;color:ui.line;visible:!root.failed && !root.loading && root.result.count>0}
                     GridLayout {
-                        objectName:"historySummaryStats";Layout.fillWidth:true;columns:3;uniformCellWidths:true;columnSpacing:root.narrow?6:14;rowSpacing:4;visible:!root.failed && !root.loading && root.result.count>0
+                        objectName:"historySummaryStats";Layout.fillWidth:true;columns:3;uniformCellWidths:true
+                        columnSpacing:root.narrow?6:12;visible:!root.failed && !root.loading && root.result.count>0
                         Repeater {
                             model:[{label:"平均值",field:"mean"},{label:"峰值",field:"peak"},{label:"最低值",field:"minimum"}]
                             AbstractButton {
                                 id:summaryCell
+                                PressFeedback {id:statPress;targetButton:summaryCell}
                                 required property var modelData
                                 required property int index
                                 objectName:"historyStat_"+modelData.field
@@ -351,7 +365,7 @@ Item {
                                 readonly property real stamp:index?root.extremeTime(modelData.field):NaN
                                 readonly property string tip:root.en?"Locate interval":"定位所在区间"
                                 readonly property string valueText:Number.isFinite(reading)?root.number(reading)+" "+(root.result.unit || ""):"—"
-                                Layout.fillWidth:true;Layout.minimumWidth:0;implicitHeight:root.narrow?63:70
+                                Layout.fillWidth:true;Layout.minimumWidth:0;implicitHeight:root.narrow?55:60
                                 enabled:Number.isFinite(stamp);hoverEnabled:true;focusPolicy:Qt.StrongFocus
                                 Accessible.name:ui.t(modelData.label)+" "+valueText
                                 Accessible.description:enabled?tip+" · "+root.timeText(stamp):""
@@ -361,28 +375,34 @@ Item {
                                     chart.hoverTimestamp=stamp
                                 }
                                 background:Rectangle {
-                                    radius:10;color:summaryCell.hovered && summaryCell.enabled?ui.selection:ui.soft
+                                    radius:ui.controlRadius
+                                    color:summaryCell.down?ui.pressed:summaryCell.hovered && summaryCell.enabled?ui.hover:"transparent"
+                                    Behavior on color {enabled:ui.motionAllowed;ColorAnimation {duration:110}}
                                     border.color:summaryCell.visualFocus?ui.accent:"transparent"
+                                    Rectangle {
+                                        visible:summaryCell.index>0
+                                        x:root.narrow?-3:-6;y:8;width:1;height:parent.height-16;color:ui.line
+                                    }
                                 }
-                                leftPadding:root.narrow?9:16;rightPadding:leftPadding
+                                leftPadding:index===0?0:root.narrow?9:16;rightPadding:root.narrow?6:10
                                 contentItem:ColumnLayout {
-                                    spacing:4
+                                    spacing:4;scale:statPress.factor
                                     Item {Layout.fillHeight:true}
                                     RowLayout {
                                         Layout.fillWidth:true
                                         spacing:7
-                                        Rectangle {visible:!root.compareIds.length;width:7;height:7;radius:4;color:[ui.chartBlue,ui.chartViolet,ui.chartMint][summaryCell.index]}
                                         Text {Layout.fillWidth:true;Layout.minimumWidth:0;text:ui.t(summaryCell.modelData.label);color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;elide:Text.ElideRight}
-                                        Icon {visible:summaryCell.enabled;width:14;height:14;name:"time";ink:ui.accent}
+                                        Icon {visible:summaryCell.enabled;width:13;height:13;name:"time";ink:summaryCell.hovered?ui.accent:ui.secondary}
                                         Text {
                                             visible:summaryCell.enabled && summaryCell.width>=178
                                             text:summaryCell.enabled?Qt.formatTime(new Date(summaryCell.stamp*1000),"HH:mm:ss"):""
-                                            font.family:ui.numberFont;font.pixelSize:12;color:ui.accent
+                                            font.family:ui.numberFont;font.pixelSize:12;color:summaryCell.hovered?ui.accent:ui.secondary
                                         }
                                     }
                                     Text {
                                         Layout.fillWidth:true;elide:Text.ElideRight;text:summaryCell.valueText
-                                        color:ui.ink;font.family:ui.numberFont;font.pixelSize:root.narrow?16:20;font.weight:Font.DemiBold
+                                        color:ui.ink;font.family:ui.numberFont;font.features:({"tnum":1})
+                                        font.pixelSize:root.narrow?17:20;font.weight:Font.DemiBold
                                     }
                                     Item {Layout.fillHeight:true}
                                 }
@@ -394,41 +414,56 @@ Item {
                         Text {objectName:"historySampleCount";Layout.fillWidth:true;text:(Number.isInteger(root.result.count)?root.result.count:0)+" "+ui.t("个采样点")+(root.result.missing_count?" · "+root.result.missing_count+" "+ui.t("次缺失"):"");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;wrapMode:Text.WordWrap}
                         Text {visible:typeof root.result.coverage==="number" && Number.isFinite(root.result.coverage);text:ui.t("覆盖率")+" "+Math.round(Math.max(0,Math.min(1,root.result.coverage || 0))*100)+"%";color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12}
                     }
-                    Text {objectName:"historyAggregationNote";Layout.fillWidth:true;visible:chart.hasRanges && !root.failed && !root.loading;text:ui.t("折线表示区间均值，细线保留最低值与峰值。");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;wrapMode:Text.WordWrap}
+                    Text {
+                        objectName:"historyAggregationNote";Layout.fillWidth:true
+                        visible:!root.failed && !root.loading && (chart.hasRanges || !!root.result.missing_count)
+                        text:[chart.hasRanges?ui.t("折线表示区间均值，细线保留最低值与峰值。"):"",
+                              root.result.missing_count?ui.t("曲线空白处代表缺失，不会补成 0。"):""].filter(Boolean).join(" ")
+                        color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;wrapMode:Text.WordWrap
+                    }
                 }
             }
             Rectangle {
-                Layout.fillWidth:true;implicitHeight:storage.implicitHeight+32
-                radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
+                Layout.fillWidth:true;implicitHeight:storage.implicitHeight+2*root.inset
+                radius:ui.panelRadius;color:ui.card
                 ColumnLayout {
-                id:storage;width:parent.width-36;anchors.centerIn:parent;spacing:12
-                Text {objectName:"historyStorageStatus";Layout.fillWidth:true;text:root.status.detail || ui.t("记录仅保存在这台电脑上。暂停后会保留已有记录。");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;wrapMode:Text.WordWrap}
-                RowLayout {
-                    Layout.fillWidth:true;spacing:6
-                    Text {text:ui.t("分钟历史保留");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:12;Layout.rightMargin:6}
-                    Repeater {
-                        model:[1,3,7,14,30]
-                        ActionButton {
-                            required property var modelData
-                            objectName:"historyRetention_"+modelData
-                            Layout.fillWidth:true;Layout.minimumWidth:0;implicitHeight:30;leftPadding:7;rightPadding:7
-                            text:modelData+ui.t(" 天");quiet:true;checked:root.retentionDays===modelData
-                            Accessible.name:ui.t("保留 ")+modelData+ui.t(" 天")
-                            onClicked:root.controller.setHistoryRetentionDays(modelData)
-                        }
+                id:storage;width:parent.width-2*root.inset;anchors.centerIn:parent;spacing:10
+                GridLayout {
+                    Layout.fillWidth:true;columns:storage.width<444?1:2;rowSpacing:8;columnSpacing:12
+                    Text {
+                        Layout.fillWidth:true;text:root.en?"Keep history":ui.t("分钟历史保留")
+                        color:ui.ink;font.family:ui.fontFamily;font.pixelSize:14;font.weight:Font.DemiBold
+                    }
+                    OptionTabs {
+                        Layout.fillWidth:true;Layout.minimumWidth:0;Layout.maximumWidth:360
+                        options:[1,3,7,14,30].map(days=>({
+                            id:String(days),objectName:"historyRetention_"+days,
+                            label:days+(root.en?(days===1?" day":" days"):ui.t(" 天"))
+                        }))
+                        value:String(root.retentionDays)
+                        onPicked:days=>root.controller.setHistoryRetentionDays(Number(days))
                     }
                 }
-                Text {objectName:"historyRetentionNote";Layout.fillWidth:true;text:ui.t("秒级细节保留 1 小时；分钟历史默认保留 7 天。缩短保留期后，后续维护会清理更早的历史。");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;wrapMode:Text.WordWrap}
+                Text {
+                    objectName:"historyRetentionNote";Layout.fillWidth:true
+                    text:root.en?"Second-by-second readings are kept for 1 hour. Minute summaries default to 7 days. Shortening this period removes older records during maintenance.":
+                        ui.t("秒级细节保留 1 小时；分钟历史默认保留 7 天。缩短保留期后，后续维护会清理更早的历史。")
+                    color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;wrapMode:Text.WordWrap
+                }
                 RowLayout {
-                    Layout.fillWidth:true;spacing:8
-                    Icon {name:"time";ink:ui.muted;Layout.preferredWidth:14;Layout.preferredHeight:14}
-                    Text {Layout.fillWidth:true;Layout.minimumWidth:0;text:ui.t("曲线空白处代表缺失，不会补成 0。");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;wrapMode:Text.WordWrap}
-                    ActionButton {objectName:"historyClearButton";text:ui.t("清空记录");quiet:true;onClicked:root.clearArmed=true;enabled:!root.loading}
+                    Layout.fillWidth:true;spacing:12
+                    Text {
+                        objectName:"historyStorageStatus";Layout.fillWidth:true;Layout.minimumWidth:0
+                        text:root.status.detail || ui.t("记录仅保存在这台电脑上。暂停后会保留已有记录。")
+                        color:root.status.state==="unavailable"?ui.danger:ui.muted
+                        font.family:ui.fontFamily;font.pixelSize:12;wrapMode:Text.WordWrap
+                    }
+                    ActionButton {objectName:"historyClearButton";text:ui.t("清空记录");flat:true;quiet:true;onClicked:root.clearArmed=true;enabled:!root.loading}
                 }
                 Rectangle {
                     objectName:"historyClearConfirmation"
                     Layout.fillWidth:true;implicitHeight:confirmColumn.implicitHeight+24;visible:root.clearArmed
-                    color:ui.card;radius:9;border.color:ui.line
+                    color:ui.soft;radius:ui.controlRadius
                     ColumnLayout {
                         id:confirmColumn;anchors.fill:parent;anchors.margins:12;spacing:10
                         Text {Layout.fillWidth:true;text:ui.t("清空这台电脑上的全部历史记录？此操作无法撤销。");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:12;wrapMode:Text.WordWrap}

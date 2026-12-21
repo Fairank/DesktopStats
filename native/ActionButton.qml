@@ -9,6 +9,7 @@ Button {
     readonly property bool disclosure: sectionIcon.length > 0
     hoverEnabled: true
     Theme { id: ui }
+    PressFeedback { id: press; targetButton: control }
     font.family: ui.fontFamily
     font.pixelSize: ui.bodySize
     font.weight: Font.Medium
@@ -18,13 +19,14 @@ Button {
     implicitHeight: disclosure ? 42 : ui.controlHeight
     Accessible.name: text
     contentItem: Text {
-        text: control.text; font: control.font
+        text: control.text; font: control.font; scale: press.factor
         color: !control.enabled ? ui.disabledText : control.accent ? "white" : control.flat ? ui.accent : ui.ink
         horizontalAlignment: control.disclosure ? Text.AlignLeft : Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }
     Loader {
         active: control.disclosure
+        scale: press.factor
         anchors.fill: parent
         sourceComponent: Item {
             Icon {
@@ -39,11 +41,14 @@ Button {
         }
     }
     background: Item {
+        scale: press.factor
         opacity: control.enabled ? 1 : .45
         GlassSurface {
+            id: field
             anchors.fill: parent; tone: "field"; radius: ui.controlRadius
             visible: !control.flat && !control.accent && !control.checked
-            opacity: control.quiet && !control.hovered && !control.down ? .72 : 1
+            opacity: control.quiet && !control.hovered && !control.down ? .82 : 1
+            Behavior on opacity { enabled: field.visible && ui.motionAllowed; NumberAnimation { duration: 110 } }
             highlighted: control.hovered || control.down
         }
         Rectangle {
@@ -52,8 +57,10 @@ Button {
             color: control.checked ? ui.selection : control.down ? ui.pressed : ui.hover
         }
         Rectangle {
+            id: primary
             anchors.fill: parent; radius: ui.controlRadius; visible: control.accent
             color: control.down ? ui.accentPressed : control.hovered ? ui.accentHover : ui.accentFill
+            Behavior on color { enabled: primary.visible && ui.motionAllowed; ColorAnimation { duration: 105 } }
         }
         Rectangle {
             anchors.fill: parent; anchors.margins: -2; radius: ui.controlRadius + 2; color: "transparent"

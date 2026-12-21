@@ -22,6 +22,7 @@ Item {
             model: root.options
             ToolButton {
                 id: tab
+                PressFeedback { id: press; targetButton: tab }
                 required property var modelData
                 objectName: modelData.objectName || ""
                 Layout.fillWidth:true;Layout.minimumWidth:0;Layout.fillHeight:true
@@ -30,10 +31,13 @@ Item {
                 focusPolicy: Qt.StrongFocus
                 onClicked: root.picked(modelData.id)
                 Accessible.name: modelData.label; Accessible.role:Accessible.PageTab;Accessible.selected:root.value===modelData.id
-                contentItem: Text { id: caption; text: tab.modelData.label; color: root.value===tab.modelData.id ? (root.underline?ui.accent:ui.ink) : ui.muted; font.family: ui.fontFamily; font.pixelSize: root.underline?14:ui.captionSize; font.weight: root.value===tab.modelData.id ? Font.DemiBold : Font.Normal; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter;elide:Text.ElideRight }
+                contentItem: Text { id: caption; scale:press.factor; text: tab.modelData.label; color: root.value===tab.modelData.id ? (root.underline?ui.accent:ui.ink) : ui.muted; font.family: ui.fontFamily; font.pixelSize: root.underline?14:ui.captionSize; font.weight: root.value===tab.modelData.id ? Font.DemiBold : Font.Normal; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter;elide:Text.ElideRight }
                 ToolTip.visible:hovered && caption.truncated;ToolTip.text:modelData.label;ToolTip.delay:600
                 background: Rectangle {
+                    scale: press.factor
+                    Behavior on color { enabled: root.visible && ui.motionAllowed; ColorAnimation {duration:125} }
                     radius:7;color:!root.underline && root.value===tab.modelData.id?ui.segmentSelected:tab.hovered?ui.hover:"transparent"
+                    border.width:1
                     border.color:tab.visualFocus?ui.accent:"transparent"
                     Rectangle {
                         visible:root.underline && root.value===tab.modelData.id

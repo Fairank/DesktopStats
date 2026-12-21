@@ -4,28 +4,32 @@ import QtQuick.Layouts
 import QtQuick.Window
 Window {
     id: root
+    // A local QML context: previews, dialogs and controls pick up this panel's
+    // palette. Standalone widgets, the bar and their popups retain their theme.
+    readonly property string panelPresentation:stats.panelStyle || "minimal"
     readonly property var draftConfig:stats.draft
     objectName: "settingsWindow"
     component PreferenceLink: AbstractButton {
         id:link
+        PressFeedback {id:linkPress;targetButton:link}
         required property string glyph
         required property string note
         Layout.fillWidth:true;Layout.minimumWidth:0
-        implicitHeight:appearance.narrow?43:78;padding:10;hoverEnabled:true;focusPolicy:Qt.StrongFocus
+        implicitHeight:appearance.narrow?43:63;padding:10;hoverEnabled:true;focusPolicy:Qt.StrongFocus
         ToolTip.visible:hovered;ToolTip.text:note;ToolTip.delay:500
         Accessible.name:text;Accessible.description:note
         background:Rectangle {
-            radius:8;color:link.down?ui.selection:link.hovered?ui.hover:"transparent"
+            scale:linkPress.factor;radius:8;color:link.down?ui.selection:link.hovered?ui.hover:"transparent"
             border.color:link.visualFocus?ui.accent:"transparent"
         }
         contentItem:RowLayout {
-            spacing:12
+            scale:linkPress.factor;spacing:12
             Rectangle {
-                Layout.preferredWidth:appearance.narrow?24:36;Layout.preferredHeight:Layout.preferredWidth;radius:9
-                color:link.glyph==="sensors"?(ui.dark?"#1f4745":"#dcf4ed"):link.glyph==="grid"?(ui.dark?"#3b355a":"#eee9fe"):ui.selection
+                Layout.preferredWidth:appearance.narrow?18:24;Layout.preferredHeight:Layout.preferredWidth;radius:9
+                color:"transparent"
                 Icon {
                     anchors.centerIn:parent;width:appearance.narrow?15:19;height:width;name:link.glyph
-                    ink:link.glyph==="sensors"?ui.positive:link.glyph==="grid"?ui.chartViolet:ui.accent
+                    ink:link.hovered?ui.accent:ui.secondary
                 }
             }
             ColumnLayout {
@@ -128,7 +132,18 @@ Window {
     property real layoutWidth:width
     property real layoutHeight:height
     property bool resizeInProgress:false
-    function scheduleLayout(){if(!visible || !editorReady){layoutWidth=width;layoutHeight=height;resizeInProgress=false}else{resizeInProgress=true;layoutSettle.restart()}}
+    function scheduleLayout() {
+        if (!visible || !editorReady) {
+            layoutWidth=width
+            layoutHeight=height
+            resizeInProgress=false
+            return
+        }
+        resizeInProgress=true
+        // Coalesce width and height events. Finish stopping the draft inspection
+        // timer before restarting the layout timer on the same Qt animation driver.
+        Qt.callLater(layoutSettle.restart)
+    }
     onWidthChanged:scheduleLayout()
     onHeightChanged:scheduleLayout()
     onVisibleChanged:if(visible){layoutWidth=width;layoutHeight=height;resizeInProgress=false}
@@ -202,7 +217,7 @@ Window {
             x:20;y:7+settingsBody.railSpacing*.625;spacing:11
             ToolButton {
                 width:36;height:36;enabled:false;opacity:1;padding:0;focusPolicy:Qt.NoFocus
-                background:Rectangle {radius:10;color:ui.card;border.color:ui.line}
+                background:null
                 icon.source:"../assets/niangao-source.svg";icon.width:27;icon.height:27;icon.color:ui.dark?"#ffffff":"#000000"
             }
             Text {
@@ -214,23 +229,25 @@ Window {
         }
         AbstractButton {
             id:searchButton;objectName:"openQuickFind"
+            PressFeedback {id:searchPress;targetButton:searchButton}
             x:12;y:49+settingsBody.railSpacing;width:root.railWidth-24;height:30
             focusPolicy:Qt.StrongFocus;hoverEnabled:true;leftPadding:10;rightPadding:7
             onClicked:quickFind.open()
             Accessible.name:ui.t("快速查找");Accessible.description:"Ctrl+K"
             background:Rectangle {
-                color:searchButton.hovered?ui.cardHover:ui.field;radius:8
-                border.color:searchButton.visualFocus?ui.accent:ui.controlBorder
+                scale:searchPress.factor
+                color:searchButton.hovered?ui.hover:ui.glass?ui.card:ui.minimal?(ui.dark?"#232524":"#ffffff"):ui.line;radius:8
+                border.color:searchButton.visualFocus?ui.accent:ui.minimal?ui.controlBorder:"transparent"
             }
             contentItem:RowLayout {
-                spacing:8
+                spacing:10;scale:searchPress.factor
                 Icon {name:"search";ink:ui.secondary;width:15;height:15}
                 Text {
                     Layout.fillWidth:true;Layout.minimumWidth:0;text:ui.t("快速查找")
                     font.family:ui.fontFamily;font.pixelSize:12;color:ui.muted;elide:Text.ElideRight
                 }
                 Rectangle {
-                    implicitWidth:45;implicitHeight:19;radius:5;color:ui.soft
+                    implicitWidth:45;implicitHeight:19;radius:5;color:"transparent"
                     Text {anchors.centerIn:parent;text:"Ctrl+K";font.family:ui.numberFont;font.pixelSize:11;color:ui.secondary}
                 }
             }
@@ -238,12 +255,12 @@ Window {
         Item {
             id:mainNavigation;x:12;y:88+settingsBody.railSpacing;width:root.railWidth-24;height:250
             readonly property var links:[
-                {id:5,label:stats.language==="en"?"Overview":"运行概览",icon:"voltage",color:"#2871e2"},
-                {id:6,label:"Codex",icon:"sensors",color:"#253040"},
-                {id:4,label:"历史记录",icon:"time",color:"#eb7924"},
-                {id:0,label:root.railWidth<190 && !["zh-CN","zh-TW"].includes(stats.language)?"小组件":"桌面组件",icon:"grid",color:"#8653cf"},
-                {id:3,label:"顶部栏",icon:"topbar",color:"#0b9691"},
-                {id:1,label:"偏好",icon:"sliders",color:"#657288"}
+                {id:5,label:stats.language==="en"?"Overview":"运行概览",icon:"voltage"},
+                {id:6,label:"Codex",icon:"sensors"},
+                {id:4,label:"历史记录",icon:"time"},
+                {id:0,label:root.railWidth<190 && !["zh-CN","zh-TW"].includes(stats.language)?"小组件":"桌面组件",icon:"grid"},
+                {id:3,label:"顶部栏",icon:"topbar"},
+                {id:1,label:"偏好",icon:"sliders"}
             ]
             readonly property int selected:links.findIndex(link=>link.id===(root.page===2?1:root.page))
             function rowY(index){return index*39 + (index>=3?17:0)}
@@ -251,8 +268,12 @@ Window {
             Rectangle {x:12;width:parent.width-24;y:124;height:1;color:ui.line}
             Rectangle {
                 objectName:"sidebarSelectionSurface";width:parent.width;height:37;y:mainNavigation.rowY(mainNavigation.selected)
-                radius:9;color:ui.dark?"#2862bb":"#1965d6"
-                Behavior on y {NumberAnimation {duration:root.visible && stats.motionEnabled?140:0;easing.type:Easing.OutCubic}}
+                radius:9;color:ui.activeRail
+                Rectangle {
+                    x:0;width:3;height:16;radius:2;anchors.verticalCenter:parent.verticalCenter
+                    color:ui.accent;visible:!ui.minimal
+                }
+                Behavior on y {NumberAnimation {duration:root.visible && stats.motionEnabled?175:0;easing.type:Easing.OutCubic}}
             }
             Repeater {
                 model:mainNavigation.links
@@ -261,39 +282,38 @@ Window {
                     width:mainNavigation.width;y:mainNavigation.rowY(index);height:37
                     topPadding:0;bottomPadding:0;leftPadding:13;rightPadding:10;focusPolicy:Qt.StrongFocus;onClicked:root.page=modelData.id
                     readonly property bool current:mainNavigation.selected===index
+                    readonly property color ink:current?(ui.minimal?ui.ink:ui.accent):ui.muted
+                    PressFeedback {id:navPress;targetButton:nav}
                     readonly property bool pending:root.hasDraft(modelData.id)
                     readonly property string shortcut:"Ctrl+"+(index+1)
                     Shortcut {sequence:nav.shortcut;enabled:root.shortcutsAvailable;onActivated:root.page=nav.modelData.id}
                     readonly property var codexInfo:modelData.id===6 && root.visible && stats.codexService ? stats.codexService.content.ai || ({}) : ({})
                     background:Rectangle {
-                        radius:9;color:nav.hovered && !nav.current?ui.hover:"transparent"
-                        border.color:nav.visualFocus?(nav.current?"white":ui.accent):"transparent"
-                        Rectangle {
-                            width:23;height:23;radius:6;x:9;anchors.verticalCenter:parent.verticalCenter
-                            color:nav.current?"#30ffffff":nav.modelData.color
-                        }
+                        radius:9;color:nav.down?ui.pressed:nav.hovered && !nav.current?ui.hover:"transparent"
+                        border.color:nav.visualFocus?ui.accent:"transparent"
+                        Behavior on color {ColorAnimation {duration:ui.motionAllowed?105:0}}
                     }
                     contentItem:RowLayout {
-                        spacing:13
-                        Icon {visible:!nav.codexInfo.icon;name:nav.modelData.icon;Layout.preferredWidth:15;Layout.preferredHeight:15;ink:"white"}
+                        spacing:12;scale:navPress.factor
+                        Icon {visible:!nav.codexInfo.icon;name:nav.modelData.icon;Layout.preferredWidth:17;Layout.preferredHeight:17;ink:nav.ink}
                         ToolButton {
-                            visible:!!nav.codexInfo.icon;Layout.preferredWidth:15;Layout.preferredHeight:15
+                            visible:!!nav.codexInfo.icon;Layout.preferredWidth:17;Layout.preferredHeight:17
                             background:null;padding:0;enabled:false;opacity:1;focusPolicy:Qt.NoFocus
-                            icon.source:nav.codexInfo.icon || "";icon.width:15;icon.height:15;icon.color:"white"
+                            icon.source:nav.codexInfo.icon || "";icon.width:17;icon.height:17;icon.color:nav.ink
                         }
                         Text {
                             Layout.fillWidth:true;Layout.minimumWidth:0;text:ui.t(nav.modelData.label)
-                            color:nav.current?"white":ui.ink;font.family:ui.fontFamily;font.pixelSize:14
+                            color:nav.current?nav.ink:ui.ink;font.family:ui.fontFamily;font.pixelSize:14
                             font.weight:nav.current?Font.DemiBold:Font.Normal;elide:Text.ElideRight
                         }
                         Rectangle {
                             objectName:"navPending_"+nav.modelData.id
                             visible:nav.pending;implicitWidth:8;implicitHeight:8;radius:4
-                            color:nav.current?"#ffe1a2":ui.dark?"#ffbc61":"#bf6a0e"
+                            color:ui.dark?"#ffbc61":"#bf6a0e"
                         }
                         Rectangle {
                             visible:!nav.current && (nav.codexInfo.total || 0)>0
-                            implicitWidth:Math.max(20,count.implicitWidth+10);implicitHeight:18;radius:9;color:ui.card
+                            implicitWidth:Math.max(20,count.implicitWidth+10);implicitHeight:18;radius:9;color:"transparent"
                             Text {id:count;anchors.centerIn:parent;text:nav.codexInfo.total || 0;font.family:ui.numberFont;font.weight:Font.DemiBold;font.pixelSize:11;color:ui.secondary}
                         }
                     }
@@ -388,82 +408,41 @@ Window {
                 ColumnLayout {
                     id:appearance;objectName:"appearanceContentColumn"
                     readonly property bool narrow:appearanceScroll.availableWidth<840
-                    width:Math.min(1000,appearanceScroll.availableWidth-(narrow?40:80))
-                    x:Math.round((appearanceScroll.availableWidth-width)/2);y:narrow?18:24;spacing:narrow?12:16
-                    Text {text:ui.t("偏好");font.family:ui.fontFamily;font.pixelSize:ui.pageTitle;font.weight:Font.DemiBold;color:ui.ink}
+                    readonly property real boxHeight:Math.max(general.implicitHeight,tools.implicitHeight)+16
+                    width:Math.min(1000,appearanceScroll.availableWidth-(appearanceScroll.availableWidth<730?40:80))
+                    x:Math.round((appearanceScroll.availableWidth-width)/2);y:appearanceScroll.availableWidth<730?18:24;spacing:narrow?10:18
+                    Text {Layout.preferredHeight:appearance.narrow?32:36;verticalAlignment:Text.AlignVCenter;text:ui.t("偏好");font.family:ui.fontFamily;font.pixelSize:ui.pageTitle;font.weight:Font.DemiBold;color:ui.ink}
+                    PanelStylePicker {
+                        Layout.fillWidth:true
+                        compact:appearance.narrow
+                        value:root.panelPresentation
+                        onPicked:style=>stats.change("panel_style",style)
+                    }
                     GridLayout {
-                        Layout.fillWidth:true;columns:appearance.narrow?1:2;uniformCellWidths:true;columnSpacing:22;rowSpacing:12
+                        Layout.fillWidth:true;columns:appearance.narrow?1:2;uniformCellWidths:true;columnSpacing:16;rowSpacing:12
                         ColumnLayout {
                             Layout.fillWidth:true;Layout.minimumWidth:0;Layout.alignment:Qt.AlignTop;spacing:12
-                            Text {visible:!appearance.narrow;text:ui.t("外观模式");font.family:ui.fontFamily;font.pixelSize:15;font.weight:Font.DemiBold;color:ui.ink}
-                            RowLayout {
-                                visible:!appearance.narrow;Layout.fillWidth:true;spacing:14
-                                Repeater {
-                                    model:["light","dark"]
-                                    AbstractButton {
-                                        id:scheme;required property string modelData
-                                        readonly property bool night:modelData==="dark"
-                                        readonly property bool chosen:root.draftConfig.theme===modelData
-                                        objectName:"scheme_"+modelData
-                                        Layout.fillWidth:true;Layout.preferredWidth:1;implicitHeight:146
-                                        focusPolicy:Qt.StrongFocus;hoverEnabled:true;padding:7
-                                        text:ui.t(night?"深色":"浅色");Accessible.name:text;Accessible.checked:chosen
-                                        onClicked:stats.change("theme",modelData)
-                                        background:Rectangle {
-                                            radius:14;color:ui.card
-                                            border.width:scheme.chosen || scheme.visualFocus?2:1
-                                            border.color:scheme.chosen || scheme.visualFocus?ui.accent:scheme.hovered?ui.selectedLine:ui.panelLine
-                                        }
-                                        contentItem:Item {
-                                            DesktopBackdrop {width:parent.width;height:99;night:scheme.night;corner:9}
-                                            Rectangle {
-                                                width:parent.width*.68;height:66;x:(parent.width-width)/2;y:17;radius:7
-                                                color:scheme.night?"#232833":"#ffffff";border.color:"#24000000"
-                                                Rectangle {x:1;y:1;height:parent.height-2;width:parent.width*.31;color:scheme.night?"#393f50":"#e5eaf3";radius:6}
-                                                Rectangle {x:6;y:18;height:9;width:parent.width*.31-10;color:"#337be5";radius:3}
-                                                Repeater {
-                                                    model:3
-                                                    Rectangle {
-                                                        required property int index
-                                                        x:parent.width*.38;y:10+index*17;height:12;width:parent.width*.54;radius:3
-                                                        color:scheme.night?"#3d4759":"#e8ecf5"
-                                                    }
-                                                }
-                                            }
-                                            Row {
-                                                spacing:7;anchors.horizontalCenter:parent.horizontalCenter;y:107
-                                                Rectangle {
-                                                    anchors.verticalCenter:parent.verticalCenter;width:15;height:15;radius:8
-                                                    color:scheme.chosen?ui.accentFill:"transparent";border.color:scheme.chosen?ui.accentFill:ui.muted
-                                                    Icon {anchors.centerIn:parent;visible:scheme.chosen;name:"check";ink:"white";width:11;height:11}
-                                                }
-                                                Text {text:scheme.text;font.family:ui.fontFamily;font.pixelSize:13;color:ui.ink}
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            Text {visible:!appearance.narrow;Layout.topMargin:8;text:ui.t("通用设置");font.family:ui.fontFamily;font.pixelSize:15;font.weight:Font.DemiBold;color:ui.ink}
+                            Text {visible:!appearance.narrow;text:ui.t("通用设置");font.family:ui.fontFamily;font.pixelSize:15;font.weight:Font.DemiBold;color:ui.ink}
                             Rectangle {
-                                Layout.fillWidth:true;implicitHeight:general.implicitHeight+12
+                                Layout.fillWidth:true;implicitHeight:appearance.narrow?general.implicitHeight+12:appearance.boxHeight
                                 radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
                                 ColumnLayout {
-                                    id:general;width:parent.width-40;anchors.centerIn:parent;spacing:0
-                                    readonly property int rowHeight:appearance.narrow?50:56
+                                    id:general;width:parent.width-40;x:20;y:appearance.narrow?6:8;spacing:0
+                                    readonly property int rowHeight:appearance.narrow?44:64
                                     SettingRow {
                                         Layout.fillWidth:true;Layout.minimumHeight:general.rowHeight;separator:true;label:ui.t("显示语言")
                                         Choice {objectName:"languageChoice";width:200;model:stats.catalog.languages;value:root.draftConfig.language;onPicked:selected=>stats.change("language",selected)}
                                     }
                                     SettingRow {
-                                        Layout.fillWidth:true;visible:appearance.narrow;Layout.minimumHeight:general.rowHeight;separator:true;label:ui.t("外观模式")
-                                        OptionTabs {options:[{id:"light",label:ui.t("浅色")},{id:"dark",label:ui.t("深色")}];value:root.draftConfig.theme;onPicked:selected=>stats.change("theme",selected)}
+                                        Layout.fillWidth:true;Layout.minimumHeight:general.rowHeight;separator:true;label:ui.t(ui.studio?"桌面组件 · 顶部栏":"外观模式")
+                                        OptionTabs {width:200;options:[{id:"light",label:ui.t("浅色"),objectName:"scheme_light"},{id:"dark",label:ui.t("深色"),objectName:"scheme_dark"}];value:root.draftConfig.theme;onPicked:selected=>stats.change("theme",selected)}
                                     }
                                     SettingRow {
                                         Layout.fillWidth:true;Layout.minimumHeight:general.rowHeight;separator:true;label:ui.t("登录时自动启动")
                                         Toggle {objectName:"autostartToggle";checked:root.draftConfig.autostart;Accessible.name:ui.t("登录时自动启动");onToggled:stats.change("autostart",checked)}
                                     }
                                     SettingRow {
-                                        Layout.fillWidth:true;Layout.minimumHeight:general.rowHeight+4
+                                        Layout.fillWidth:true;Layout.minimumHeight:general.rowHeight+(appearance.narrow?4:0)
                                         label:ui.t("采样间隔");note:ui.t("范围：0.01–5 秒")
                                         SamplingControl {
                                             id:frequency
@@ -480,10 +459,10 @@ Window {
                             Layout.fillWidth:true;Layout.alignment:Qt.AlignTop;Layout.minimumWidth:0;spacing:12
                             Text {visible:!appearance.narrow;text:ui.t("工具与数据");font.family:ui.fontFamily;font.pixelSize:15;font.weight:Font.DemiBold;color:ui.ink}
                             Rectangle {
-                                Layout.fillWidth:true;implicitHeight:tools.implicitHeight+16
+                                Layout.fillWidth:true;implicitHeight:appearance.narrow?tools.implicitHeight+16:appearance.boxHeight
                                 radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
                                 ColumnLayout {
-                                    id:tools;anchors.centerIn:parent;width:parent.width-20;spacing:0
+                                    id:tools;x:10;y:8;width:parent.width-20;spacing:0
                                     component Divider:Rectangle {
                                         Layout.fillWidth:true;Layout.leftMargin:10;Layout.rightMargin:10;implicitHeight:1;color:ui.line
                                     }
@@ -504,7 +483,7 @@ Window {
                                     }
                                     Divider {}
                                     GridLayout {
-                                        id:settingsFiles;readonly property real widthAvailable:tools.width-20;Layout.fillWidth:true;Layout.leftMargin:10;Layout.rightMargin:10;Layout.topMargin:appearance.narrow?10:18;Layout.bottomMargin:appearance.narrow?6:12;columns:widthAvailable<430 || stats.language!=="zh-CN"?3:4;columnSpacing:8;rowSpacing:12
+                                        id:settingsFiles;readonly property real widthAvailable:tools.width-20;Layout.fillWidth:true;Layout.leftMargin:10;Layout.rightMargin:10;Layout.topMargin:appearance.narrow?10:15;Layout.bottomMargin:appearance.narrow?6:15;columns:widthAvailable<430 || stats.language!=="zh-CN"?3:4;columnSpacing:8;rowSpacing:12
                                         Text {
                                             Layout.fillWidth:true;Layout.columnSpan:settingsFiles.columns===3?3:1
                                             text:ui.t("设置文件");font.family:ui.fontFamily;font.pixelSize:ui.bodySize;color:ui.ink
@@ -519,7 +498,7 @@ Window {
                     }
                 }
             }
-            Item {id:topBarHeaderHost;objectName:"topBarHeaderHost";x:Math.round((parent.width-width)/2);y:parent.width<730?18:22;width:Math.min(1000,parent.width-(parent.width<730?40:80));height:topBarEditor.headerHeight;visible:root.page===3;z:30}
+            Item {id:topBarHeaderHost;objectName:"topBarHeaderHost";x:Math.round((parent.width-width)/2);y:parent.width<730?18:24;width:Math.min(1000,parent.width-(parent.width<730?40:80));height:topBarEditor.headerHeight;visible:root.page===3;z:30}
             ScrollView {id:topBarScroll;objectName:"topBarSettingsScroll";anchors.fill:parent;anchors.margins:parent.width<730?20:40;anchors.topMargin:topBarHeaderHost.y+topBarHeaderHost.height+4;anchors.bottomMargin:0;visible:root.page===3;contentWidth:availableWidth;clip:true;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
                 TopBarSettings {id:topBarEditor;width:Math.min(1000,topBarScroll.availableWidth);x:(topBarScroll.availableWidth-width)/2;active:root.visible && root.page===3;viewportY:topBarScroll.contentItem?topBarScroll.contentItem.contentY:0;scrollHost:topBarScroll.contentItem;headerHost:topBarHeaderHost
                     onRevealInspector:item=>{const flick=topBarScroll.contentItem;if(item && flick){const top=item.mapToItem(topBarEditor,0,0).y;const bottom=top+item.height;let target=flick.contentY;if(item.height>flick.height-16 || top<target+8)target=top-8;else if(bottom>target+flick.height-8)target=bottom-flick.height+8;flick.contentY=Math.max(0,Math.min(Math.max(0,flick.contentHeight-flick.height),target))}}
@@ -527,9 +506,9 @@ Window {
             }
             ColumnLayout {
                 id:sensorPage;visible:root.page===2;width:Math.min(1000,parent.width-(parent.width<730?40:80))
-                height:parent.height-2*y;x:Math.round((parent.width-width)/2);y:parent.width<730?18:26;spacing:16
+                height:parent.height-2*y;x:Math.round((parent.width-width)/2);y:parent.width<730?18:24;spacing:parent.width<730?14:18
                 RowLayout {
-                    Layout.fillWidth:true;spacing:10
+                    Layout.fillWidth:true;Layout.preferredHeight:36;spacing:10
                     IconButton {
                         objectName:"sensorBackButton";symbol:"chevron"
                         label:ui.t(mainNavigation.links.find(row=>row.id===root.sensorOrigin).label)+"   Alt+←"
@@ -561,7 +540,7 @@ Window {
         }
         Rectangle {
             visible:!root.hideFooter;x:root.railWidth;y:parent.height-root.actionSpace;width:parent.width-x;height:root.actionSpace
-            color:ui.dark?"#55232933":"#55ffffff"
+            color:ui.minimal||ui.studio?"transparent":ui.dark?"#55232933":"#55ffffff"
             Rectangle {width:parent.width;height:1;color:ui.line}
         }
         RowLayout {visible:!root.hideFooter;x:root.railWidth+(parent.width-root.railWidth-width)/2;y:parent.height-48;width:Math.min(1000,parent.width-root.railWidth-(parent.width-root.railWidth<730?40:80));height:36;spacing:12
@@ -569,10 +548,10 @@ Window {
                 visible:root.page!==5 && root.page!==6;width:7;height:7;radius:4
                 color:stats.commitError?ui.danger:root.currentDirty?"#d2831e":ui.positive
             }
-            Text {objectName:"saveStateText";Layout.fillWidth:true;text:root.page===6?(stats.language==="en"?"Local activity · No chat content":"本机任务状态 · 不读取对话正文"):root.page===5?(stats.language==="en"?"Live · Uses existing samples":"概览沿用当前采样频率"):stats.commitError || (root.page===4?ui.t("历史记录与布局设置独立保存"):root.currentDirty?ui.t("设置尚未应用"):ui.t("设置已同步"));font.family:ui.fontFamily;font.pixelSize:ui.captionSize;color:stats.commitError?ui.ink:ui.muted;elide:Text.ElideRight;ToolTip.visible:saveHover.containsMouse && !!stats.commitError;ToolTip.text:stats.commitError;MouseArea {id:saveHover;anchors.fill:parent;hoverEnabled:true;acceptedButtons:Qt.NoButton}}
+            Text {objectName:"saveStateText";Layout.fillWidth:true;text:root.page===6?(stats.language==="en"?"Local activity · No chat content":"本机任务状态 · 不读取对话正文"):root.page===5?(dashboard.item && dashboard.item.inspecting?(stats.language==="en"?"Esc to resume":"按 Esc 返回实时"):(stats.language==="en"?"Hover to inspect · Click for history":"悬停查看同一时刻 · 点击读数查看历史")):stats.commitError || (root.page===4?ui.t("历史记录与布局设置独立保存"):root.currentDirty?ui.t("设置尚未应用"):ui.t("设置已同步"));font.family:ui.fontFamily;font.pixelSize:ui.captionSize;color:stats.commitError?ui.ink:ui.muted;elide:Text.ElideRight;ToolTip.visible:saveHover.containsMouse && !!stats.commitError;ToolTip.text:stats.commitError;MouseArea {id:saveHover;anchors.fill:parent;hoverEnabled:true;acceptedButtons:Qt.NoButton}}
             ActionButton {objectName:root.railShortcuts?"":"codexBackToOverview";visible:root.page===6;text:stats.language==="en"?"Overview":"运行概览";quiet:true;onClicked:root.page=5}
-            ActionButton {objectName:root.railShortcuts?"":"overviewSensors";visible:root.page===5;text:ui.t("传感器与来源")+"  ›";quiet:true;onClicked:root.showSensors()}
-            ActionButton {objectName:root.railShortcuts?"":"overviewBar";visible:root.page===5 || root.page===6;text:ui.t("栏设置")+"  ›";quiet:true;onClicked:root.showBarOptions()}
+            ActionButton {objectName:root.railShortcuts?"":"overviewSensors";visible:root.page===5;text:ui.t("传感器与来源");flat:true;quiet:true;onClicked:root.showSensors()}
+            ActionButton {objectName:root.railShortcuts?"":"overviewBar";visible:root.page===5 || root.page===6;text:ui.t("栏设置");flat:true;quiet:true;onClicked:root.showBarOptions()}
             ActionButton {objectName:"revertButton";flat:true;visible:root.page!==4 && root.page!==5 && root.page!==6;text:ui.t(stats.replacementPending?"取消全部预览":"恢复");quiet:true;enabled:root.currentDirty;onClicked:root.discardChanges();ToolTip.visible:hovered;ToolTip.text:ui.t("恢复已应用")}
             ActionButton {objectName:"applyButton";leftPadding:21;rightPadding:21;visible:root.page!==4 && root.page!==5 && root.page!==6;text:ui.t(stats.replacementPending?"应用全部设置":root.page===3?"应用顶部栏":root.currentScope==="preferences"?"应用偏好":"应用到桌面");accent:true;onClicked:root.applySettings()}
         }
@@ -589,6 +568,7 @@ Window {
             rows.push({title:ui.t("传感器与来源"),glyph:"sensors",page:2,keywords:"sensors 硬件 诊断"})
             rows.push({title:ui.t("场景方案"),glyph:"grid",scene:true,keywords:"scenes 布局"})
             if(!root.atWidgetLimit)rows.push({title:ui.t("添加小组件"),glyph:"plus",gallery:true,shortcut:"Ctrl+N"})
+            rows.push({title:ui.t("面板风格"),note:ui.t("偏好"),glyph:"sliders",page:1,keywords:"theme style 主题 风格 极简 玻璃 深色"})
             rows.push({title:ui.t("栏设置"),note:ui.t("顶部栏"),glyph:"sliders",bar:"options",keywords:"顶栏 屏幕 动效"})
             rows.push({title:ui.t("外观"),note:ui.t("顶部栏"),glyph:"topbar",bar:"style",keywords:"顶栏 透明度"})
             if(widgetEditorLoader.item){

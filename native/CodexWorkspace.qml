@@ -19,7 +19,8 @@ ScrollView {
     readonly property var jobs:account.jobs || []
     readonly property var job:jobs.find(entry=>entry.key===selectedTask) || jobs[0] || ({})
     readonly property var trend:account.trend || ({})
-    readonly property bool narrow:availableWidth<790
+    readonly property bool narrow:availableWidth<730
+    readonly property int inset:narrow?14:20
     property string notice:""
     readonly property int profileCount:profiles.length
     function tr(zh,english){return en?english:zh}
@@ -39,7 +40,7 @@ ScrollView {
     Component.onCompleted:stats.setCodexPanelActive(reading)
     Component.onDestruction:if(stats)stats.setCodexPanelActive(false)
     onAccountIndexChanged:{selectedTask="";notice=""}
-    contentWidth:availableWidth;contentHeight:body.implicitHeight+48
+    contentWidth:availableWidth;contentHeight:body.y+body.implicitHeight+24
     clip:true;ScrollBar.horizontal.policy:ScrollBar.AlwaysOff
     Theme {id:ui}
     Timer {id:noticeTimer;interval:2500;onTriggered:root.notice=""}
@@ -49,52 +50,62 @@ ScrollView {
         verticalAlignment:Text.AlignVCenter;textFormat:Text.PlainText
         elide:Text.ElideRight;maximumLineCount:1
     }
+    component Section: Rectangle {
+        Layout.fillWidth:true
+        radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
+    }
     component Meter: ColumnLayout {
+        id:meter
         property string label:""
         property int remaining:-1
         property string resetAt:""
         property bool stale:false
-        spacing:5
+        spacing:6
         RowLayout {
             Layout.fillWidth:true;spacing:6
-            Caption {text:parent.parent.label}
-            Caption {color:ui.ink;font.family:ui.numberFont;font.pixelSize:18;font.weight:Font.DemiBold;text:parent.parent.remaining<0?"—":parent.parent.remaining+"%"}
+            Caption {text:meter.label}
             Caption {
-                Layout.fillWidth:true;horizontalAlignment:Text.AlignRight;font.pixelSize:11
-                text:parent.parent.stale?root.tr("上次读数","Last known"):
-                    parent.parent.resetAt && parent.parent.resetAt!=="—"?root.tr("重置 ","Reset ")+parent.parent.resetAt:""
+                color:ui.ink;font.family:ui.numberFont;font.pixelSize:accountGrid.slim?17:19
+                font.features:({"tnum":1});font.weight:Font.DemiBold
+                text:meter.remaining<0?"—":meter.remaining+"%"
+            }
+            Caption {
+                Layout.fillWidth:true;Layout.minimumWidth:0;horizontalAlignment:Text.AlignRight;font.pixelSize:accountGrid.slim?11:12
+                text:meter.stale?root.tr("上次读数","Last known"):
+                    meter.resetAt && meter.resetAt!=="—"?root.tr("重置 ","Reset ")+meter.resetAt:""
+                HoverHandler {id:resetHover}
+                ToolTip.visible:truncated && resetHover.hovered;ToolTip.text:text;ToolTip.delay:450
             }
         }
         Rectangle {
-            Layout.fillWidth:true;implicitHeight:6;radius:3;color:ui.line
-            Rectangle {height:parent.height;radius:3;color:parent.parent.stale?ui.muted:ui.accent
-                width:parent.width*Math.max(0,Math.min(100,parent.parent.remaining))/100}
+            Layout.fillWidth:true;implicitHeight:5;radius:3;color:ui.line
+            Rectangle {height:parent.height;radius:3;color:meter.stale?ui.muted:ui.accent
+                width:parent.width*Math.max(0,Math.min(100,meter.remaining))/100}
         }
     }
 
     ColumnLayout {
         id:body
-        width:Math.min(1000,root.availableWidth-(root.narrow?38:56))
-        x:Math.round((root.availableWidth-width)/2);y:root.narrow?18:26;spacing:14
+        width:Math.min(1000,root.availableWidth-(root.narrow?40:80))
+        x:Math.round((root.availableWidth-width)/2);y:root.narrow?18:24;spacing:root.narrow?14:18
         RowLayout {
-            Layout.fillWidth:true;spacing:10
-            ColumnLayout {
-                Layout.fillWidth:true;spacing:2
-                Caption {text:"Codex";font.pixelSize:ui.pageTitle;font.weight:Font.DemiBold;color:ui.ink}
-                Caption {Layout.fillWidth:true
-                    text:root.profiles.length?root.profiles.length+root.tr(" 个账号  ·  "," accounts  ·  ")+(root.info.total || 0)+root.tr(" 个任务运行中"," active tasks"):
-                        root.tr("本机账号、任务和额度","Local profiles, tasks and limits")}
+            Layout.fillWidth:true;Layout.preferredHeight:36;spacing:10
+            Caption {text:"Codex";font.pixelSize:ui.pageTitle;font.weight:Font.DemiBold;color:ui.ink}
+            Caption {
+                Layout.fillWidth:true;Layout.minimumWidth:0;Layout.leftMargin:6
+                text:root.profiles.length?root.profiles.length+root.tr(" 个账号  ·  ",root.profiles.length===1?" account  ·  ":" accounts  ·  ")
+                    +(root.info.total || 0)+root.tr(" 个任务运行中",root.info.total===1?" active task":" active tasks"):
+                    root.tr("本机账号、任务和额度","Local profiles, tasks and limits")
             }
             ActionButton {
                 objectName:"workspaceQuotaRefresh";visible:root.reading && root.info.enabled===true
                 text:root.info.checking?root.tr("查询中…","Checking…"):root.tr("刷新额度","Refresh limits")
-                quiet:true;enabled:!root.info.checking
+                quiet:true;flat:true;enabled:!root.info.checking
                 onClicked:if(!root.service.refresh())root.tell(root.tr("请稍后再刷新","Try again shortly"))
             }
         }
-        Rectangle {
-            Layout.fillWidth:true;visible:!root.profiles.length
-            radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine;implicitHeight:emptyBody.implicitHeight+56
+        Section {
+            visible:!root.profiles.length;implicitHeight:emptyBody.implicitHeight+56
             ColumnLayout {
                 id:emptyBody;anchors.centerIn:parent;width:parent.width-52;spacing:12
                 Caption {Layout.fillWidth:true;color:ui.ink;font.pixelSize:16;font.weight:Font.DemiBold
@@ -109,48 +120,57 @@ ScrollView {
         }
 
         GridLayout {
-            id:accountGrid;Layout.fillWidth:true;columns:body.width<470?1:2;columnSpacing:12;rowSpacing:10
+            id:accountGrid;Layout.fillWidth:true;columns:body.width<456?1:2;columnSpacing:root.narrow?10:14;rowSpacing:10
             readonly property bool slim:body.width<680 && columns===2 && root.profiles.length>1
             visible:root.profiles.length>0
             Repeater {
                 model:root.profiles.length
                 AbstractButton {
                     id:tile
+                    PressFeedback {id:tilePress;targetButton:tile}
                     required property int index
                     readonly property var profile:root.profiles[index] || ({})
                     readonly property bool current:index===root.accountIndex
                     objectName:"codexProfile_"+index
                     Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0
                     Layout.columnSpan:root.profiles.length===1?accountGrid.columns:1
-                    Layout.preferredHeight:accountBody.implicitHeight+30;Layout.fillHeight:true;Layout.alignment:Qt.AlignTop
+                    Layout.preferredHeight:accountBody.implicitHeight+(accountGrid.slim?26:36);Layout.fillHeight:true;Layout.alignment:Qt.AlignTop
                     Accessible.name:[profile.identity || profile.alias || "Codex",profile.status].join(" ")
                     Accessible.selected:current
                     ToolTip.visible:hovered && (accountGrid.slim || identityText.truncated);ToolTip.delay:500
                     ToolTip.text:Accessible.name+"  ·  "+root.tr("额度更新于 ","Checked ")+(profile.checked || "—")
                     focusPolicy:Qt.StrongFocus;hoverEnabled:true;padding:0
-                    background:Rectangle {radius:ui.panelRadius;color:tile.hovered?ui.cardHover:ui.card
-                        border.width:tile.visualFocus?2:1;border.color:tile.current || tile.visualFocus?ui.accent:ui.panelLine}
+                    background:Rectangle {
+                        scale:tilePress.factor;radius:ui.panelRadius;color:tile.current?ui.cardSelected:ui.card
+                        Behavior on color {enabled:ui.motionAllowed;ColorAnimation {duration:135}}
+                        border.width:tile.visualFocus?2:1
+                        border.color:tile.visualFocus?ui.accent:tile.current?ui.selectedLine:ui.panelLine
+                        Rectangle {
+                            anchors.fill:parent;radius:parent.radius
+                            color:tile.down?ui.pressed:tile.hovered?ui.hover:"transparent"
+                            Behavior on color {enabled:ui.motionAllowed;ColorAnimation {duration:110}}
+                        }
+                    }
                     onClicked:root.selected=index
                     contentItem:Item {
+                        scale:tilePress.factor
                         ColumnLayout {
                             id:accountBody
-                            anchors.horizontalCenter:parent.horizontalCenter;y:15;width:parent.width-(accountGrid.slim?22:36);spacing:8
+                            anchors.horizontalCenter:parent.horizontalCenter;y:accountGrid.slim?13:18
+                            width:parent.width-(accountGrid.slim?24:2*root.inset);spacing:accountGrid.slim?7:9
                             RowLayout {
                                 Layout.fillWidth:true;spacing:8
-                                Rectangle {width:8;height:8;radius:4;color:root.tone(tile.profile.phase)}
                                 Caption {id:identityText;Layout.fillWidth:true;Layout.minimumWidth:0;font.weight:Font.DemiBold;font.pixelSize:accountGrid.slim?12:14;color:ui.ink;elide:Text.ElideMiddle
                                     text:tile.profile.identity || tile.profile.alias || "—"}
                                 Caption {text:tile.profile.plan || "";font.family:ui.numberFont;font.weight:Font.DemiBold;color:ui.secondary;font.pixelSize:12}
-                                Rectangle {
-                                    visible:tile.current;implicitHeight:18;implicitWidth:18;radius:9;color:ui.accentFill
-                                    Icon {anchors.centerIn:parent;width:13;height:13;ink:"white";name:"check"}
-                                }
+                                Icon {visible:tile.current;implicitWidth:16;implicitHeight:16;ink:ui.accent;name:"check"}
                             }
                             RowLayout {
-                                Layout.fillWidth:true
-                                Caption {Layout.fillWidth:true;Layout.minimumWidth:0;color:root.tone(tile.profile.phase)
+                                Layout.fillWidth:true;spacing:7
+                                Rectangle {width:6;height:6;radius:3;color:root.tone(tile.profile.phase)}
+                                Caption {Layout.fillWidth:true;Layout.minimumWidth:0
                                     text:[tile.profile.status,tile.profile.model].filter(v=>!!v).join("  ·  ")}
-                                Caption {font.pixelSize:11;text:tile.profile.checked && tile.profile.checked!=="—"?(accountGrid.slim?"":root.tr("额度更新于 ","Checked "))+tile.profile.checked:""}
+                                Caption {font.pixelSize:accountGrid.slim?11:12;text:tile.profile.checked && tile.profile.checked!=="—"?(accountGrid.slim?"":root.tr("额度更新于 ","Checked "))+tile.profile.checked:""}
                             }
                             Meter {Layout.fillWidth:true;label:root.tr("本周剩余","Week left")
                                 remaining:tile.profile.weekly ?? -1;resetAt:tile.profile.weeklyReset || "";stale:!!tile.profile.stale}
@@ -161,40 +181,46 @@ ScrollView {
                 }
             }
         }
-        Rectangle {
-            Layout.fillWidth:true;visible:root.profiles.length>0;radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
-            implicitHeight:jobBody.implicitHeight+30
+        Section {
+            visible:root.profiles.length>0
+            implicitHeight:jobBody.implicitHeight+2*root.inset
             ColumnLayout {
-                id:jobBody;anchors.centerIn:parent;width:parent.width-36;spacing:root.narrow?10:13
+                id:jobBody;anchors.centerIn:parent;width:parent.width-2*root.inset;spacing:root.narrow?12:16
                 RowLayout {
-                    Layout.fillWidth:true
-                    Caption {Layout.fillWidth:true;color:ui.ink;font.pixelSize:16;font.weight:Font.DemiBold
-                        text:root.tr("任务详情","Task details")+"  ·  "+(root.account.alias || "—")}
+                    Layout.fillWidth:true;spacing:10
+                    Caption {color:ui.ink;font.pixelSize:16;font.weight:Font.DemiBold;text:root.tr("任务详情","Task details")}
+                    Caption {
+                        Layout.fillWidth:true;Layout.minimumWidth:0;text:root.account.alias || "—"
+                        HoverHandler {id:aliasHover}
+                        ToolTip.visible:truncated && aliasHover.hovered;ToolTip.text:text;ToolTip.delay:450
+                    }
                     Choice {
-                        objectName:"workspaceTaskChoice";visible:root.jobs.length>1;Layout.preferredWidth:Math.min(325,jobBody.width*.6)
+                        objectName:"workspaceTaskChoice";visible:root.jobs.length>1;Layout.preferredWidth:Math.min(300,jobBody.width*.55)
+                        Accessible.name:root.tr("切换任务","Switch task")
                         model:root.jobs.map((entry,n)=>({id:entry.key,label:[n+1,entry.client,entry.model,entry.lastTime].filter(v=>!!v).join("  ·  ")}))
                         value:root.job.key || "";onPicked:key=>root.selectedTask=key
                     }
                 }
-                Rectangle {
+                Item {
                     objectName:"jobActivityBand"
-                    Layout.fillWidth:true;radius:10;color:ui.soft
-                    implicitHeight:statusGroup.implicitHeight+22
+                    Layout.fillWidth:true;implicitHeight:activityRow.implicitHeight
                     RowLayout {
-                        anchors.fill:parent;anchors.leftMargin:14;anchors.rightMargin:14;spacing:12
+                        id:activityRow;anchors.fill:parent;spacing:12
                         ColumnLayout {
-                            id:statusGroup;Layout.fillWidth:true;spacing:4
+                            Layout.fillWidth:true;Layout.minimumWidth:0;spacing:6
                             RowLayout {
                                 Layout.fillWidth:true;spacing:8
-                                Rectangle {width:8;height:8;radius:4;color:root.tone(root.job.phase || root.account.phase)}
+                                Rectangle {width:7;height:7;radius:4;color:root.tone(root.job.phase || root.account.phase)}
                                 Caption {
                                     objectName:"workspaceJobStatus";font.pixelSize:15;font.weight:Font.DemiBold
-                                    color:root.tone(root.job.phase || root.account.phase)
+                                    color:ui.ink
                                     text:root.job.status || root.account.status || root.tr("暂无任务","No task")
                                 }
                                 Caption {
                                     Layout.fillWidth:true;Layout.minimumWidth:0
                                     text:[root.job.client,root.job.model,root.job.effort,root.job.version?"v"+root.job.version:""].filter(v=>!!v).join("  ·  ")
+                                    HoverHandler {id:modelHover}
+                                    ToolTip.visible:truncated && modelHover.hovered;ToolTip.text:text;ToolTip.delay:400
                                 }
                             }
                             Caption {
@@ -202,19 +228,21 @@ ScrollView {
                                 text:!root.jobs.length?root.tr("暂无会话活动","No recent session activity"):
                                     root.tr("最近活动  ","Last event  ")+[root.job.lastEvent,root.job.lastTime,
                                     root.job.age && root.job.age!=="—"?root.job.age+root.tr(" 前"," ago"):""].filter(v=>!!v).join("  ·  ")
+                                HoverHandler {id:eventHover}
+                                ToolTip.visible:truncated && eventHover.hovered;ToolTip.text:text;ToolTip.delay:400
                             }
                         }
                         ColumnLayout {
                             visible:root.jobs.length>0;spacing:0
                             Caption {Layout.alignment:Qt.AlignRight;text:root.job.running?root.tr("已运行","Elapsed"):root.tr("耗时","Duration")}
                             Caption {Layout.alignment:Qt.AlignRight;text:root.job.elapsed || "—";color:ui.ink
-                                font.family:ui.numberFont;font.features:({"tnum":1});font.weight:Font.DemiBold;font.pixelSize:23}
+                                font.family:ui.numberFont;font.features:({"tnum":1});font.weight:Font.DemiBold;font.pixelSize:root.narrow?23:26}
                         }
                     }
                 }
                 GridLayout {
                     id:jobMetrics;visible:root.jobs.length>0
-                    Layout.fillWidth:true;columns:width<615?2:4;columnSpacing:0;rowSpacing:10
+                    Layout.fillWidth:true;columns:width<452?2:4;columnSpacing:0;rowSpacing:10
                     Repeater {
                         model:4
                         Item {
@@ -222,21 +250,22 @@ ScrollView {
                             required property int index
                             readonly property bool divider:index%jobMetrics.columns!==0
                             Layout.preferredWidth:1;Layout.fillWidth:true;Layout.minimumWidth:0
-                            implicitHeight:46
-                            Rectangle {visible:field.divider;width:1;y:4;height:parent.height-8;color:ui.panelLine}
+                            implicitHeight:44
+                            Rectangle {visible:field.divider;width:1;y:2;height:parent.height-6;color:ui.line}
                             Column {
-                                x:field.divider?18:4;width:parent.width-x-4;spacing:3
+                                x:field.divider?(root.narrow?12:20):0;width:parent.width-x-4;spacing:3
                                 Caption {width:parent.width;text:(root.en?["Tool calls","Replies","Session tokens","Started"]:
                                     ["工具调用","回复次数","会话累计 Token","开始时间"])[field.index]}
                                 Caption {width:parent.width;height:24
                                     text:[root.job.tools,root.job.replies,root.job.tokens,root.job.started][field.index] ?? "—"
                                     font.family:ui.numberFont;font.features:({"tnum":1})
-                                    font.pixelSize:field.index===3?15:19;color:ui.ink;font.weight:Font.DemiBold}
+                                    font.pixelSize:field.index===3?(root.narrow?13:15):19;color:ui.ink;font.weight:Font.DemiBold
+                                    HoverHandler {id:metricHover}
+                                    ToolTip.visible:truncated && metricHover.hovered;ToolTip.text:text;ToolTip.delay:400}
                             }
                         }
                     }
                 }
-                Rectangle {Layout.fillWidth:true;implicitHeight:1;color:ui.line;visible:root.jobs.length>0}
                 RowLayout {
                     Layout.fillWidth:true;spacing:root.narrow?10:18
                     visible:(root.account.outcomes || []).length>0
@@ -260,38 +289,38 @@ ScrollView {
                     }
                 }
                 RowLayout {
-                    Layout.fillWidth:true;spacing:8;visible:root.jobs.length>0
-                    ActionButton {objectName:"workspaceCopyId";quiet:true;text:root.tr("复制会话号","Copy ID")
+                    Layout.fillWidth:true;spacing:4;visible:root.jobs.length>0
+                    Caption {
+                        Layout.fillWidth:true;Layout.minimumWidth:0;color:root.notice?ui.accent:ui.muted
+                        text:root.notice || root.tr("摘要包含账号和会话编号","Includes account and session IDs")
+                        wrapMode:Text.WordWrap;maximumLineCount:2
+                    }
+                    ActionButton {objectName:"workspaceCopyId";quiet:true;flat:true;text:root.tr("复制会话号","Copy ID")
                         enabled:!!root.job.brief;onClicked:root.copy(false)}
-                    ActionButton {objectName:"workspaceCopyReport";quiet:true;text:root.tr("复制排查摘要","Copy summary")
+                    ActionButton {objectName:"workspaceCopyReport";quiet:true;flat:true;text:root.tr("复制排查摘要","Copy summary")
                         enabled:!!root.job.brief;onClicked:root.copy(true)}
-                    Caption {Layout.fillWidth:true;Layout.minimumWidth:0;font.pixelSize:12;color:root.notice?ui.accent:ui.muted
-                        text:root.notice || root.tr("摘要包含账号和会话编号","Includes account and session IDs")}
                 }
-            }
-        }
-        Rectangle {
-            Layout.fillWidth:true;visible:root.profiles.length>0;radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
-            implicitHeight:usageBody.implicitHeight+30
-            ColumnLayout {
-                id:usageBody;anchors.centerIn:parent;width:parent.width-36;spacing:8
+                Rectangle {Layout.fillWidth:true;implicitHeight:1;color:ui.line}
                 RowLayout {
-                    Layout.fillWidth:true
-                    Caption {font.weight:Font.DemiBold;font.pixelSize:15;color:ui.ink;text:root.tr("周额度每日用量","Weekly usage by day")}
-                    Caption {Layout.fillWidth:true;horizontalAlignment:Text.AlignRight
-                        text:root.tr("本次运行期间  ·  单位为百分点  ·  — 表示无记录","This run  ·  Percentage points  ·  — No data")}
+                    Layout.fillWidth:true;spacing:12
+                    Caption {font.weight:Font.DemiBold;font.pixelSize:16;color:ui.ink;text:root.tr("周额度每日用量","Weekly usage by day")}
+                    Caption {
+                        Layout.fillWidth:true;Layout.minimumWidth:0;horizontalAlignment:Text.AlignRight
+                        wrapMode:Text.WordWrap;maximumLineCount:2
+                        text:root.tr("本次运行  ·  单位为百分点  ·  — 表示无记录","This run  ·  Percentage points  ·  — No data")
+                    }
                 }
-                Row {
-                    Layout.fillWidth:true;visible:!!root.trend.days && !root.account.stale;spacing:0
+                RowLayout {
+                    Layout.fillWidth:true;visible:!!root.trend.days && !root.account.stale;spacing:root.narrow?8:14
                     Repeater {
                         model:7
                         ColumnLayout {
                             required property int index
                             readonly property var day:(root.trend.days || [])[index] || ({})
-                            width:parent.width/7;spacing:4
+                            Layout.fillWidth:true;Layout.minimumWidth:0;Layout.preferredWidth:1;spacing:5
                             Caption {text:parent.day.label || "—";font.pixelSize:12}
                             Rectangle {
-                                Layout.fillWidth:true;Layout.rightMargin:10;implicitHeight:4;radius:2;color:ui.line
+                                Layout.fillWidth:true;implicitHeight:4;radius:2;color:ui.line
                                 Rectangle {
                                     height:parent.height;radius:2;color:ui.accent
                                     width:parent.width*Math.min(1,(parent.parent.day.used || 0)/Math.max(1,...(root.trend.days || []).map(d=>d.used || 0)))

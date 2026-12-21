@@ -7,7 +7,7 @@ ColumnLayout {
     objectName: "topBarSettings"
     property bool active: false
     property Item headerHost: null
-    readonly property bool toolbarTabs:width>=750
+    readonly property bool toolbarTabs:width>=760
     property Item scrollHost: null
     property real viewportY: 0
     property string selectedItem: ""
@@ -33,6 +33,8 @@ ColumnLayout {
     readonly property bool pendingGroupEdits:selectedInspector.pendingGroupEdits
     readonly property var sensorChoices:{if(!root.active || !picker.opened)return [];const revision=stats.sensorRevision;return stats.sensorRows}
     readonly property bool sideInspector: width >= 740
+    readonly property int inspectorWidth: width >= 900 ? 368 : 298
+    readonly property string addLabel:stats.language==="en"?"Add reading":ui.t("添加指标")
     readonly property bool unapplied: JSON.stringify(config) !== JSON.stringify(stats.saved.top_bar)
     readonly property var liveStatus: stats.topBarStatus || ({})
     readonly property var appearance: config.appearance || ({follow_global:true,skin:"glass",glass_transparency:50})
@@ -184,7 +186,7 @@ ColumnLayout {
             objectName: "topBarFixedHeader"
             parent: root.headerHost || headerSlot
             width: parent.width
-            height: headerContent.implicitHeight+(root.toolbarTabs?2:52)
+            height: headerContent.implicitHeight+(root.toolbarTabs?4:48)
             y: root.headerHost ? 0 : Math.max(0, root.viewportY - headerSlot.y)
             z: 30
             Rectangle { visible: !root.headerHost; anchors.fill: parent; anchors.topMargin: -8; color: ui.translucentBackdrop ? (ui.dark ? "#e6242426" : "#d9ffffff") : ui.fallback }
@@ -199,7 +201,7 @@ ColumnLayout {
                     Text {
                         objectName:"topBarLiveState";text:root.stateLabel();textFormat:Text.PlainText
                         color:ui.muted;font.family:ui.fontFamily;font.pixelSize:13
-                        Layout.maximumWidth:root.compactDesigns?108:270;elide:Text.ElideRight
+                        Layout.maximumWidth:root.toolbarTabs?Math.max(98,(fixedHeader.width-barSections.width)/2-64):180;elide:Text.ElideRight
                         HoverHandler {id:statusHint}
                         PlainTip {visible:statusHint.hovered;text:root.stateLabel()+" · "+ui.t("即时生效")}
                     }
@@ -222,10 +224,10 @@ ColumnLayout {
                     PlainTip { visible: statusHover.containsMouse; text: runtimeMessage.text }
                 }
                 OptionTabs {
-                    id:barSections;parent:fixedHeader;underline:false
+                    id:barSections;objectName:"barWorkspaceTabs";parent:fixedHeader;underline:false
                     x:root.toolbarTabs?Math.round((fixedHeader.width-width)/2):0
                     y:root.toolbarTabs?0:headerContent.implicitHeight+8
-                    width:root.toolbarTabs?Math.min(Math.max(326,implicitWidth),fixedHeader.width-380):fixedHeader.width
+                    width:root.toolbarTabs?Math.min(Math.max(344,implicitWidth),fixedHeader.width-404):fixedHeader.width
                     options:[{id:"metrics",label:ui.t("栏内指标"),objectName:"barMetricsTab"},
                              {id:"style",label:ui.t("外观"),objectName:"barAppearanceTab"},
                              {id:"options",label:ui.t("栏设置"),objectName:"topBarOptionsToggle"}]
@@ -235,15 +237,16 @@ ColumnLayout {
         }
     }
     Item {
-        Layout.fillWidth:true;implicitHeight:root.config.height+(root.toolbarTabs?76:40);visible:!root.barOptionsOpen
+        objectName:"topBarPreviewStage"
+        Layout.fillWidth:true;implicitHeight:root.config.height+(root.toolbarTabs?60:32);visible:!root.barOptionsOpen
         DesktopBackdrop {anchors.fill:parent;night:ui.dark;corner:ui.panelRadius}
         Rectangle {
-            x:15;y:Math.round((parent.height-height)/2);width:parent.width-30;height:root.config.height
-            radius:6;color:ui.dark?"#8c121e30":"#91ffffff"
+            anchors.fill:barSample
+            radius:6;color:barSample.darkMaterial?"#8c121e30":"#91ffffff"
         }
         TopBarPreviewStrip {
-        objectName:"topBarMainPreview";framed:true
-        x:15;y:Math.round((parent.height-height)/2);width:parent.width-30
+        id:barSample;objectName:"topBarMainPreview";framed:true
+        x:16;y:Math.round((parent.height-height)/2);width:parent.width-32
 
         rows: root.rows; barHeight: root.config.height; itemSpacing: root.config.spacing
         barEnabled: stats.saved.top_bar.enabled; unapplied: root.unapplied; selectedId: root.selectedItem
@@ -253,7 +256,7 @@ ColumnLayout {
         }
     }
     ColumnLayout {
-        objectName:"topBarDesignSelector";visible:root.section==="style";Layout.fillWidth:true;spacing:12
+        objectName:"topBarDesignSelector";visible:root.section==="style";Layout.fillWidth:true;Layout.topMargin:root.compactDesigns?2:6;spacing:root.compactDesigns?8:12
         Text {text:ui.t("整体外观");font.family:ui.fontFamily;font.pixelSize:14;color:ui.ink;font.weight:Font.DemiBold}
         GridLayout {
             Layout.fillWidth:true;columns:root.compactDesigns?1:3;uniformCellWidths:true;columnSpacing:12;rowSpacing:8
@@ -267,7 +270,12 @@ ColumnLayout {
                     Accessible.role:Accessible.RadioButton;Accessible.checked:chosen
                     Accessible.name:modelData.label+" · "+modelData.note
                     onClicked:stats.changeTopBarAppearance("design",modelData.id)
-                    background:Rectangle {radius:10;color:designTile.hovered?ui.cardHover:ui.card;border.width:designTile.visualFocus?2:1;border.color:designTile.visualFocus?ui.accent:designTile.chosen?ui.selectedLine:ui.panelLine}
+                    background:Rectangle {
+                        radius:ui.panelRadius;color:designTile.hovered?ui.cardHover:ui.card
+                        border.width:designTile.visualFocus?2:1
+                        border.color:designTile.visualFocus?ui.accent:designTile.chosen?ui.selectedLine:ui.panelLine
+                        Behavior on color {enabled:ui.motionAllowed;ColorAnimation {duration:100}}
+                    }
                     contentItem:GridLayout {columns:root.compactDesigns?2:1;columnSpacing:12;rowSpacing:root.compactDesigns?3:6
                         TopBarPreviewStrip {
                             objectName:"topBarDesignSample_"+designTile.modelData.id
@@ -278,7 +286,7 @@ ColumnLayout {
                             rows:width>=260?root.designExampleRows:root.designExampleRows.slice(0,1)
                             appearanceConfig:Object.assign({},root.previewConfig,{bar_design:designTile.modelData.id})
                         }
-                        RowLayout {Layout.row:root.compactDesigns?0:1;Layout.column:0;Layout.preferredWidth:root.compactDesigns?108:-1;Layout.fillWidth:!root.compactDesigns;spacing:6
+                        RowLayout {Layout.row:root.compactDesigns?0:1;Layout.column:0;Layout.preferredWidth:root.compactDesigns?146:-1;Layout.fillWidth:!root.compactDesigns;spacing:6
                             Text {Layout.fillWidth:true;Layout.minimumWidth:0;text:designTile.modelData.label;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:13;font.weight:designTile.chosen?Font.DemiBold:Font.Medium;elide:Text.ElideRight}
                             Icon {visible:designTile.chosen;name:"check";width:16;height:16;ink:ui.accent}
                         }
@@ -289,11 +297,11 @@ ColumnLayout {
         }
     }
     Rectangle {
-        visible:root.section==="style";Layout.fillWidth:true;implicitHeight:appearanceFields.implicitHeight+28
+        visible:root.section==="style";Layout.fillWidth:true;Layout.topMargin:6;implicitHeight:appearanceFields.implicitHeight+28
         radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
         GridLayout {
             id:appearanceFields;objectName:"topBarAppearanceSettings"
-            width:parent.width-36;anchors.centerIn:parent;columnSpacing:24;rowSpacing:12
+            width:parent.width-32;anchors.centerIn:parent;columnSpacing:24;rowSpacing:12
             columns:root.compactDesigns?2:3
             RowLayout {
                 Layout.fillWidth:true;Layout.preferredWidth:root.compactDesigns?1:290;spacing:12
@@ -307,7 +315,7 @@ ColumnLayout {
                 Layout.fillWidth:true;Layout.preferredWidth:340;spacing:12
                 Text {text:ui.t("透明度");font.family:ui.fontFamily;font.pixelSize:13;color:ui.ink}
                 ValueSlider {objectName:"topBarTransparency";Layout.fillWidth:true;from:0;to:100;stepSize:0;value:root.appearanceTransparency;Accessible.name:ui.t("透明度");onMoved:stats.changeTopBarAppearance("glass_transparency",value)}
-                Text {objectName:"topBarTransparencyValue";text:Math.round(root.appearanceTransparency)+"%";color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12}
+                Text {objectName:"topBarTransparencyValue";Layout.preferredWidth:38;horizontalAlignment:Text.AlignRight;text:Math.round(root.appearanceTransparency)+"%";color:ui.muted;font.family:ui.numberFont;font.pixelSize:12}
             }
             Check {
                 objectName:"topBarFollowGlobal";Layout.column:root.compactDesigns?1:2;Layout.row:0
@@ -320,18 +328,19 @@ ColumnLayout {
     GridLayout {
         parent: metricsListColumn
         id:metricsHeading;objectName:"topBarMetricsHeading"
-        readonly property bool singleLine:root.width>=420
+        readonly property int available:root.width-20-(root.sideInspector && !!root.selected?root.inspectorWidth+20:0)
+        readonly property bool singleLine:available>=400 || (available>=336 && stats.language==="zh-CN")
         Layout.fillWidth:true;Layout.minimumWidth:0;Layout.row:0;Layout.column:0
         columns:singleLine?3:2;columnSpacing:8;rowSpacing:6
         RowLayout {
             Layout.row:0;Layout.column:0;Layout.columnSpan:metricsHeading.singleLine?1:2
-            Layout.fillWidth:true;Layout.minimumWidth:0;Layout.leftMargin:9;spacing:8
+            Layout.fillWidth:true;Layout.minimumWidth:0;Layout.leftMargin:6;spacing:8
             Text { Layout.minimumWidth:0; text:ui.t("栏内指标"); color:ui.ink; font.family:ui.fontFamily; font.pixelSize:14; font.weight:Font.DemiBold; elide:Text.ElideRight }
             Text {text:root.config.items.length+" / 64";color:ui.muted;font.family:ui.numberFont;font.pixelSize:12}
             Item { Layout.fillWidth:true }
         }
         ActionButton { objectName:"topBarPlacementToggle"; Layout.row:metricsHeading.singleLine?0:1;Layout.column:metricsHeading.singleLine?1:0;Layout.alignment:Qt.AlignLeft;text:ui.t("左右布局");flat:!root.placementOpen;quiet:!root.placementOpen; implicitHeight:32; onClicked:root.placementOpen=!root.placementOpen }
-        ActionButton { id:addMetricButton;objectName:"topBarAddMetric";Layout.row:metricsHeading.singleLine?0:1;Layout.column:metricsHeading.singleLine?2:1;Layout.alignment:Qt.AlignRight;text:"＋ "+ui.t("添加指标");flat:true;quiet:true;implicitHeight:32;enabled:root.config.items.length<64;onClicked:{root.addingPlacement="right";picker.open()} }
+        ActionButton { id:addMetricButton;objectName:"topBarAddMetric";Layout.row:metricsHeading.singleLine?0:1;Layout.column:metricsHeading.singleLine?2:1;Layout.alignment:Qt.AlignRight;text:"＋ "+root.addLabel;flat:true;quiet:true;implicitHeight:32;enabled:root.config.items.length<64;onClicked:{root.addingPlacement="right";picker.open()} }
     }
     component MetricZone: ColumnLayout {
         id: zone
@@ -378,7 +387,12 @@ ColumnLayout {
                         else if ([Qt.Key_Left, Qt.Key_Right].includes(event.key)) { stats.placeTopBarMetric(modelData.id, "", event.key === Qt.Key_Left ? "left" : "right"); event.accepted = true }
                     }
                 }
-                background: Rectangle { radius: 7; color: root.selectedItem === card.modelData.id ? ui.cardSelected : card.hovered ? ui.cardHover : "transparent"; border.width: card.activeFocus ? 1 : 0; border.color: ui.accent }
+                background: Rectangle {
+                    radius:ui.controlRadius
+                    color:root.selectedItem===card.modelData.id?ui.cardSelected:card.hovered?ui.cardHover:"transparent"
+                    border.width:card.visualFocus?1:0;border.color:ui.accent
+                    Behavior on color {enabled:ui.motionAllowed && !root.dragging;ColorAnimation {duration:100}}
+                }
                 contentItem: RowLayout {
                     spacing: 8
                     Item {
@@ -412,7 +426,7 @@ ColumnLayout {
                     Text {
                         visible:!card.reading.grouped
                         text:card.reading.value || "—";textFormat:Text.PlainText;color:ui.ink
-                        font.family:ui.numberFont;font.weight:Font.Medium;font.pixelSize:14
+                        font.family:ui.numberFont;font.weight:Font.Medium;font.pixelSize:14;font.features:({"tnum":1})
                         Layout.maximumWidth:card.width*.38;elide:Text.ElideRight;Layout.rightMargin:6
                     }
                     Flickable {
@@ -445,19 +459,22 @@ ColumnLayout {
         id: metricsBody;visible:root.section==="metrics"
         Layout.topMargin:6; Layout.fillWidth: true; columns: root.sideInspector ? 2 : 1; columnSpacing: 20; rowSpacing: 16
         Rectangle {
+            objectName:"topBarReadingsSurface"
             Layout.fillWidth:true;Layout.minimumWidth:0;Layout.alignment:Qt.AlignTop
-            implicitHeight:metricsListColumn.implicitHeight+22
+            readonly property real listHeight:metricsListColumn.implicitHeight+24
+            implicitHeight:root.sideInspector && !!root.selected && selectedInspector.implicitHeight-listHeight<=32
+                ?Math.max(listHeight,selectedInspector.implicitHeight):listHeight
             radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
             GridLayout {
             id:metricsListColumn
-            x:10;y:11;width:parent.width-20
+            x:10;y:12;width:parent.width-20
             columns:1;rowSpacing:8
             MetricZone { id: leftZone; placement: "left"; Layout.fillWidth: true; Layout.row: items.length ? 2 : 3; Layout.column: 0 }
             MetricZone { id: rightZone; placement: "right"; Layout.fillWidth: true; Layout.row: leftZone.items.length ? 3 : 2; Layout.column: 0 }
             }
         }
         Item {
-            Layout.preferredWidth: root.sideInspector ? (root.width >= 900 ? 368 : 298) : -1
+            Layout.preferredWidth: root.sideInspector ? root.inspectorWidth : -1
             Layout.fillWidth: !root.sideInspector
             Layout.fillHeight: root.sideInspector
             Layout.alignment: Qt.AlignTop
@@ -469,13 +486,13 @@ ColumnLayout {
     readonly property var barControls: barOptions
     component OptionGroup: Rectangle {
         default property alias fields: stack.data
-        Layout.fillWidth:true;implicitHeight:stack.implicitHeight+32
+        Layout.fillWidth:true;implicitHeight:stack.implicitHeight+2*stack.y
         radius:ui.panelRadius;color:ui.card;border.color:ui.panelLine
-        ColumnLayout {id:stack;width:parent.width-40;x:20;y:16;spacing:14}
+        ColumnLayout {id:stack;width:parent.width-32;x:16;y:root.compactDesigns?12:16;spacing:root.compactDesigns?10:14}
     }
     component Separator: Rectangle {Layout.fillWidth:true;implicitHeight:1;color:ui.line}
     ColumnLayout {
-        id:barOptions;objectName:"topBarSecondarySettings";Layout.fillWidth:true;visible:root.barOptionsOpen;spacing:16
+        id:barOptions;objectName:"topBarSecondarySettings";Layout.fillWidth:true;visible:root.barOptionsOpen;spacing:root.compactDesigns?12:16
         OptionGroup {
             GridLayout {
                 Layout.fillWidth: true; columns: width >= 660 ? 3 : width >= 435 ? 2 : 1
@@ -489,11 +506,11 @@ ColumnLayout {
                     Choice { objectName: "topBarHeightChoice"; Layout.fillWidth: true; implicitHeight: 34; model: [{id:"28",label:ui.t("紧凑")+" · 28 px"},{id:"32",label:ui.t("标准")+" · 32 px"},{id:"40",label:ui.t("宽松")+" · 40 px"}]; value: String(root.config.height); onPicked: selected => stats.changeTopBar("height", Number(selected)) }
                 }
                 FormField {
-                    Layout.fillWidth: true; label: ui.t("指标间距")
+                    Layout.fillWidth: true; Layout.columnSpan:parent.columns===2?2:1; label: ui.t("指标间距")
                     RowLayout {
                         Layout.fillWidth: true; spacing: 8
-                        ValueSlider { objectName: "topBarSpacing"; Layout.fillWidth: true; from: 4; to: 24; stepSize: 1; value: root.config.spacing; Accessible.name: ui.t("指标间距"); onMoved: stats.changeTopBar("spacing", Math.round(value)) }
-                        Text { text: root.config.spacing + " px"; color: ui.muted; font.family: ui.fontFamily; font.pixelSize: 11 }
+                        ValueSlider { objectName: "topBarSpacing"; Layout.fillWidth: true; implicitHeight:34; from: 4; to: 24; stepSize: 1; value: root.config.spacing; Accessible.name: ui.t("指标间距"); onMoved: stats.changeTopBar("spacing", Math.round(value)) }
+                        Text { Layout.preferredWidth:38; horizontalAlignment:Text.AlignRight; text: root.config.spacing + " px"; color: ui.muted; font.family: ui.numberFont; font.pixelSize: 12 }
                     }
                 }
             }
@@ -551,7 +568,7 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth:true;spacing:12
                 Text {Layout.fillWidth:true;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:14
-                    text:ui.t("布局")}
+                    text:stats.language==="en"?"Layout":ui.t("布局")}
                 Repeater {model:[{id:"compact",label:ui.t("紧凑数字")},{id:"balanced",label:ui.t("均衡")},{id:"graphs",label:ui.t("迷你图表")}]
                     ActionButton {required property var modelData;objectName:"topBarPreset_"+modelData.id;text:modelData.label;quiet:true;implicitHeight:28;onClicked:stats.applyTopBarPreset(modelData.id)}
                 }
@@ -589,7 +606,7 @@ ColumnLayout {
         background:GlassSurface {tone:"popup"}
         ColumnLayout {anchors.fill:parent;spacing:10
             RowLayout {Layout.fillWidth:true
-                Text {Layout.fillWidth:true;text:ui.t("添加指标");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:20;font.weight:Font.DemiBold}
+                Text {Layout.fillWidth:true;text:root.addLabel;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:20;font.weight:Font.DemiBold}
                 IconButton {objectName:"topBarPickerClose";symbol:"close";label:ui.t("关闭");onClicked:picker.close()}
             }
             TextField {id:query;objectName:"topBarMetricSearch";Layout.fillWidth:true;implicitHeight:38;placeholderText:ui.t("搜索传感器或硬件");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:13;selectByMouse:true;background:GlassSurface {tone:"field"}
