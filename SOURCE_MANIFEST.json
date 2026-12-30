@@ -39,8 +39,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 13319,
-      "sha256": "fbbee6dd8d8bcc4336142de61bf2de726ca6731e1cacc1d471ab49ac757f60f5"
+      "bytes": 5955,
+      "sha256": "abf86ec8d50b4559d9f2e12d7d76326169130ffca82eb85b98532b6967d1cc71"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -598,9 +598,59 @@
       "sha256": "3f2a9a9e4a3139ebf9d7a05de6d08a234b685ad8194d355cbdf3f79c047eef1e"
     },
     {
+      "path": "docs/MAIN.md",
+      "bytes": 13164,
+      "sha256": "d1c006e910da69062168f6e73b7681ad3b8412a00d406db7f1af318c550281a7"
+    },
+    {
       "path": "docs/USER_GUIDE.md",
       "bytes": 48649,
       "sha256": "12b29c385525c54660da202c9acba8ffd7a7514b6fea268041b551bd69b34046"
+    },
+    {
+      "path": "docs/screenshots/preview45/desktop-dark.png",
+      "bytes": 203097,
+      "sha256": "ce1956812ffcea24afa2b10da97a14d88421b5771014c2911e6ea524a28019a1"
+    },
+    {
+      "path": "docs/screenshots/preview45/desktop-light.png",
+      "bytes": 213480,
+      "sha256": "d6a29d1f8f05839a09b405ea148bd1bfeb89cef8a5bd37de1f4dd33b80111ecd"
+    },
+    {
+      "path": "docs/screenshots/preview45/download.svg",
+      "bytes": 948,
+      "sha256": "745e761d4f2dd2b7dcaadddc28d6171485848330c4e9061b522f784a094dad3d"
+    },
+    {
+      "path": "docs/screenshots/preview45/experiments-dark.png",
+      "bytes": 293544,
+      "sha256": "7045fd243048a0c312768f5ac7da098b071266613ec62bf87e803ede98412e5c"
+    },
+    {
+      "path": "docs/screenshots/preview45/experiments-light.png",
+      "bytes": 319898,
+      "sha256": "76033170b223e37b0027a0d3bc92ff898fd18d359cc4a48e4d22799502b35835"
+    },
+    {
+      "path": "docs/screenshots/preview45/history-dark.png",
+      "bytes": 382371,
+      "sha256": "79d2d9a483695d57411dd2bcdd1959de35e891a4984b61ea30fc2d805f82d798"
+    },
+    {
+      "path": "docs/screenshots/preview45/history-light.png",
+      "bytes": 358533,
+      "sha256": "f73752e2e63df3f35b44a9a3920f423dce4d378fb98423aa81b715d2c286de42"
+    },
+    {
+      "path": "docs/screenshots/preview45/overview-dark.png",
+      "bytes": 407007,
+      "sha256": "35be071ae330ee63dff1050f65bfe2e4287628c02e5253b1a3eebcc17e779198"
+    },
+    {
+      "path": "docs/screenshots/preview45/overview-light.png",
+      "bytes": 378762,
+      "sha256": "afeba0204388719f437fd6ba768e4c4ac2b21bf5a12501a3fcc7abef63beb619"
     },
     {
       "path": "energy_sensor.py",
