@@ -24,7 +24,7 @@ def resource_kind(metric):
         return "vram"
     if metric.startswith("gpu_") and "fan" not in metric:
         return "gpu"
-    if metric.startswith(("ram_", "swap_")):
+    if metric.startswith(("ram_", "swap_", "commit_")):
         return "memory"
     return ""
 

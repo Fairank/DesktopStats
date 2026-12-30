@@ -168,6 +168,8 @@ GPU 功率|GPU 功率|GPU power|GPU 電力|GPU 전력|GPU-Leist.|Puiss. GPU|Pot.
 内存占用率|記憶體使用率|RAM usage|メモリ使用率|메모리 사용률|RAM-Last|Usage RAM|Uso RAM
 已用内存|已用記憶體|RAM used|使用メモリ|사용 메모리|RAM belegt|RAM utilisée|RAM usada
 可用内存|可用記憶體|RAM free|空きメモリ|여유 메모리|RAM frei|RAM libre|RAM libre
+系统提交余量|系統認可餘量|System commit headroom|システムのコミット余力|시스템 커밋 여유|Freier Commit-Speicher|Marge de mémoire engagée|Margen de memoria comprometida
+保护与回放|保護與回放|Protection and events|保護と履歴|보호 및 기록|Schutz und Ereignisse|Protection et historique|Protección e historial
 已用显存|已用顯示記憶體|VRAM used|使用 VRAM|사용 VRAM|VRAM belegt|VRAM utilisée|VRAM usada
 显存占用率|顯示記憶體使用率|VRAM usage|VRAM 使用率|VRAM 사용률|VRAM-Last|Usage VRAM|Uso VRAM
 电池电量|電池電量|Battery level|バッテリー残量|배터리 잔량|Akku|Batterie|Batería
@@ -276,6 +278,8 @@ GPU 风扇|GPU 風扇|GPU fan|GPUファン|GPU 팬|GPU-Lüfter|Ventilateur GPU|V
 分页文件占用率|分頁檔使用率|Page file usage|ページファイル使用率|페이지 파일 사용률|Auslagerungsdatei-Auslastung|Utilisation du fichier d’échange|Uso del archivo de paginación
 已用分页文件|已用分頁檔|Used page file|ページファイル使用量|사용 중인 페이지 파일|Belegte Auslagerungsdatei|Fichier d’échange utilisé|Archivo de paginación usado
 总显存|總顯存|Total VRAM|VRAM総量|전체 VRAM|Gesamter Grafikspeicher|VRAM totale|VRAM total
+可用显存|可用顯存|Free VRAM|空きVRAM|여유 VRAM|Freier Grafikspeicher|VRAM libre|VRAM libre
+实验监控|實驗監控|Experiments|実験モニター|실험 모니터링|Experimente|Expériences|Experimentos
 电池充电输入|電池充電輸入|Battery charging input|バッテリー充電入力|배터리 충전 입력|Batterie-Ladeleistung|Entrée de charge batterie|Entrada de carga de batería
 电池放电输出|電池放電輸出|Battery discharge output|バッテリー放電出力|배터리 방전 출력|Batterie-Entladeleistung|Sortie de décharge batterie|Salida de descarga de batería
 剩余能量|剩餘能量|Remaining energy|残りの電力量|남은 에너지|Verbleibende Energie|Énergie restante|Energía restante
@@ -880,3 +884,17 @@ Codex 运行状态|Codex 執行狀態|Codex status|Codex の状態|Codex 상태|
 拖到哪块屏幕，就留在哪块屏幕。|拖到哪個螢幕，就留在哪個螢幕。|Drag the widget to the display you want to use.|表示したい画面にドラッグしてください。|원하는 화면으로 위젯을 드래그하세요.|Ziehen Sie das Widget auf den gewünschten Bildschirm.|Faites glisser le widget sur l’écran voulu.|Arrastra el widget a la pantalla que quieras.
 横条暂不显示|橫條暫不顯示|Hidden on strip|バーでは非表示|막대에서는 숨김|In der Leiste aus|Masqué en barre|Oculto en la barra
 横条只显示读数。加高组件后会恢复所选样式。|橫條只顯示讀數。加高元件後會恢復所選樣式。|The strip shows readings only. Make the widget taller to restore your chosen style.|バーには測定値のみが表示されます。ウィジェットを高くすると選択したスタイルに戻ります。|막대에는 측정값만 표시됩니다. 위젯 높이를 늘리면 선택한 스타일이 복원됩니다.|Die Leiste zeigt nur Messwerte an. Vergrößern Sie die Höhe des Widgets, um den gewählten Stil wiederherzustellen.|La barre affiche uniquement les mesures. Augmentez la hauteur du widget pour retrouver le style choisi.|La barra solo muestra las lecturas. Aumenta la altura del widget para recuperar el estilo elegido.
+拖动调整宽度，双击恢复自动。|拖曳調整寬度，按兩下恢復自動。|Drag to resize. Double-click to restore automatic width.|ドラッグで幅を変更、ダブルクリックで自動に戻します。|드래그하여 너비를 조절하고 두 번 클릭하여 자동으로 복원합니다.|Zum Ändern der Breite ziehen. Doppelklick stellt die automatische Breite wieder her.|Faites glisser pour ajuster la largeur. Double-cliquez pour rétablir la largeur automatique.|Arrastra para ajustar el ancho. Haz doble clic para volver al ancho automático.
+在顶部栏拖动指标靠近屏幕中央的一侧可调宽，双击恢复自动。宽度会为读数留足空间。|在頂部列拖曳指標靠近螢幕中央的一側可調整寬度，按兩下恢復自動。寬度會為讀數留足空間。|Drag the inner edge of a top bar item to resize it. Double-click to restore automatic width. Readings always have room to fit.|トップバーの項目の内側の端をドラッグして幅を変更し、ダブルクリックで自動に戻します。数値の表示に必要な幅は確保されます。|상단 바 항목의 안쪽 가장자리를 드래그하여 너비를 조절하세요. 두 번 클릭하면 자동으로 복원됩니다. 측정값에 필요한 너비는 유지됩니다.|Ziehen Sie die innere Kante eines Elements in der oberen Leiste. Ein Doppelklick stellt die automatische Breite wieder her. Die Messwerte bleiben lesbar.|Faites glisser le bord intérieur d’un élément de la barre supérieure. Double-cliquez pour rétablir la largeur automatique. Les mesures restent lisibles.|Arrastra el borde interior de un elemento de la barra superior. Haz doble clic para recuperar el ancho automático. Las lecturas conservan el espacio necesario.
+恢复全局宽度|還原全域寬度|Use global width|共通の幅に戻す|공통 너비로 복원|Globale Breite verwenden|Rétablir la largeur globale|Usar el ancho global
+资源预警中|資源預警中|Active resource alert|リソース警告中|리소스 경고 중|Ressourcenwarnung aktiv|Alerte de ressources active|Alerta de recursos activa
+负载较高|負載較高|High load|高負荷|높은 부하|Hohe Last|Charge élevée|Carga alta
+办公|辦公|Office|オフィス|사무|Büro|Bureau|Oficina
+日常|日常|Everyday|普段使い|일상|Alltag|Quotidien|Uso diario
+游戏|遊戲|Gaming|ゲーム|게임|Gaming|Jeux|Juegos
+AI 实验|AI 實驗|AI experiments|AI 実験|AI 실험|KI-Experimente|Expériences IA|Experimentos de IA
+随时查看内存和网速。|隨時查看記憶體和網速。|Check memory and network speed at a glance.|メモリと通信速度をひと目で確認。|메모리와 네트워크 속도를 한눈에 확인하세요.|Arbeitsspeicher und Netzwerktempo im Blick.|Mémoire et débit réseau en un coup d’œil.|Memoria y velocidad de red de un vistazo.
+同时关注显存、内存和系统提交余量。|同時關注顯示記憶體、記憶體和系統認可餘量。|Track free VRAM, available RAM and commit headroom.|空き VRAM、利用可能な RAM、コミットの余裕を確認。|남은 VRAM, 사용 가능한 RAM 및 커밋 여유를 확인하세요.|Freien Grafik- und Arbeitsspeicher sowie Commit-Reserve prüfen.|Suivez la VRAM libre, la RAM disponible et la marge d’engagement.|Consulta la VRAM libre, la RAM disponible y el margen de memoria comprometida.
+1 个桌面条 · 内存 · 网络|1 個桌面列 · 記憶體 · 網路|1 bar · RAM · Network|バー 1 個 · メモリ · ネットワーク|바 1개 · 메모리 · 네트워크|1 Leiste · RAM · Netzwerk|1 barre · RAM · Réseau|1 barra · RAM · Red
+1 个桌面条 · GPU · 显存 · CPU|1 個桌面列 · GPU · 顯示記憶體 · CPU|1 bar · GPU · VRAM · CPU|バー 1 個 · GPU · VRAM · CPU|바 1개 · GPU · VRAM · CPU|1 Leiste · GPU · VRAM · CPU|1 barre · GPU · VRAM · CPU|1 barra · GPU · VRAM · CPU
+2 个小组件 · GPU · 内存 · 提交余量|2 個小工具 · GPU · 記憶體 · 認可餘量|2 widgets · GPU · RAM · Commit|ウィジェット 2 個 · GPU · RAM · コミット|위젯 2개 · GPU · RAM · 커밋|2 Widgets · GPU · RAM · Commit|2 widgets · GPU · RAM · Engagement|2 widgets · GPU · RAM · Memoria comprometida

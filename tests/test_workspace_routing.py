@@ -259,6 +259,17 @@ class NativeHistorySettingsRoutingTests(unittest.TestCase):
         Runtime.show_settings(self.runtime, "__history__")
         self.settings.setProperty.assert_called_with("page", 4)
 
+    def test_minimized_restore_never_activates_or_changes_an_existing_window(self):
+        self.runtime.settings = None
+        self.runtime._create_settings = lambda: setattr(self.runtime, "settings", self.settings)
+        Runtime.show_settings(self.runtime, "__history__", minimized=True)
+        self.settings.setProperty.assert_called_once_with("page", 4)
+        self.settings.showMinimized.assert_called_once_with()
+        self.settings.showNormal.assert_not_called()
+        self.settings.requestActivate.assert_not_called()
+        Runtime.show_settings(self.runtime, "__overview__", minimized=True)
+        self.settings.setProperty.assert_called_once_with("page", 4)
+
     def test_queued_history_route_cannot_reopen_settings_after_runtime_shutdown(self):
         self.runtime.shutting_down = True
         Runtime.show_settings(self.runtime, "__history__:h_synthetic")

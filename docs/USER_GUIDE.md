@@ -1,5 +1,140 @@
 # Desktop Stats for Windows
 
+## 0.26.0-preview.45
+
+Preview.45 includes the changes from preview.43 and preview.44.
+
+### AI experiments
+
+Open **Experiments** (实验监控) on the left of Settings, press **Ctrl+7**, use the tray menu or search for `experiments` with **Ctrl+K**. **Monitor** shows available and total VRAM, GPU utilization, temperature and power for each reporting GPU. It lists detected training, inference and evaluation tasks with their progress, elapsed time, estimated time remaining and status. A dash means a reading is unavailable.
+
+**Monitoring**, **Reduce overhead** and **Task notifications** start enabled. While a task is running, **Reduce overhead** sets a minimum background hardware sampling interval of two seconds, even when adaptive sampling is off. Desktop Stats leaves the experiment and its resource settings alone. Memory protection pauses monitoring. Turn off **Monitoring** to pause all sources and snapshot updates without removing their settings.
+
+Local detection checks known launchers, framework names and arguments, including PyTorch, vLLM and lm-eval. If a job specifies `--output_dir` or `--output-dir`, Desktop Stats can read a recent `trainer_state.json` in that directory. A custom script may go undetected. Use **Sources** to add a progress file, device snapshot or SSH host. The eight-source limit applies across all three types.
+
+#### Adjust the refresh interval
+
+In **Experiments → Monitor → Refresh interval**, choose **1 s** for a check every second. Other choices are 2, 5, 10, 30 and 60 seconds. **Auto** keeps the original intervals.
+
+| Source | Auto |
+| --- | --- |
+| Local tasks and progress files | 6 s |
+| Device snapshots and outgoing updates when sharing is on | 10 s |
+| SSH hosts | 30 s |
+
+Each source updates as soon as it responds. If the previous check is still running, Desktop Stats skips that check. After a failure it waits longer before retrying. At 1, 2 or 5 seconds it tries to reuse a trusted SSH connection.
+
+The interval controls how often Desktop Stats checks sources and writes shared snapshots. Hardware sampling and updates on other devices have their own schedules. For example, checking every second still shows the same snapshot until the sender publishes a new one.
+
+#### Rename a source
+
+In **Sources**, choose **Rename** beside this PC, an SSH host, a device snapshot or a progress file. Enter up to 32 characters and select **Save**. To restore the default, clear the name and save. The display name stays in the local profile. The SSH alias remains visible below a renamed host. Connection settings, file paths and reported GPU models stay the same.
+
+#### Read a progress file
+
+Choose **Progress file → Choose file** and select a regular file on a fixed local drive. Supported formats include JSON, JSONL, NDJSON and text logs. A small JSON file can contain a single record like this.
+
+```json
+{"kind":"train","state":"running","global_step":250,"max_steps":1000,"elapsed_seconds":600}
+```
+
+This example shows 25% progress and an estimated 30 minutes remaining at the same pace. Supply `eta_seconds` when the training tool has a better estimate. A log can also report a counter such as `step 250/1000`. Use `state` values of `running`, `completed` or `failed` to report the outcome explicitly.
+
+Local JSON files must fit in 128 KiB. For larger line-oriented logs the reader checks the last 128 KiB and up to 128 recent lines. It skips links and cloud placeholders. An unfinished file source with no update for over 15 minutes appears stale.
+
+#### View another PC’s snapshot
+
+1. On the PC running the tasks, open **Sources → Share this PC’s snapshot → Choose location**. Pick a new, dedicated `.json` file in a folder the other PC can read. Use a different file for each PC.
+2. On the viewing PC, open **Sources → Device snapshot → Choose file** and select that same file. In **Auto**, each PC checks or writes the file about every ten seconds. If a snapshot is over 90 seconds old, check the source PC, shared folder and both clocks.
+3. Select **Stop sharing** on the source PC to stop updates. The last file stays in place.
+
+Sharing is off by default. A snapshot contains the timestamp, local GPU readings and local task summaries. It excludes process IDs, accounts, paths, command lines, manually added logs and other machines’ data. Source choices are stored separately in `experiments.json` in the local profile.
+
+#### Connect through OpenSSH
+
+Use a trusted alias listed explicitly in a `Host` entry in your OpenSSH config. The Windows OpenSSH client must already recognize the host key and connect without prompting. GPU readings need `nvidia-smi` on the remote machine. Use a trusted direct configuration without Include, Match, ProxyCommand, LocalCommand or KnownHostsCommand. Enter the alias in **SSH host** and choose **Add host** to use the default OpenSSH configuration, or **Pick config** to select a different trusted configuration file.
+
+The two fields together represent `alias [absolute-path]`. An alias alone queries NVIDIA GPUs and recognizable compute processes. To include progress, put a small remote JSON file’s absolute path in the second field. Path components may contain letters, digits, spaces, dots, underscores and hyphens. Use a direct path without `..` segments. Leave credentials and commands out of both fields.
+
+A generic Python process on a remote GPU does not identify the type of job. Use the optional progress file to provide task details.
+
+#### Understand task notifications
+
+Desktop Stats can notify you when a previously running task reports completion or failure. When a job disappears from two consecutive successful checks, **Ended** means its outcome is unknown. A lost connection, stale snapshot or read error never counts as a completed task.
+
+### Top bar and workspace scenes
+
+Drag a reading on the top bar to reorder it. To resize a reading, grab its edge nearest the center of the screen. Use the right edge on the left side and the left edge on the right side. Double-click that edge to restore automatic width. **Top bar → Width** also lets you set the width of the selected item. Readings and units keep enough space as labels shrink.
+
+Hover over a reading to see up to the last 60 seconds of data. The detail chart shows the actual span of the samples if less than a minute is available. Amber indicates high load or a reading near its threshold. Red marks a confirmed alert or memory pressure. The bar keeps these urgent readings visible first when space is tight. Open **+N** for the remaining readings.
+
+Open **Workspace scenes**, preview **Everyday**, **Office**, **Gaming**, **AI experiments**, **Performance** or **Battery focus**, then choose **Use scene**. The AI scene puts GPU readings on one widget and memory and commit headroom on another. Applying a scene preserves your monitoring sources and preferences.
+
+### App health
+
+Open **Protection & replay → App health** (保护与回放 → 运行健康) to check Desktop Stats’ CPU and memory usage, supervisor status, recent recovery and low memory protection. The **Alerts** and **Incidents** tabs remain available in the same window.
+
+## 0.26.0-preview.42
+
+### Alerts and incident replay
+
+Press **Ctrl+1** and choose **Overview → Protection & replay**. You can also open it from Preferences, press **Ctrl+K** and search for `alerts`, or use the tray menu. In Chinese, choose **运行概览 → 保护与回放** or **偏好 → 保护与回放**.
+
+On **Alerts** (预警设置), use **− / +** to adjust a threshold or turn an individual rule off. Changes save immediately. Resource alerts, all five rules and notifications start enabled. Commit headroom is the difference between the Windows commit limit and the current system commit charge.
+
+| Reading | Default trigger | Clears at the default setting |
+| --- | --- | --- |
+| Available RAM | ≤ 3 GiB | ≥ 3.5 GiB |
+| Commit headroom | ≤ 4 GiB | ≥ 4.5 GiB |
+| VRAM in use | ≥ 95% | ≤ 92% |
+| CPU temperature | ≥ 95 °C | ≤ 92 °C |
+| GPU temperature | ≥ 87 °C | ≤ 84 °C |
+
+A rule must hold for at least five seconds. A missing reading interrupts the count. Temperature and VRAM alerts request their sensors even when hidden from widgets and the top bar. They need a fresh sample to confirm the condition. RAM and commit alerts clear 0.5 GiB above the chosen threshold. VRAM and temperature alerts clear three percentage points and 3 °C below their thresholds, respectively. Each rule has a five-minute cooldown. Turning off **Notifications** silences desktop alerts while recording continues.
+
+On **Incidents** (事件回放), select an alert, memory protection event, unresponsive window, exit or restart. Time is relative to the event. Choose **Refresh** to include more recent samples. The table can show up to 30 seconds before and 30 seconds after the event. Missing readings appear as a dash. A crash, suspension or delayed restart can leave part of the interval empty.
+
+The active profile keeps up to 64 local records in `incidents`, separately from History. It uses `health-tail.json` for recent context and `protection.json` for these preferences. **Log top processes** (记录进程) starts enabled. The recorder checks at most once every ten seconds outside low memory protection. It can attach a snapshot up to 30 seconds old with at most three process names and their private memory usage, ranked by private bytes. Paths and command lines are excluded. Turn the option off to stop new process snapshots. Existing incidents retain the details already saved.
+
+### Adaptive sampling
+
+**Adaptive sampling** (自适应采样) starts enabled. The panel shows the current interval and mode. When the control panel and top bar details are closed and no edit or inspection is active, Desktop Stats uses available readings to adjust the interval.
+
+| Background mode | Entry condition | Minimum interval |
+| --- | --- | --- |
+| Idle | CPU and GPU load below 20% with RAM and VRAM usage below 85% for 30 seconds | 3 seconds |
+| Busy | CPU or GPU load at least 85%, or RAM or VRAM usage at least 90%, for 4 seconds | 2 seconds |
+
+Idle ends when load reaches 30% or memory usage reaches 85%. Busy normally ends after ten seconds below 70% load and 85% memory usage. Both modes keep a longer user interval, pause decorative motion and space diagnostic exports at least six seconds apart. Short peaks between samples can be missed. Opening the control panel or top bar details restores the saved interval outside low memory protection. The **Reduce overhead** switch for experiments works independently of adaptive sampling.
+
+### Memory protection and recovery
+
+The desktop checks available RAM and commit headroom once a second regardless of alert and sampling preferences. Below 1.5 GiB of available RAM or 2 GiB of commit headroom, startup waits. A running desktop pauses hardware readers, process snapshots, regular history writes and motion. Only RAM and commit readings refresh on the desktop every five seconds. Protection events can still be recorded.
+
+If RAM stays below 512 MiB or commit headroom below 1 GiB for three seconds, the desktop can close to release memory when no edits or drags are pending. Resuming requires at least 2 GiB of available RAM and 3 GiB of commit headroom for 30 consecutive seconds.
+
+The supervisor checks its own background desktop worker every five seconds. It allows 60 seconds for startup and waits for at least 45 seconds without a UI heartbeat before checking the window. A **Not responding** entry can appear even if the window recovers on its own. Replacement requires a window owned by that worker, a Windows hang indication, repeated probe timeouts over at least 30 more seconds and an unchanged heartbeat that permits recovery.
+
+The supervisor skips forced recovery during settings edits, a visible settings window, a drag, modal UI, debugging, a locked or disconnected desktop, or insufficient memory. A long gap in checks restarts observation. If heartbeat monitoring is unavailable, the supervisor can still recover from a crash. It never targets other applications.
+
+Crashes and confirmed hangs share three background retries in ten minutes, with minimum delays of 30, 60 and 120 seconds and the same stable memory requirement. After the limit, open Desktop Stats manually. A normal exit, sign-out, upgrade or uninstall cancels recovery. Use `DesktopStats.exe --quit` to cancel a wait. Use `--status` to check `health`, `watchdog_ready` and `watchdog_armed` on a running desktop, or inspect `recovery.log` in the profile.
+
+## 0.26.0-preview.40
+
+### Low memory and recovery
+
+During a desktop session a small supervisor waits for the worker process to exit. It does not load Qt or collect hardware data. The worker checks physical memory and system commit headroom once a second.
+
+| Condition | What happens |
+| --- | --- |
+| Available RAM below 1,536 MiB or commit headroom below 2,048 MiB | Startup waits. An open desktop pauses hardware, history writes, process monitoring and motion. Only RAM readings refresh every five seconds. |
+| Available RAM below 512 MiB or commit headroom below 1,024 MiB for three seconds | The desktop closes to release memory when no settings edits or widget drags are pending. |
+| Available RAM at least 2,048 MiB and commit headroom at least 3,072 MiB for 30 consecutive seconds | Sampling or the desktop resumes. A long gap in readings resets the timer. |
+
+An unexpected worker exit triggers a background restart after the safe interval. The supervisor allows three retries within ten minutes, waiting at least 30, 60 and 120 seconds respectively. A normal quit, sign-out, upgrade or uninstall stops recovery. After the retry limit, open Desktop Stats manually. Recovery requires the supervisor to remain running. A crash can lose unsaved edits.
+
+Use `--status` to inspect `supervised`, `memory_protection` and `memory_level` on a running desktop. While startup or recovery is pending, the response reports `running=false` and `recovery_waiting=true`. Use `--quit` to cancel the wait. Recent restart decisions are in `recovery.log` in the selected profile. The standalone `--headless` sampler, storage reader and self-check run without a supervisor. To upgrade without opening the new desktop, run `DesktopStats.exe --install-no-launch` from the extracted release.
+
 ## 0.26.0-preview.39
 
 In **Widgets → Contents**, choose **Row** for a slim horizontal strip. The preset starts at 24 px high and keeps the widget on its current display with the same docking preference. Drag the bottom edge up or enter **16** in the height field for the thinnest strip. The same gesture works in **Automatic**. Use the right edge for width, or the corner for both dimensions.
@@ -38,7 +173,7 @@ Minimal and Glass follow the selected light or dark mode. Studio dark keeps the 
 
 ## 0.26.0-preview.34
 
-Press Ctrl+K to find a page, widget or history metric. Try `cpu temp`, select a result with the arrow keys and press Enter. Ctrl+1 through Ctrl+6 follow the sidebar order. A dot beside an editor means changes are waiting to be applied. Opening a different page keeps the draft intact.
+Press Ctrl+K to find a page, widget or history metric. Try `cpu temp`, select a result with the arrow keys and press Enter. Ctrl+1 through Ctrl+6 open the original pages and Ctrl+7 opens Experiments. A dot beside an editor means changes are waiting to be applied. Opening a different page keeps the draft intact.
 
 On Overview, hover over a chart to see all six readings at the same instant. With a card focused, use Left, Right, Home or End. Move the pointer away or press Esc to return to live readings. Compare usage opens CPU, GPU and memory history together.
 
@@ -136,7 +271,7 @@ Menu-bar detail windows prepare their retained native material while hidden, the
 顶部栏详情在后台提前加载，首次打开无需重复编译；既有图标、动效及配置保持不变。
 
 1. 解压发布包，保留 DesktopStats.exe 与 _internal 在同一目录。双击运行，或用 Install.cmd 安装。升级前先应用或撤销待保存设置；旧版本如不能安全自动退出，请从托盘退出后重试。安装先准备新目录，再换入并保留原版备份；准备、替换或注册失败会尝试回滚并明确记录未完成的步骤，配置文件保持独立。
-2. 左侧保留 **桌面组件 / 顶部栏 / 历史记录 / 偏好** 四个主要入口。在组件列表旁按 **＋** 添加模板。选中组件后，在同一页查看预览和指标，并调整皮肤、透明度、标题及大小；窄窗口直接上下滚动，不必逐层打开抽屉。
+2. 在左侧打开**桌面组件**，在组件列表旁按 **＋** 添加模板。选中组件后，在同一页查看预览和指标，并调整皮肤、透明度、标题及大小。窄窗口可上下滚动。
 3. 点击 **卡片 / 横条 / 竖条** 一键选择布局。**＋添加指标** 支持连续选择，点击“添加所选”才一次加入；取消或 Esc 不更改组件。每组件最多六项，同一模板可重复添加。
 4. 默认使用自适应排列，拖动指标调整顺序。需要手工编辑时展开 **调整布局**；开启 **自由摆放** 后，拖动有边缘/中心吸附和参考线，按住 Alt 临时关闭吸附。拖到另一项中央可交换位置，拖动选中项的小角可调整其区域。
 5. 按住 Ctrl 点击多选，再使用 **对齐与均分**。重叠或空间不足的操作不会部分提交；新增指标会保留手动摆放的旧位置，没有空位时向下扩展。移除指标不重铺剩余项。
@@ -144,6 +279,44 @@ Menu-bar detail windows prepare their retained native material while hidden, the
 7. 使用画布底部 **撤销 / 重做** 或 Ctrl+Z / Ctrl+Shift+Z 回退草稿操作。连续标题输入或滑条调整合并为一步；拖动只在松手提交，Esc 可取消当前拖动。**应用到桌面 / 应用顶部栏 / 应用偏好** 只保存当前区域；**恢复** 也只撤销当前区域。其他区域的草稿和撤销记录保留。导入或恢复默认会明确进入“将替换全部设置”预览，点击 **应用全部设置** 才整体保存；取消可回到之前的草稿。
 8. 指标清单保留完整名称和实时值，可点选、排序或移除；数据来源与单位、位置等较少使用的选项按需展开。调整皮肤、透明度或圆角时，现有桌面组件即时预览；点击固定底部的 **应用到桌面** 或 Ctrl+S 才保存。关闭整个设置窗口会恢复已保存外观，未保存草稿仍可重新打开继续修改。布局、设备、采样等其它设置在应用后生效。
 9. 在 **桌面组件 → 桌面默认设置** 调整组件的全局材质、大小、布局和磁吸；**偏好** 首屏设置语言、深浅外观、登录启动及检测间隔，**传感器与来源** 查看真实通道和来源。托盘“退出”完全关闭软件。
+
+### 实验进度与跨设备监控
+
+从设置左侧或托盘菜单打开**实验监控**，也可按 **Ctrl+7** 或用 **Ctrl+K** 查找。年糕会根据常见启动器、框架与参数识别任务。自定义脚本未被识别，或监控概览只显示耗时时，可在**来源管理**中添加进度文件。所有文件与远程主机合计最多 8 个来源。
+
+在**实验监控 → 监控概览 → 刷新间隔**中选择 **1 秒**，即可每秒尝试查询一次。也可选 2、5、10、30 或 60 秒。选**自动**可恢复原有间隔。
+
+| 来源 | 自动刷新间隔 |
+| --- | --- |
+| 本机任务、进度文件 | 6 秒 |
+| 设备快照、已开启的本机快照共享 | 10 秒 |
+| SSH 主机 | 30 秒 |
+
+每个来源返回数据后立即更新。上次查询还没结束时，会跳过该来源本轮查询。读取失败后会延长重试间隔。选择 1、2 或 5 秒时，年糕会尝试复用可信的 SSH 连接。
+
+刷新间隔控制来源查询和已启用的快照写入。硬件采样和其他设备的数据更新各有自己的频率。即使每秒查询一次，共享端写入新快照后才能看到新数据。
+
+在**来源管理**中，点本机、SSH 主机、设备快照或进度文件旁的**重命名**。输入最多 32 个字符，点**保存**。清空并保存即可恢复默认名称。显示名称只保存在本机。SSH 主机的新名称下方仍会显示原别名，连接设置、文件路径和 GPU 型号保持不变。
+
+**进度文件**支持本机固定磁盘上的 JSON、JSONL、NDJSON 和文本日志。JSON 文件上限为 128 KiB。较长的日志只检查末尾 128 KiB 中最近的 128 行。下面的记录表示已用 600 秒完成 250 步，共 1000 步，按当前平均速度预计还需 30 分钟。
+
+```json
+{"kind":"train","state":"running","global_step":250,"max_steps":1000,"elapsed_seconds":600}
+```
+
+如果任务自行估算剩余时间，可以用 `eta_seconds` 提供秒数。任务结束时可将 `state` 更新为 `completed` 或 `failed`。连续两次成功读取都找不到之前运行的任务时，年糕会标为“已结束”，此时无法判断成败。设备离线、文件读取失败和数据过期都不会触发结束通知。
+
+**共享本机快照**默认关闭。在运行任务的电脑选择双方都能访问的文件夹，为每台电脑新建一个专用 JSON 文件。在查看端点**设备快照 → 选择文件**，选择相同文件。快照超过 90 秒未更新会标记为过期。快照包含时间、本机 GPU 读数和本机任务摘要，排除进程号、账号、路径、命令行、外部日志和其他设备的数据。**停止共享**会停止写入，保留最后一份文件。
+
+**SSH 主机**需要 Windows OpenSSH 已信任主机密钥、可免交互登录。GPU 读数需要远端可运行 `nvidia-smi`。请使用可信的本地直连配置，配置中不能包含 Include、Match、ProxyCommand、LocalCommand 或 KnownHostsCommand。在主机别名栏填入配置文件明确列出的 `Host` 别名。点**添加主机**使用默认 OpenSSH 配置，点**选配置**可指定其他可信配置文件。不要输入密码、命令或 IP 地址。
+
+两个输入框对应 `别名 [绝对路径]`。只填别名时，会读取 NVIDIA GPU 和可识别的计算进程。仅凭通用 Python 进程名无法确定任务类型。要补充进度，可在第二栏填写远程 JSON 绝对路径。文件名与目录名可含中文、字母、数字、空格、点、下划线和短横线，勿用 `..` 跳转目录。
+
+### 顶部栏与运行健康
+
+拖动顶部栏指标主体调整顺序。左侧指标拖右边缘、右侧指标拖左边缘可调整宽度，双击同一边缘恢复自动宽度。悬停查看详情时，趋势图按实际时间显示最近 60 秒内的读数。橙色提示高负载或接近预警值，红色提示已确认预警或内存压力。空间不足时，顶部栏会优先保留红色预警项，点 **+N** 可查看其余读数。
+
+从**运行概览**或托盘打开**保护与回放 → 运行健康**，可查看程序自身的 CPU 和内存占用、守护状态、最近恢复记录与低内存保护状态。
 
 ### 顶部栏组合读数
 
@@ -179,7 +352,7 @@ Menu-bar detail windows prepare their retained native material while hidden, the
 
 折线连接实际区间均值，不使用平滑曲线；每段细线保留真实最低值到峰值，悬停可查看具体时间、均值及范围。刷新时保持固定时间分组，避免旧样本仅因时间窗移动就重新混成不同均值；首尾分组仍裁剪到查询范围。空白代表缺测，零仍是有效读数。数据按来源时间戳去重，缓存重复读取不算新样本。一秒桶保留一小时，分钟汇总保留七天；正常写盘最多每秒一个批次。页面最多约每两秒查询一次，不随每个快速采样事件反复绘制。存储失败会保留错误和有界内存缓冲，实时采样继续运行；退出时尝试保存剩余记录。
 
-组件列表旁的 **场景** 提供日常办公、性能观察和电池续航方案。先点击卡片看真实组件的当前读数预览，再选择 **使用方案**；预览本身不保存。场景只替换桌面组件与顶部栏设置，保留语言、采样、登录启动等通用偏好。内置方案沿用当前屏幕和材质；自存方案恢复保存时的组件与栏设置。尚有布局草稿时会在面板内提示确认。**保存布局** 可保留最多八个自定义方案，名称最多二十个字，场景文件共用 8 MiB 的 UTF-8 大小上限；自定义卡片可通过垃圾桶移除，需要行内再次确认。**上次布局** 恢复场景切换前的已保存布局，不是恢复未保存输入。方案保存在独立的 `scenes.json`，不随公开源码导出。
+**场景方案**提供日常、办公、游戏、AI 实验、性能观察和电池续航六种布局。点击卡片，用当前读数预览组件，点**使用方案**后保存。场景只替换桌面组件与顶部栏设置，保留语言、采样、登录启动等通用偏好。内置方案沿用当前屏幕和材质，自存方案恢复保存时的组件与栏设置。尚有布局草稿时会在面板内提示确认。**保存布局**可保留最多八个自定义方案，名称最多二十个字，场景文件共用 8 MiB 的 UTF-8 大小上限。点击垃圾桶图标并再次确认可移除自定义卡片。**上次布局**恢复场景切换前的已保存布局。方案保存在独立的 `scenes.json`，不随公开源码导出。
 
 在 **偏好 → 传感器与来源 → 来源诊断**，每张卡先说明状态、明确原因和可执行的下一步，接口名和数值错误码按需展开。**重新检查** 请求新一轮读数，保留各来源的重试间隔，不安装驱动或改变权限；没有收到新样本时会明确提示。**导出诊断** 只包含软件版本及白名单内的接口状态、原因和错误码，不包含原始读数、设备标识或本地路径。
 

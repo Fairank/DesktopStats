@@ -46,8 +46,8 @@ from modern_menu import set_action_icon
 from native_card import ui_font
 from skin_styles import GLASS_SKINS, effective_skin, glass_options, palette
 from stats_config import ASSETS
-from top_bar_config import screen_rows, screen_style, top_bar_style
-from top_bar_layout import MetricItem, PixelRect, plan_top_bar, present_metric
+from top_bar_config import MAX_ITEM_WIDTH, MIN_ITEM_WIDTH, screen_rows, screen_style, top_bar_style, valid_width
+from top_bar_layout import MetricItem, PixelRect, highlight_rows, plan_top_bar, present_metric
 
 OVERFLOW = "__overflow__"
 CODEX_ROWS = ("__codex__", "__codex_0__", "__codex_1__")
@@ -602,6 +602,17 @@ class BarViewState(QObject):
             moved = self.manager.move_metric(item, before, placement, screen=self._host_id)
         else:
             moved = self.manager.move_metric(item, before, placement)
+        return self._finish_operation(moved)
+
+    @Slot(str, int, result=bool)
+    def resizeMetric(self, item, width):
+        self._clear_operation()
+        if not any(row["id"] == item for row in self._rows):
+            return False
+        screen = self._host_id if self._host_id in self.manager._config["top_bar"].get("screen_layouts", {}) else None
+        return self._finish_operation(self.manager.resize_metric(item, width, screen))
+
+    def _finish_operation(self, moved):
         if not moved:
             message = getattr(self.manager.controller, "status", "")
             self._operation_message = message if isinstance(message, str) and message else self.tr("未能保存，请重试")
@@ -740,6 +751,10 @@ class TopBarManager(QObject):
         self._detail_compile_timer.setSingleShot(True)
         self._detail_compile_timer.timeout.connect(self._precompile_details)
         self.controller.dataChanged.connect(self.queue_rows)
+        self._health_key = None
+        health_signal = getattr(self.controller, "healthChanged", None)
+        if health_signal is not None:
+            health_signal.connect(self._health_changed)
         motion_signal = getattr(self.controller, 'motionChanged', None)
         if motion_signal is not None:
             motion_signal.connect(self._motion_changed)
@@ -1672,12 +1687,24 @@ class TopBarManager(QObject):
             members = tuple((child['metric'], child.get('bar_label'), child.get('unit')) for child in children)
             key = (row["id"], style, short, row.get("unit", ""), family, dpi, members)
             self._widths[key] = max(width, self._widths.get(key, 0))
-            items.append(MetricItem(row["id"], self._widths[key], row["placement"]))
+            # Width is the entire hit target in DIPs. Compress only the label,
+            # never a value or unit. Keep automatic measurement independent of
+            # overrides so restoring auto does not require a new sample.
+            natural = self._widths[key]
+            minimum = natural
+            if style == "label_value" and not children:
+                label = min(110, self._measure(family, 11, QFont.Weight.Normal, short, dpi))
+                minimum -= max(0, label - 18)
+            value["minimum_width_dip"] = max(MIN_ITEM_WIDTH, math.ceil(minimum + 12))
+            value["maximum_width_dip"] = MAX_ITEM_WIDTH
+            requested = row.get("width_dip", 0)
+            ink = max(minimum, requested - 12) if requested else natural
+            items.append(MetricItem(row["id"], ink, row["placement"], row.get("load_level") == 2))
             rows.append(value)
         # The reservation may be shifted by another AppBar; plan from its exact
         # final rectangle rather than the monitor top or Qt's global coordinates.
         geometry_key = (rect, dpi, sizing["height"], spacing,
-                        tuple((item.id, item.measured_width_dip, item.placement) for item in items))
+                        tuple((item.id, item.measured_width_dip, item.placement, item.priority) for item in items))
         geometry_changed = host.geometry_key != geometry_key
         if geometry_changed:
             host.geometry = plan_top_bar(rect, dpi=dpi, items=items,
@@ -1723,6 +1750,8 @@ class TopBarManager(QObject):
         if not current():
             return  # Model notifications can synchronously close/reconfigure a host.
         state._overflow = relative(plan.overflow_hit) if plan.overflow_hit else None
+        if state._overflow and any(by_id[key].get("load_level") == 2 for key in plan.overflow_ids):
+            state._overflow["alert"] = True
         state._overflow_count = len(plan.overflow_ids)
         state._panel_maximum = max(100, min(480, host.binding.work.height / scale - 16))
         state._config = screen_style(self._style, self._config.get("top_bar", {}).get("screen_layouts", {}).get(state._host_id))
@@ -1799,6 +1828,26 @@ class TopBarManager(QObject):
         if self.hosts and not self.closed and not self._rows_timer.isActive():
             self._rows_timer.start()
 
+    def _bar_health(self):
+        # Never initialize a health monitor or request a new sample for the bar.
+        health = (getattr(self.controller, "healthState", {})
+                  if getattr(self.controller, "_health", True) is not None else {})
+        return health if isinstance(health, dict) else {}
+
+    @staticmethod
+    def _alert_key(health):
+        return (tuple(health.get("active", ())), health.get("protected"),
+                health.get("enabled"), tuple(health.get("enabledRules", {}).items()),
+                tuple(health.get("limits", {}).items()))
+
+    @Slot()
+    def _health_changed(self):
+        # The guard can tick faster than sensors. Only a rule / alarm change
+        # needs an extra presentation update between regular reading batches.
+        if self.hosts and not self.paused and not self.closed and not self._rows_timer.isActive():
+            if self._alert_key(self._bar_health()) != self._health_key:
+                self.queue_rows()
+
     @Slot()
     def update_rows(self):
         self._rows_timer.stop()
@@ -1819,6 +1868,9 @@ class TopBarManager(QObject):
         # controllers still receive the same pure formatter once, not twice.
         rows = [row if all(key in row for key in ("style", "placement", "icon", "trend_points"))
                 else present_metric(row, prefs.get(row["id"], {})) for row in rows]
+        health = self._bar_health()
+        self._health_key = self._alert_key(health)
+        rows = highlight_rows(rows, prefs, health, self._rows)
         changed = rows != self._rows
         self._rows = rows
         if changed:
@@ -1849,6 +1901,13 @@ class TopBarManager(QObject):
         if screen is not None:
             return bool(move(item, before, placement, screen=screen)) if callable(move) else False
         return bool(move(item, before, placement)) if callable(move) else False
+
+    def resize_metric(self, item, width, screen=None):
+        if (self.closed or self.paused or not valid_width(width)
+                or not any(row["id"] == item for row in self._rows)):
+            return False
+        resize = getattr(self.controller, "resizeLiveTopBarMetric", None)
+        return bool(resize(item, width, screen=screen)) if callable(resize) else False
 
     def _rows_tick(self):
         try:

@@ -22,6 +22,7 @@ from cooling_sensor import FAN_ENDPOINTS, MAX_RPM, PRESENCE_BIT, AsusFans
 from cooling_sensor import SOURCE as COOLING_SOURCE
 from energy_sensor import CpuPackagePower
 from external_engine import ExternalEngine
+from memory_pressure import read_memory
 from memory_sensor import SwapReader, swap_memory
 from metrics import METRICS, metric_value, required_sources, variable
 from sensor_channel import SensorChannel
@@ -297,9 +298,11 @@ class Nvidia:
         memory_ok = self._query(channels, "vram_gb", "nvmlDeviceGetMemoryInfo", (), "GB",
                                 handle, c.byref(memory))
         channels["vram_total_gb"] = dict(channels["vram_gb"])
+        channels["vram_free_gb"] = dict(channels["vram_gb"])
         channels["vram_percent"] = dict(channels["vram_gb"], unit="%")
         if memory_ok:
             result.update(vram_gb=memory.used / 1024**3, vram_total_gb=memory.total / 1024**3)
+            result["vram_free_gb"] = max(0, getattr(memory, "free", memory.total - memory.used)) / 1024**3
             result["vram_percent"] = memory.used / memory.total * 100 if memory.total else None
             if not memory.total:
                 channels["vram_percent"].update(state="invalid_value", reason="zero_total_memory")
@@ -608,6 +611,20 @@ def view(data):
         {variable(key) + "Bar": fmt(metric_value(data, key) or 0, digits=2) for key in METRICS}
     )
     return "\n".join(k + "=" + v for k, v in result.items()) + "\n"
+
+
+def memory_only_sample():
+    """No hardware channels, helper processes, history or exports under pressure."""
+    data = dict(time=time.time(), runtime_status={"state": "low_memory"})
+    memory = read_memory()
+    data["commit_free_gb"] = memory.commit_free_mb / 1024 if memory else None
+    try:
+        ram = psutil.virtual_memory()
+    except (OSError, RuntimeError, psutil.Error):
+        return data
+    data.update(ram_percent=ram.percent, ram_used_gb=ram.used / 1024**3,
+                ram_total_gb=ram.total / 1024**3, ram_available_gb=ram.available / 1024**3)
+    return data
 
 
 def next_sample_at(previous, interval, now):
@@ -959,6 +976,7 @@ class Sampler:
         )
         inspecting = time.monotonic() < INSPECT_UNTIL
         needed = required_sources(config)
+        needed.update(getattr(self, "alert_sources", ()))
         self._sample_deadline = time.monotonic() + CHANNEL_SAMPLE_BUDGET_SECONDS
         self._sample_channels_left = len(CHANNEL_NAMES)
         extended = {"external_sensors": {}}
@@ -1057,6 +1075,12 @@ class Sampler:
         )
         data["provider_status"].update(activity.pop("provider_status", {}))
         data.update(activity)
+        # Reuse the desktop guard's 1 Hz result even at high widget refresh rates.
+        provider = getattr(self, "commit_provider", None)
+        memory = provider() if provider else None
+        data["commit_free_gb"] = memory.commit_free_mb / 1024 if memory else None
+        if memory:
+            data["metric_sources"]["commit_free_gb"] = "Windows GetPerformanceInfo"
         self._sample_successes += 1
         self._last_sample_ms = (time.monotonic() - sample_started) * 1000
         self._max_sample_ms = max(self._max_sample_ms, self._last_sample_ms)
@@ -1107,6 +1131,7 @@ class Sampler:
         self._last_write_at = now
 
     def run(self, stop):
+        self.commit_provider = read_memory
         self._continuous_swap = SwapReader()
         due = time.perf_counter()
         try:

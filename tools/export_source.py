@@ -24,6 +24,7 @@ from tools import build as BUILD  # noqa: E402 - direct tools/ CLI needs the pro
 _NATIVE = """
 ActionButton.qml Appearance.qml Check.qml Choice.qml ContentCanvas.qml CodexStrip.qml CodexPanel.qml
 ContentLayoutEditor.qml DesktopBackdrop.qml DesktopWidget.qml Details.qml FormField.qml
+DialogSurface.qml ExperimentPanel.qml HealthButton.qml HealthPanel.qml
 FrostedBackdrop.qml Gallery.qml GlassControl.qml GlassControls.qml GlassSurface.qml
 HistoryPage.qml Overview.qml ReadingSpark.qml CodexWorkspace.qml TrendChart.qml ScreenLayouts.qml ScenarioPicker.qml DiagnosticsPanel.qml ScenePreview.qml MetricEffectClock.js
 Icon.qml IconButton.qml IconData.js InspectorSection.qml MaterialSample.qml MetricIcon.qml

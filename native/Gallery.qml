@@ -125,7 +125,7 @@ Popup {
             return Qt.rect(origin.x, origin.y, width, height)
         }
     }
-    Overlay.modal: Rectangle { color: "#40071327" }
+    Overlay.modal: Rectangle { color: ui.scrim }
     Timer { interval: 3000; repeat: true; running: root.opened; onTriggered: stats.inspect() }
     contentItem: ColumnLayout {
         spacing: 18
@@ -167,7 +167,7 @@ Popup {
                             text:modelData.label
                             onClicked:root.category=modelData.id
                             onActiveFocusChanged:if(activeFocus)root.revealCategory(this)
-                            background:Rectangle { radius:8; color:root.category===parent.modelData.id?(ui.dark?"#253c5b":"#e3edfc"):parent.hovered?ui.hover:"transparent" }
+                            background:Rectangle { radius:8; color:root.category===parent.modelData.id?ui.selection:parent.hovered?ui.hover:"transparent" }
                         }
                     }
                 }

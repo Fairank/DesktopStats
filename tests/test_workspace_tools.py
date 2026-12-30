@@ -68,7 +68,8 @@ class WorkspaceToolsTests(unittest.TestCase):
 
     def test_first_scene_listing_and_application_work_without_existing_scene_file(self):
         self.ui.refreshScenes()
-        self.assertEqual([row["id"] for row in self.ui.scenes], ["office", "performance", "endurance"])
+        self.assertEqual([row["id"] for row in self.ui.scenes],
+                         ["office", "performance", "endurance", "daily", "game", "ai"])
         self.assertFalse(self.ui.sceneError)
         self.assertTrue(self.ui.applyScene("office"))
         self.save.assert_called_once()
@@ -332,8 +333,34 @@ class WorkspaceToolsTests(unittest.TestCase):
         self.assertEqual(self.ui._saved, self.saved)
         self.assertFalse(self.applied)
 
+    def test_ai_game_and_daily_share_metrics_across_bar_and_widgets_without_changing_services(self):
+        source = copy.deepcopy(self.saved)
+        source["top_bar"].update(enabled=True, ai_status=True)
+        source["language"] = "en"
+        source["refresh"] = .5
+        before = scenes.validate(source)
+        game = scenes.builtin("game", source)
+        self.assertTrue(game["top_bar"]["game_mode"])
+        ai = scenes.builtin("ai", game)
+        self.assertFalse(ai["top_bar"].get("game_mode"))
+        self.assertEqual(len(ai["widget_order"]), 2)
+        self.assertTrue({"gpu_usage", "gpu_power", "gpu_temp", "vram_free_gb",
+                         "ram_available_gb", "commit_free_gb"}
+                        <= {item["metric"] for item in ai["top_bar"]["items"]})
+        daily = scenes.builtin("daily", ai)
+        for value in (game, ai, daily):
+            self.assertTrue(value["top_bar"]["enabled"])
+            self.assertTrue(value["top_bar"]["ai_status"])
+            self.assertEqual([item["metric"] for item in value["top_bar"]["items"]],
+                             [metric for key in value["widget_order"]
+                              for metric in value["widgets"][key]["content"]])
+            self.assertTrue(all(not item["prefs"]["sensor_bindings"] for item in value["top_bar"]["items"]))
+            for key in before.keys() - scenes.FIELDS:
+                self.assertEqual(value[key], before[key], key)
+        self.assertEqual(scenes.validate(source), before)
+
     def test_builtin_widget_positions_round_trip_through_existing_position_reader(self):
-        for identifier in ("office", "performance", "endurance"):
+        for identifier in ("office", "performance", "endurance", "daily", "game", "ai"):
             config = scenes.builtin(identifier, self.saved)
             positions = {spec["id"]: [100 + i * 40, 70 + i * 10]
                          for i, spec in enumerate(native_layout.windows(config))}

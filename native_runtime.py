@@ -5,6 +5,7 @@ import json
 import logging
 import math
 import os
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QPoint, QRect, Qt, QTimer, QUrl, QVariantAnimation
@@ -18,6 +19,7 @@ from desktop_placement import desktop_plan, distinguish_screens, rebase_mirrors
 from localization import best_language, translate
 from magnet_layout import contained, separated, settle
 from material_policy import render_policy
+from memory_pressure import MemoryGuard, read_memory
 from metrics import metric_info
 from modern_menu import ModernMenu as QMenu
 from modern_menu import set_action_icon
@@ -45,6 +47,7 @@ from native_platform import (
 from native_surface import MaterialSurface
 from native_widget_material import WidgetBlurBackend
 from raster_blur_material import DesktopRasterAcrylicMaterial
+from recovery import MEMORY_EXIT, supervisor_stopped
 from responsive_layout import ResponsiveLayoutError, is_responsive
 from settings_backdrop_host import SettingsBackdropHost
 from settings_blur_material import SettingsBlurMaterial
@@ -106,10 +109,13 @@ def _panel_theme(controller):
 
 
 class Runtime(QObject):
-    def __init__(self, application, background=False, headless=False):
+    def __init__(self, application, background=False, headless=False, supervised=False):
         super().__init__()
         self.app = application
         self.headless = headless
+        self.supervised = supervised
+        self.hibernating = False
+        self.memory_guard = MemoryGuard()
         self.positions = read_positions()
         self.widgets = {}
         self.motion = {}
@@ -157,11 +163,7 @@ class Runtime(QObject):
         self.controller.draftChanged.connect(self.settings_draft_changed)
         if not background or headless:
             self._create_settings()
-        self.component = QQmlComponent(
-            self.engine, QUrl.fromLocalFile(str(ASSETS / "native/DesktopWidget.qml"))
-        )
-        if self.component.isError():
-            raise RuntimeError("; ".join(error.toString() for error in self.component.errors()))
+        self.component = None  # A top-bar-only desktop never needs the card component.
         self.top_bar = TopBarManager(self)
         self.session_notifications = None
         if not headless and application.platformName() == "windows":
@@ -215,7 +217,115 @@ class Runtime(QObject):
         self.stale_timer.timeout.connect(self.clear_stale)
         self.stale_timer.timeout.connect(self.top_bar.check_fan_devices)
         self.stale_timer.start()
+        if supervised:
+            self.health = self.controller.health_monitor()
+            self.health.supervised = True
+            if not self.headless:
+                self.controller.experimentReadReady.connect(self._experiment_finished, Qt.QueuedConnection)
+                self.controller.experimentRefreshRequested.connect(self._refresh_experiments, Qt.QueuedConnection)
+            if self.tray:
+                self._tray_message_key = "__incidents__"
+                self.tray.messageClicked.connect(lambda: self.show_settings(self._tray_message_key))
+            self.memory_timer = QTimer(self)
+            self.memory_timer.setInterval(1000)
+            self.memory_timer.timeout.connect(self.check_memory)
+            self.check_memory()
+            self.memory_timer.start()
         self.controller.start()
+
+    def check_memory(self):
+        if self.shutting_down or self.hibernating:
+            return
+        guard = self.memory_guard
+        previous = guard.active
+        memory, now = read_memory(), time.monotonic()
+        critical = guard.update(memory, now)
+        if previous != guard.active:
+            self.controller.set_memory_pressure(guard.active)
+            logging.warning("Low memory protection %s", "enabled" if guard.active else "cleared")
+            if self.tray:
+                label = "Desktop Stats"
+                if guard.active:
+                    language = self.controller._saved["language"]
+                    label += " · 内存保护中" if language.startswith("zh") else " · Low memory"
+                self.tray.setToolTip(label)
+        release = (critical and not self.controller.dirty and not self.drag_origins
+                   and not self._settings_loading and not (self.settings and self.settings.property("pendingEdits"))
+                   and not supervisor_stopped(PROFILE_PATHS))
+        if not release and not getattr(self, "headless", True):
+            self._update_experiments(now, guard.active)
+        if getattr(self, "health", None) is not None:
+            self._update_health(memory, now, release)
+        if release:
+            self.hibernating = True
+            self.app.exit(MEMORY_EXIT)
+
+    def _experiment_finished(self):
+        if not self.shutting_down and not self.hibernating and not self.memory_guard.active:
+            self._update_experiments(time.monotonic(), False, collect_only=True)
+
+    def _refresh_experiments(self):
+        if not self.shutting_down and not self.hibernating and not self.memory_guard.active:
+            self._update_experiments(time.monotonic(), False)
+
+    def _update_experiments(self, now, protected, *, collect_only=False):
+        controller = self.controller
+        try:
+            monitor = controller.experiment_monitor()
+            notices = monitor.tick(controller._data, protected, time.time(), now, collect_only=collect_only)
+            controller.notify_experiments()
+            if notices and self.tray and self.tray.supportsMessages():
+                zh = controller._saved["language"].startswith("zh")
+                states = ({"ended": "已结束", "failed": "失败", "completed": "已完成"} if zh else
+                          {"ended": "ended", "failed": "failed", "completed": "completed"})
+                lines = []
+                for host, name, state in sorted(notices, key=lambda n: n[2] != "failed")[:4]:
+                    label = host or ("本机" if zh else "This PC")
+                    task = "任务进度" if zh and name == "Progress" else name
+                    lines.append(f"{label} · {task}  {states[state]}")
+                icons = QSystemTrayIcon.MessageIcon
+                self._tray_message_key = "__experiments__"
+                self.tray.showMessage("Desktop Stats · " + ("实验监控" if zh else "Experiments"),
+                                      "\n".join(lines), icons.Warning if any(n[2] == "failed" for n in notices)
+                                      else icons.Information, 8000)
+        except Exception:
+            controller._experiment_busy = False
+            if not getattr(self, "_experiment_warning", False):
+                self._experiment_warning = True
+                logging.warning("Experiment monitor unavailable", exc_info=True)
+
+    def _update_health(self, memory, now, release):
+        controller = self.controller
+        monitor = self.health
+        controller._guard_reading = (now, memory)
+        monitor.watchdog = getattr(self, "watchdog", None) is not None
+        window = self._settings_window()
+        controller.sampling_interactive = bool(
+            (window and window.isVisible() and not window.windowState() & Qt.WindowMinimized)
+            or getattr(self.top_bar, "_panel", None) or self.drag_origins
+        )
+        try:
+            raised = monitor.update(memory, self.memory_guard.active, controller._data, now,
+                                    time.time(), hibernate=release)
+            controller.healthChanged.emit()
+            if raised and self.tray and self.tray.supportsMessages():
+                zh = controller._saved["language"].startswith("zh")
+                labels = {"ram": "可用内存" if zh else "Available RAM",
+                          "commit": "提交余量" if zh else "Commit headroom",
+                          "vram": "显存" if zh else "VRAM", "cpu": "CPU", "gpu": "GPU"}
+                def format_alert(key):
+                    unit = " GiB" if key in ("ram", "commit") else "%" if key == "vram" else " °C"
+                    return f"{labels[key]} {monitor.readings[key]:.1f}{unit}"
+
+                self._tray_message_key = "__incidents__"
+                self.tray.showMessage("Desktop Stats · " + ("资源预警" if zh else "Resource alert"),
+                                      "  ·  ".join(map(format_alert, raised)),
+                                      QSystemTrayIcon.MessageIcon.Warning, 8000)
+        except (RuntimeError, OSError, MemoryError):
+            # A notification or diagnostic failure must not prevent critical pressure relief.
+            if not monitor.failed:
+                logging.warning("Health monitoring unavailable", exc_info=True)
+            monitor.failed = True
 
     def _create_settings(self):
         """Build the editor on first use for tray-only startup."""
@@ -354,7 +464,7 @@ class Runtime(QObject):
             ), active=active)
 
     def first_reading(self):
-        if CONFIG.exists():
+        if CONFIG.exists() or self.controller._data.get("runtime_status", {}).get("state") == "low_memory":
             return
         config = load()
         language = c.create_unicode_buffer(85)
@@ -387,6 +497,12 @@ class Runtime(QObject):
         action = menu.addAction(tr("组件设置"))
         set_action_icon(action, "layout-grid")
         action.triggered.connect(lambda: self.show_settings(""))
+        action = menu.addAction(tr("保护与回放"))
+        set_action_icon(action, "activity")
+        action.triggered.connect(lambda: self.show_settings("__health__"))
+        action = menu.addAction(tr("实验监控"))
+        set_action_icon(action, "activity")
+        action.triggered.connect(lambda: self.show_settings("__experiments__"))
         action = menu.addAction(tr("顶部状态栏设置"))
         set_action_icon(action, "sliders-horizontal")
         action.triggered.connect(self.create_status_bar)
@@ -790,10 +906,14 @@ class Runtime(QObject):
         self.controller.set_material(report)
         self.controller.set_window_materials(self.composition)
 
-    def show_settings(self, key=""):
+    def show_settings(self, key="", *, minimized=False):
         if self.shutting_down or getattr(self, "_settings_loading", False):
             return
+        if (watch := getattr(self, "watchdog", None)) is not None:
+            watch.hold()
         first_open = self.settings is None
+        if minimized and not first_open:
+            return  # A delayed restore must not hide an already opened window.
         if first_open:
             self._create_settings()
             if self.settings is None:
@@ -810,7 +930,7 @@ class Runtime(QObject):
             return  # A queued tray/IPC request must not recreate a released host.
         if key == "__codex__":
             self.settings.setProperty("page", 6)
-        elif key == "__overview__" or (first_open and not key):
+        elif key in ("__overview__", "__health__", "__incidents__", "__experiments__") or (first_open and not key):
             self.settings.setProperty("page", 5)
         elif key == "__top_bar__":
             self.settings.setProperty("page", 3)
@@ -876,6 +996,9 @@ class Runtime(QObject):
                 return
         if not current():
             return
+        if minimized:
+            window.showMinimized()
+            return
         window.showNormal()
         if not current():
             return
@@ -886,6 +1009,13 @@ class Runtime(QObject):
         if not current():
             return
         window.requestActivate()
+        if key == "__experiments__":
+            settings.openExperiments()
+        elif key in ("__health__", "__incidents__"):
+            if key == "__incidents__":
+                settings.openIncidents()
+            else:
+                settings.openHealth()
 
     def apply_top_bar(self):
         """A bar-only commit does not recreate widgets or discard editor drafts."""
@@ -965,6 +1095,13 @@ class Runtime(QObject):
                 window.setProperty("spec", spec)
                 window.resize(spec["width"], spec["height"])
             else:
+                if self.component is None:
+                    component = QQmlComponent(
+                        self.engine, QUrl.fromLocalFile(str(ASSETS / "native/DesktopWidget.qml"))
+                    )
+                    if component.isError():
+                        raise RuntimeError("; ".join(error.toString() for error in component.errors()))
+                    self.component = component
                 window = self.component.createWithInitialProperties(
                     {"spec": spec, "nativeFlags": desired_flags}
                 )
@@ -1309,7 +1446,7 @@ class Runtime(QObject):
         for key in list(self.motion):
             attempt("motion " + key, lambda key=key: self.cancel_motion(key, finish=True))
         self.drag_origins.clear()
-        for timer_name in ("floor_timer", "stale_timer", "position_timer", "widget_mask_timer"):
+        for timer_name in ("floor_timer", "stale_timer", "position_timer", "widget_mask_timer", "memory_timer"):
             timer = getattr(self, timer_name, None)
             if timer is not None:
                 attempt(timer_name, timer.stop)
@@ -1384,8 +1521,12 @@ class LocalServer(QLocalServer):
             action = message.get("command")
             if self.runtime and action == "show":
                 page = message.get("page")
-                key = {"codex": "__codex__", "overview": "__overview__"}.get(page, "")
-                self.runtime.show_settings(key)
+                key = {"codex": "__codex__", "overview": "__overview__", "history": "__history__",
+                       "experiments": "__experiments__"}.get(page, "")
+                if message.get("minimized") is True and page in ("history", "codex", "overview"):
+                    self.runtime.show_settings(key, minimized=True)
+                else:
+                    self.runtime.show_settings(key)
                 response = {"ok": True}
             elif action == "quit":
                 response = {"ok": True}
@@ -1431,6 +1572,17 @@ class LocalServer(QLocalServer):
                 response = {
                     "ok": True,
                     "version": self.runtime.controller.version,
+                    "supervised": getattr(self.runtime, "supervised", False),
+                    "watchdog": getattr(self.runtime, "watchdog", None) is not None,
+                    "watchdog_ready": bool(getattr(getattr(self.runtime, "watchdog", None), "hwnd", 0)),
+                    "watchdog_armed": getattr(getattr(self.runtime, "watchdog", None), "allowed", False),
+                    "watchdog_beats": getattr(getattr(self.runtime, "watchdog", None), "beats", 0),
+                    "experiments": (self.runtime.controller._experiments.summary()
+                                    if getattr(self.runtime.controller, "_experiments", None) else {}),
+                    "health": (self.runtime.controller.healthState
+                               if getattr(self.runtime, "health", None) is not None else {}),
+                    "memory_protection": getattr(getattr(self.runtime, "memory_guard", None), "active", False),
+                    "memory_level": getattr(getattr(self.runtime, "memory_guard", None), "level", "unknown"),
                     "widgets": len(self.runtime.widgets),
                     "native": True,
                     "profile": PROFILE_PATHS.status(),

@@ -95,10 +95,12 @@ def _valid_status(status):
 
 def close_existing():
     from native_ipc import send
+    from recovery import stop_recovery
 
     status = send({"command": "status"}, timeout=1200)
     if status is None:
         if _server_absent():
+            stop_recovery(resolve_profile_paths(), wait=True)
             return
         raise RuntimeError("无法确认当前软件已关闭；请手动退出 Desktop Stats 后重试。")
     if not _valid_status(status):
@@ -129,6 +131,7 @@ def close_existing():
             time.sleep(0.25)
             if (send({"command": "status"}, timeout=150) is None
                     and _server_absent() and process.exited()):
+                stop_recovery(resolve_profile_paths(), wait=True)
                 return
         raise RuntimeError("软件仍在运行，安装尚未开始；请手动退出后重试。")
     finally:
@@ -403,7 +406,7 @@ def _installed_autostart(target):
     return load()["autostart"]
 
 
-def install():
+def install(*, launch=True):
     if not getattr(sys, "frozen", False):
         raise RuntimeError("Use the packaged DesktopStats.exe to install")
     source_root = Path(sys.executable).parent.resolve()
@@ -492,6 +495,8 @@ def install():
         ) from error
     # The backup remains recoverable. Starting the committed build is separate
     # from the transaction: launch failure must not claim installation rollback.
+    if not launch:
+        return
     target = DIRECTORY / "DesktopStats.exe"
     try:
         subprocess.Popen([str(target)], creationflags=0x08000000)

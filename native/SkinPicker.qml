@@ -179,7 +179,7 @@ ColumnLayout {
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         onOpened: Qt.callLater(() => { if (popupOptions.item) popupOptions.item.focusSelected() })
         onClosed: Qt.callLater(() => { if (root.compact && changeButton.visible) changeButton.forceActiveFocus() })
-        background: GlassSurface { tone: "popup"; radius: 10 }
+        background: DialogSurface { radius:ui.panelRadius }
         contentItem: ColumnLayout {
             spacing: 12
             RowLayout {

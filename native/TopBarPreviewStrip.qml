@@ -55,7 +55,8 @@ ColumnLayout {
 
     function hitWidth(index) {
         const content = measurements.itemAt(index)
-        return content ? Math.max(barHeight, Math.ceil(content.implicitWidth + 12)) : 0
+        const row = displayRows[index] || ({})
+        return content ? Math.max(barHeight, row.width_dip || 0, Math.ceil(content.implicitWidth + 12)) : 0
     }
     function overflowWidth(count) {
         return Math.max(barHeight, Math.ceil(Math.max(36, overflowFont.advanceWidth("＋" + count)) + 12))
@@ -210,7 +211,7 @@ ColumnLayout {
                     design:root.barDesign
                     motionEnabled:root.interactivePreview && stats.motionEnabled
                     anchors.left: parent.left
-                    anchors.leftMargin: 6
+                    anchors.leftMargin: metric.modelData.width_dip ? Math.max(6,(metric.width-implicitWidth)/2) : 6
                     anchors.verticalCenter: parent.verticalCenter
                     width: implicitWidth; height: implicitHeight
                     row: metric.modelData

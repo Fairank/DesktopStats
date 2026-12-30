@@ -443,6 +443,9 @@ ColumnLayout {
                 required property var modelData
                 required property int index
                 readonly property var reading: root.rowFor(modelData.id)
+                readonly property bool selected: root.selectedItem===modelData.id
+                readonly property bool showActions: !root.sideInspector || selected || hovered || activeFocus || adjustAction.activeFocus || deleteAction.activeFocus
+                hoverEnabled:true
                 objectName: "topBarItem_" + modelData.id
                 Layout.fillWidth: true; Layout.minimumWidth: 0
                 implicitHeight: 44; padding: 5
@@ -488,10 +491,21 @@ ColumnLayout {
                             onCanceled: root.cancelDrag()
                         }
                     }
-                    Icon {
-                        visible:card.width>=(stats.language==="en"?440:390);Layout.preferredWidth:17;Layout.preferredHeight:17
-                        name:card.reading.grouped?"grid":card.reading.icon || "sensors"
-                        ink:root.selectedItem===card.modelData.id?ui.accent:ui.secondary
+                    Rectangle {
+                        visible:card.width>=(stats.language==="en"?440:390)
+                        Layout.preferredWidth:28;Layout.preferredHeight:28;radius:8
+                        readonly property color tint: {
+                            const id = card.modelData.metric || ""
+                            if (id.startsWith("gpu") || id.startsWith("vram")) return ui.chartViolet
+                            if (/^(ram|commit|swap|battery|net)/.test(id)) return ui.chartMint
+                            return ui.chartBlue
+                        }
+                        color:ui.wash(tint,card.selected?.13:.08)
+                        Icon {
+                            anchors.centerIn:parent;width:16;height:16
+                            name:card.reading.grouped?"grid":card.reading.icon || "sensors"
+                            ink:parent.tint
+                        }
                     }
                     Text { Layout.fillWidth: true; Layout.minimumWidth: 0; text: (card.reading.grouped?card.reading.group_label:card.reading.label) || ""; textFormat: Text.PlainText; color: ui.ink; font.family: ui.fontFamily; font.pixelSize: 13; elide: Text.ElideRight }
                     Text {
@@ -511,8 +525,19 @@ ColumnLayout {
                         ScrollBar.horizontal:ScrollBar {policy:ScrollBar.AsNeeded;height:3}
                         TopBarGroupContent {id:listReading;objectName:"topBarValue_"+card.modelData.id;row:card.reading;reserveValueWidth:true;ink:ui.ink;muted:ui.muted;fontFamily:ui.fontFamily;motionEnabled:stats.motionEnabled;width:implicitWidth;height:implicitHeight;y:(parent.height-height)/2}
                     }
-                    IconButton {objectName:"topBarItemAdjust_"+card.modelData.id;symbol:"sliders";label:ui.t("调整");outlined:!root.sideInspector;opacity:card.hovered || hovered || activeFocus || root.selectedItem===card.modelData.id?1:.68;onClicked:root.selectItem(card.modelData.id)}
-                    IconButton {objectName:"topBarItemDelete_"+card.modelData.id;symbol:"trash";label:ui.t("移除");danger:true;outlined:!root.sideInspector;opacity:card.hovered || hovered || activeFocus || root.selectedItem===card.modelData.id?1:.68;onClicked:stats.removeTopBarMetric(card.modelData.id)}
+                    IconButton {
+                        id:adjustAction;objectName:"topBarItemAdjust_"+card.modelData.id
+                        symbol:"sliders";label:ui.t("调整");outlined:!root.sideInspector;padding:9
+                        opacity:card.showActions || hovered ? 1 : .56
+                        onClicked:root.selectItem(card.modelData.id)
+                    }
+                    IconButton {
+                        id:deleteAction;objectName:"topBarItemDelete_"+card.modelData.id
+                        symbol:"trash";label:ui.t("移除");danger:true;outlined:!root.sideInspector;padding:9
+                        enabled:card.showActions || adjustAction.hovered || hovered
+                        opacity:enabled?1:0
+                        onClicked:stats.removeTopBarMetric(card.modelData.id)
+                    }
                 }
                 Rectangle { x: 0; y: -3; width: parent.width; height: 2; color: ui.accent; visible: root.dragging && root.dropPlacement === zone.placement && root.dropBeforeId === card.modelData.id }
                 PlainTip { visible: card.hovered && !root.dragging; text: [card.reading.grouped?card.reading.group_label:card.reading.label,card.reading.grouped?card.reading.group_value:card.reading.value,card.reading.grouped?"":card.reading.technical_label,card.reading.hardware_name,card.reading.source,card.reading.reason].filter(Boolean).join("\n") }
@@ -727,13 +752,17 @@ ColumnLayout {
         property var choiceIds:[]
         x:Math.max(12,(parent.width-width)/2);y:Math.max(12,(parent.height-height)/2)
         width:Math.min(540,parent.width-24);height:Math.min(520,parent.height-24);padding:22;modal:true;focus:true;closePolicy:Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        background:GlassSurface {tone:"popup"}
+        background: DialogSurface {}
+        Overlay.modal: Rectangle { color:ui.scrim }
         ColumnLayout {anchors.fill:parent;spacing:10
             RowLayout {Layout.fillWidth:true
                 Text {Layout.fillWidth:true;text:root.addLabel;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:20;font.weight:Font.DemiBold}
                 IconButton {objectName:"topBarPickerClose";symbol:"close";label:ui.t("关闭");onClicked:picker.close()}
             }
-            TextField {id:query;objectName:"topBarMetricSearch";Layout.fillWidth:true;implicitHeight:38;placeholderText:ui.t("搜索名称、缩写或单位");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:13;selectByMouse:true;background:GlassSurface {tone:"field"}
+            TextField {id:query;objectName:"topBarMetricSearch";Layout.fillWidth:true;implicitHeight:38;leftPadding:38;placeholderText:ui.t("搜索名称、缩写或单位");placeholderTextColor:ui.secondary;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:13;selectByMouse:true
+                background:GlassSurface {tone:"field";focused:query.activeFocus
+                    Icon {x:12;anchors.verticalCenter:parent.verticalCenter;name:"search";width:16;height:16;ink:query.activeFocus?ui.accent:ui.secondary}
+                }
                 onTextChanged:root.refreshChoices()
                 Keys.onDownPressed:event=>{if(choices.count){if(choices.currentIndex<0)choices.currentIndex=0;choices.positionViewAtIndex(choices.currentIndex,ListView.Contain);if(choices.currentItem)choices.currentItem.forceActiveFocus()}event.accepted=true}
                 Keys.onReturnPressed:event=>{root.chooseMetric(picker.choiceIds[choices.currentIndex]);event.accepted=true}
@@ -749,9 +778,12 @@ ColumnLayout {
                     Keys.onDownPressed:event=>{if(index<choices.count-1){choices.currentIndex=index+1;choices.positionViewAtIndex(index+1,ListView.Contain);Qt.callLater(()=>{if(choices.currentItem)choices.currentItem.forceActiveFocus()})}event.accepted=true}
                     Keys.onUpPressed:event=>{if(index>0){choices.currentIndex=index-1;choices.positionViewAtIndex(index-1,ListView.Contain);Qt.callLater(()=>{if(choices.currentItem)choices.currentItem.forceActiveFocus()})}else query.forceActiveFocus();event.accepted=true}
                     background:Rectangle {radius:7;color:option.activeFocus?ui.cardSelected:option.hovered?ui.hover:"transparent";border.width:option.activeFocus?1:0;border.color:ui.accent}
-                    contentItem:Column {spacing:4
-                        Text {width:parent.width;text:(option.entry.label || "")+"   "+(option.entry.value || "—");textFormat:Text.PlainText;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:12;elide:Text.ElideRight}
-                        Text {width:parent.width;text:[option.entry.technical_label, option.entry.hardware_name || option.entry.reason || option.entry.source].filter(Boolean).join("  ·  ");textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:10;elide:Text.ElideRight}
+                    contentItem:RowLayout {spacing:12
+                        ColumnLayout {Layout.fillWidth:true;Layout.minimumWidth:0;spacing:3
+                            Text {Layout.fillWidth:true;text:option.entry.label || "";textFormat:Text.PlainText;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:13;font.weight:Font.Medium;elide:Text.ElideRight}
+                            Text {Layout.fillWidth:true;text:[option.entry.technical_label, option.entry.hardware_name || option.entry.reason || option.entry.source].filter(Boolean).join("  ·  ");textFormat:Text.PlainText;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;elide:Text.ElideRight}
+                        }
+                        Text {Layout.maximumWidth:150;text:option.entry.value || "—";textFormat:Text.PlainText;color:ui.ink;font.family:ui.numberFont;font.pixelSize:14;font.weight:Font.DemiBold;font.features:({"tnum":1});elide:Text.ElideRight}
                     }
                 }
             }

@@ -57,11 +57,13 @@ system_fan_rpm|系统风扇|系統風扇|System fan|システムファン|시스
 ram_percent|内存占用|記憶體用量|RAM usage|RAM使用率|RAM 사용률|RAM-Last|Usage RAM|Uso RAM
 ram_used_gb|已用内存|已用記憶體|RAM used|使用中RAM|사용 RAM|RAM belegt|RAM utilisée|RAM usada
 ram_available_gb|可用内存|可用記憶體|RAM free|空きRAM|가용 RAM|RAM frei|RAM libre|RAM libre
+commit_free_gb|提交余量|認可餘量|Commit free|空きコミット|커밋 여유|Commit frei|Marge engagée|Margen de uso
 ram_total_gb|总内存|總記憶體|RAM total|合計RAM|전체 RAM|RAM gesamt|RAM totale|RAM total
 swap_percent|分页占用|分頁用量|Swap usage|スワップ使用率|스왑 사용률|Swap-Last|Usage swap|Uso swap
 swap_used_gb|已用分页|已用分頁|Swap used|使用スワップ|사용 스왑|Swap belegt|Swap utilisé|Swap usada
 vram_gb|已用显存|已用顯存|VRAM used|使用中VRAM|사용 VRAM|VRAM belegt|VRAM utilisée|VRAM usada
 vram_total_gb|总显存|總顯存|VRAM total|合計VRAM|전체 VRAM|VRAM gesamt|VRAM totale|VRAM total
+vram_free_gb|可用显存|可用顯存|VRAM free|空きVRAM|여유 VRAM|VRAM frei|VRAM libre|VRAM libre
 vram_percent|显存占用|顯存用量|VRAM usage|VRAM使用率|VRAM 사용률|VRAM-Last|Usage VRAM|Uso VRAM
 battery_percent|电池电量|電池電量|Battery level|電池残量|배터리 잔량|Akkustand|Niv. batterie|Nivel batería
 battery_watts|电池充放电|電池充放電|Battery power|電池充放電|배터리 충방전|Akku-Leist.|Puiss. batt.|Pot. batería

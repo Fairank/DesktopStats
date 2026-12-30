@@ -14,6 +14,8 @@ def main():
     parser.add_argument("--background", action="store_true", help="Open widgets and tray only")
     parser.add_argument("--headless", action="store_true", help="Collect sensors without windows")
     parser.add_argument("--install", action="store_true", help="Install for the current user")
+    parser.add_argument("--install-no-launch", action="store_true", help="Install without starting widgets")
+    parser.add_argument("--supervised", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--uninstall", action="store_true", help="Uninstall; keep preferences")
     parser.add_argument("--quit", action="store_true", help="Close the running app")
     parser.add_argument("--codex", action="store_true", help="Open the Codex page in Desktop Stats")
@@ -33,9 +35,25 @@ def main():
         from native_selfcheck import run
 
         return run(args.self_check)
-    from profile_paths import recover_installed_profile
+    from profile_paths import recover_installed_profile, resolve_profile_paths
 
     recovered_profile = recover_installed_profile()
+    if args.install_no_launch:
+        from PySide6.QtCore import QCoreApplication
+
+        from installer import install
+
+        application = QCoreApplication(sys.argv[:1])
+        install(launch=False)
+        return
+    desktop = os.name == "nt" and not (args.headless or args.install or args.uninstall)
+    if desktop:
+        from recovery import dispatch, stop_recovery, supervisor_stopped
+
+        profile = resolve_profile_paths()
+        result = dispatch(profile, args)
+        if result is not None:
+            return result
     from stats_config import ASSETS, BASE
 
     handler = RotatingFileHandler(
@@ -97,7 +115,7 @@ def main():
     if args.status or args.quit or args.diagnose:
         print(json.dumps(existing or {"ok": False, "running": False}))
         return
-    if existing:
+    if existing or (desktop and not args.supervised):
         return
     from native_runtime import LocalServer, Runtime
 
@@ -111,13 +129,27 @@ def main():
 
         migrate()
         direct = command.get("page")
-        runtime = Runtime(application, background=args.background or bool(direct), headless=args.headless)
+        if desktop:
+            # Connect before Runtime.shutdown so a native teardown fault cannot undo a quit.
+            def disarm_on_quit():
+                if runtime is not None and not runtime.hibernating:
+                    stop_recovery(profile)
+
+            application.aboutToQuit.connect(disarm_on_quit)
+        runtime = Runtime(application, background=args.background or bool(direct), headless=args.headless,
+                          supervised=desktop and args.supervised)
         server.runtime = runtime
+        if desktop and supervisor_stopped(profile):
+            return
         if direct:
             runtime.show_settings("__" + direct + "__")
+        if desktop and args.supervised:
+            from watchdog import attach_watchdog
+
+            runtime.watchdog = attach_watchdog(runtime)
         pid_file = BASE / "app.pid"
         pid_file.write_text(str(os.getpid()), encoding="ascii")
-        application.exec()
+        return application.exec()
     finally:
         try:
             if runtime is not None and not runtime.shutting_down:
@@ -148,7 +180,7 @@ if __name__ == "__main__":
                 pass
         logging.exception("Application failed")
         if any(
-            arg in ("--self-check", "--storage-read")
+            arg in ("--self-check", "--storage-read", "--supervised", "--install-no-launch")
             or arg.startswith(("--self-check=", "--storage-read="))
             for arg in sys.argv
         ):

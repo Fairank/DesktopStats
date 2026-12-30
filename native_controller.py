@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QFileDialog
 
 import process_usage
 import sensors
+from adaptive_sampling import SamplingPolicy, trend_frame
 from backup_manager import BackupManager
 from bar_insights import Insights
 from compact_labels import display_label, label_options, metric_names
@@ -62,7 +63,7 @@ from responsive_layout import (
 from sensor_diagnostics import cooling_noise_rows, reading_source, source_rows, unavailable_reason
 from skin_styles import GLASS_SKINS, effective_skin
 from stats_config import DEFAULT, MAX_WIDGETS, MODULES, SKINS, load, save, validate
-from top_bar_config import screen_defaults
+from top_bar_config import screen_defaults, valid_width
 from top_bar_feedback import hardware_feedback
 from top_bar_layout import metric_icon, present_metric
 from top_bar_profiles import (
@@ -83,6 +84,131 @@ def choices(value):
 
 
 class Controller(WorkspaceTools):
+    healthChanged = Signal()
+    experimentsChanged = Signal()
+    experimentReadReady = Signal()
+    experimentRefreshRequested = Signal()
+    incidentsChanged = Signal()
+    _samplingState = Signal(str, float)
+
+    def set_sampling_state(self, mode, interval):
+        self._samplingState.emit(mode, interval)
+
+    @Slot(str, float)
+    def _sampling_changed(self, mode, interval):
+        self.sampling_mode = mode
+        self.sampling_interval = interval
+        self.healthChanged.emit()
+
+    def experiment_monitor(self):
+        if self._experiments is None:
+            from experiments import ExperimentMonitor
+            from stats_config import BASE
+            self._experiments = ExperimentMonitor(BASE, self.experimentReadReady.emit)
+        return self._experiments
+
+    def notify_experiments(self):
+        monitor = self._experiments
+        self._experiment_busy = monitor.busy
+        self._experiment_enabled = monitor.options["enabled"] and bool(
+            self._experiment_visible or monitor.options["sharePath"] or
+            any(j.get("state") == "running" for j in monitor.rows.get("local", {}).get("jobs", ())))
+        self.experimentsChanged.emit()
+
+    @Slot(bool)
+    def setExperimentVisible(self, visible):
+        self._experiment_visible = visible
+        if self._experiments is not None:
+            self.notify_experiments()
+
+    @Property("QVariantMap", notify=experimentsChanged)
+    def experimentState(self):
+        return self.experiment_monitor().view(self.language == "en", self._memory_pressure.is_set())
+
+    @Slot(int, result=bool)
+    def setExperimentInterval(self, seconds):
+        ok = self.experiment_monitor().set_interval(seconds)
+        self.notify_experiments()
+        return ok
+
+    @Slot(str, str, result=bool)
+    def renameExperimentSource(self, identifier, name):
+        ok = self.experiment_monitor().rename(identifier, name)
+        self.notify_experiments()
+        return ok
+
+    @Slot(str, bool, result=bool)
+    def setExperimentOption(self, key, value):
+        ok = self.experiment_monitor().set_option(key, value)
+        self.notify_experiments()
+        return ok
+
+    @Slot(str, result=bool)
+    def removeExperimentSource(self, identifier):
+        ok = self.experiment_monitor().remove(identifier)
+        self.notify_experiments()
+        return ok
+
+    @Slot()
+    def refreshExperiments(self):
+        if self.experiment_monitor().refresh():
+            self.experimentRefreshRequested.emit()
+        self.notify_experiments()
+
+    @Slot(str, str, result=bool)
+    def addExperimentSource(self, kind, value):
+        en, config = self.language == "en", ""
+        if kind == "ssh-file":
+            config, _ = QFileDialog.getOpenFileName(None, "OpenSSH config" if en else "选择 OpenSSH 配置",
+                                                    str(Path.home() / ".ssh"), "OpenSSH (*)")
+            if not config:
+                return True
+            kind = "ssh"
+        elif kind in ("log", "snapshot", "share"):
+            if kind == "share":
+                value, _ = QFileDialog.getSaveFileName(None, "Share readings" if en else "共享本机读数",
+                                                       "desktop-stats.json", "JSON (*.json)")
+            else:
+                filters = "Progress (*.json *.jsonl *.ndjson *.log *.txt)" if kind == "log" else "JSON (*.json)"
+                value, _ = QFileDialog.getOpenFileName(None, "Choose source" if en else "选择来源", "", filters)
+            if not value:
+                return True
+        ok = self.experiment_monitor().add(kind, value, config)
+        self.notify_experiments()
+        return ok
+
+    def health_monitor(self):
+        if self._health is None:
+            from health_monitor import HealthMonitor
+            from stats_config import BASE
+
+            self._health = HealthMonitor(BASE, self.incidentsChanged.emit)
+            self.adaptiveEnabled = self._health.options["adaptive"]
+            self._alert_sources = self._health.sources()
+        return self._health
+
+    @Property("QVariantMap", notify=healthChanged)
+    def healthState(self):
+        return self.health_monitor().state(self.sampling_mode, self.sampling_interval)
+
+    @Property("QVariantList", notify=incidentsChanged)
+    def incidents(self):
+        return self.health_monitor().events()
+
+    @Slot(str, "QVariant", result=bool)
+    def setHealthOption(self, name, value):
+        monitor = self.health_monitor()
+        if not monitor.set_option(name, value):
+            return False
+        self.adaptiveEnabled = monitor.options["adaptive"]
+        self._alert_sources = monitor.sources()
+        self.healthChanged.emit()
+        return True
+
+    @Slot(str, result="QVariantMap")
+    def incidentDetail(self, event_id):
+        return self.health_monitor().detail(event_id)
+
     draftChanged = Signal()
     savedChanged = Signal()
     dataChanged = Signal()
@@ -91,6 +217,7 @@ class Controller(WorkspaceTools):
     statusChanged = Signal()
     materialChanged = Signal()
     motionChanged = Signal()
+    _adaptiveMotionChanged = Signal(bool)
     topBarStatusChanged = Signal()
     previewChanged = Signal()
     catalogChanged = Signal()
@@ -98,7 +225,9 @@ class Controller(WorkspaceTools):
     themeChanged = Signal()
     draftHistoryChanged = Signal()
     backups = Property(QObject, lambda self: self._backups, constant=True)
-    sampleReady = Signal(dict)
+    # The Python sampler publishes one immutable snapshot per tick. Pass it to
+    # the Python receiver directly, without a full QVariantMap round trip.
+    sampleReady = Signal(object)
     processUsageChanged = Signal()
     _processUsageReady = Signal(int, object)
     applyRequested = Signal(bool)
@@ -115,10 +244,21 @@ class Controller(WorkspaceTools):
     def __init__(self):
         super().__init__()
         self._saved = load()
+        self._health = None
+        self._experiments = None
+        self._experiment_busy = self._experiment_enabled = self._experiment_visible = False
+        self._alert_sources = frozenset()
+        self._guard_reading = None
+        self.sampling_mode = "normal"
+        self.sampling_interval = self._saved["refresh"]
+        self.adaptiveEnabled = True
+        self.sampling_interactive = False
+        self._samplingState.connect(self._sampling_changed)
         self._draft = copy.deepcopy(self._saved)
         self._data = {}
         self._devices = {}
         self._history = deque(maxlen=40)
+        self._minute_history = deque(maxlen=61)
         self._external_rows = {}
         self._discovered_ids = {}
         self._sensor_revision = 0
@@ -132,6 +272,8 @@ class Controller(WorkspaceTools):
         self._commit_error = ""
         self._material = {"material": "solid"}
         self._motion_enabled = True
+        self._adaptive_motion_paused = False
+        self._adaptiveMotionChanged.connect(self._set_adaptive_motion_paused)
         self._top_bar_status = {"state": "disabled", "detail": "顶部栏未启用"}
         self._window_materials = {}
         self._preview_area = None
@@ -147,6 +289,7 @@ class Controller(WorkspaceTools):
         self._notified_language = self._draft["language"]
         self._notified_theme = self._draft["theme"]
         self.stop = threading.Event()
+        self._memory_pressure = threading.Event()
         self.thread = None
         self._process_monitor = None
         self._process_sampling_enabled = False
@@ -205,7 +348,11 @@ class Controller(WorkspaceTools):
     )
     version = Property(str, lambda self: VERSION, constant=True)
     material = Property("QVariantMap", lambda self: self._material, notify=materialChanged)
-    motionEnabled = Property(bool, lambda self: self._motion_enabled, notify=motionChanged)
+    motionEnabled = Property(
+        bool, lambda self: (self._motion_enabled and not self._memory_pressure.is_set()
+                           and not self._adaptive_motion_paused),
+        notify=motionChanged,
+    )
 
     codexService = Property(QObject, lambda self: self.insights, constant=True)
 
@@ -213,8 +360,32 @@ class Controller(WorkspaceTools):
     def setCodexPanelActive(self, active):
         if self.insights.panel_active != active:
             self.insights.panel_active = active
-            if not self.stop.is_set() and not getattr(self, "_headless", False):
+            if (not self.stop.is_set() and not self._memory_pressure.is_set()
+                    and not getattr(self, "_headless", False)):
                 self.insights.update(self._saved, self._data)
+
+    def set_memory_pressure(self, active: bool):
+        """Qt thread only. The collector owns hardware cleanup and reinitialization."""
+        if self.stop.is_set() or active == self._memory_pressure.is_set():
+            return
+        if active:
+            self._memory_pressure.set()
+            self._history.clear()
+            self._minute_history.clear()
+            self._process_results.clear()
+            self.insights.suspend()
+        else:
+            self._memory_pressure.clear()
+        self._sync_process_requests()
+        if self._motion_enabled:
+            self.motionChanged.emit()
+
+    @Slot(bool)
+    def _set_adaptive_motion_paused(self, paused):
+        if not self.stop.is_set() and paused != self._adaptive_motion_paused:
+            self._adaptive_motion_paused = paused
+            if self._motion_enabled and not self._memory_pressure.is_set():
+                self.motionChanged.emit()
 
     def set_motion_enabled(self, enabled):
         enabled = bool(enabled)
@@ -272,6 +443,8 @@ class Controller(WorkspaceTools):
                 return False
             if field in ("visible", "placement"):
                 entry[field] = selected
+            elif field == "width_dip" and selected == "inherit":
+                entry.pop("width_dip", None)
             elif field == "move" and selected in (-1, 1):
                 index = entries.index(entry)
                 after = index + int(selected)
@@ -496,11 +669,51 @@ class Controller(WorkspaceTools):
             index = max((i for i, row in enumerate(items) if prefs(row)["placement"] == placement),
                         default=len(items) - 1)
             items.insert(index + 1, item)
+        return self._save_live_bar(value)
+
+    @Slot(str, int, result=bool)
+    def setTopBarWidth(self, identifier, width):
+        if not valid_width(width):
+            return False
+        value = copy.deepcopy(self._draft)
+        item = next((row for row in value["top_bar"]["items"] if row["id"] == identifier), None)
+        if item is None:
+            return False
+        if width:
+            item["prefs"]["width_dip"] = width
+        else:
+            item["prefs"].pop("width_dip", None)
+        return self.edit(value, merge_key=("bar_width", identifier))
+
+    def resizeLiveTopBarMetric(self, identifier, width, screen=None):
+        if self._draft["top_bar"] != self._saved["top_bar"]:
+            self.set_status("请先应用顶部栏的修改，再拖动实时顶部栏。")
+            return False
+        if not valid_width(width):
+            return False
+        value = copy.deepcopy(self._saved)
+        bar = value["top_bar"]
+        layout = bar.get("screen_layouts", {}).get(screen)
+        if screen is not None and not layout:
+            return False
+        items = layout["entries"] if layout else bar["items"]
+        item = next((row for row in items if row["id"] == identifier and row.get("visible", True)), None)
+        if item is None:
+            return False
+        if layout:
+            item["width_dip"] = width
+        elif width:
+            item["prefs"]["width_dip"] = width
+        else:
+            item["prefs"].pop("width_dip", None)
+        return value == self._saved or self._save_live_bar(value)
+
+    def _save_live_bar(self, value):
         try:
             value = validate(value)
             save(value)
         except Exception:
-            logging.exception("Live top bar ordering commit failed")
+            logging.exception("Live top bar layout commit failed")
             self.set_status("未能保存，请重试", error=True)
             return False
         self._saved = value
@@ -653,6 +866,20 @@ class Controller(WorkspaceTools):
                     logical_rows=rows, displayed_count=len(rows), truncated=observed > len(rows),
                     related_rows=related)
 
+    def _remember_minute(self, frame):
+        # Detail panels share trend frames, keeping only one reference per second.
+        stamp, history = frame.get("time"), self._minute_history
+        if type(stamp) not in (int, float) or not math.isfinite(stamp):
+            history.clear()
+            return
+        if history and not 0 <= stamp - history[-1]["time"] <= 12:
+            history.clear()
+        while history and stamp - history[0]["time"] > 60:
+            history.popleft()
+        if history and int(history[-1]["time"]) == int(stamp):
+            history.pop()
+        history.append(frame)
+
     def _history_reader(self, scope, prefs):
         """Read widget or bar samples using a single resolved device and display units."""
         data = self._data
@@ -689,7 +916,8 @@ class Controller(WorkspaceTools):
         stale = bool(data) and not 0 <= time.time() - data.get("time", 0) < 35
         result = []
         language = config["language"]
-        samples = list(self._history)[-40:]
+        minute = (detail_id is not None or force_history) and bool(self._minute_history)
+        samples = list(self._minute_history if minute else self._history)
         sample_times = [sample.get('time') for sample in samples]
 
         for item in config["top_bar"]["items"]:
@@ -821,7 +1049,7 @@ class Controller(WorkspaceTools):
                 channel.update(icon_effect=icon_effect, effect_level=effect_for(other),
                                effect_intensity=effect_intensity, effect_speed=effect_speed,
                                hardware_state=hardware_feedback(data, other, prefs, stale=stale))
-                paired.append(present_metric(channel))
+                paired.append(present_metric(channel, detail=minute))
             paired = align_pair_trends(paired)
             capacity_summary = {}
             capacity_fields = {
@@ -873,7 +1101,7 @@ class Controller(WorkspaceTools):
                     history_recordable=(metric in DEFAULT_METRICS or meta.get("scope") in ("gpus", "networks", "storages")
                                         or (meta.get("scope") == "disks" and prefs.get("disk_target", "all") != "all")),
                     paired_rows=paired,
-                    history_samples=min(40, len(self._history)),
+                    history_samples=len(samples),
                     history_times=sample_times if include_history else [],
                     capacity_summary=capacity_summary,
                     related=related,
@@ -886,7 +1114,7 @@ class Controller(WorkspaceTools):
             if family == 'cpu' and detail_id is not None and include_related:
                 result[-1]['cpu_context'] = self._cpu_detail_context(data, prefs, language, stale)
         preferences = {item["id"]: item["prefs"] for item in config["top_bar"]["items"]}
-        rows = [present_metric(row, preferences[row['id']]) for row in result]
+        rows = [present_metric(row, preferences[row['id']], detail=minute) for row in result]
         # Never overwrite the chosen effect, intensity or tempo when temporarily muted.
         mode = config["top_bar"].get("motion_mode", "custom")
         for row in rows:
@@ -901,6 +1129,8 @@ class Controller(WorkspaceTools):
         group_options = {}
         for row in rows:
             prefs = preferences[row['id']]
+            if prefs.get("width_dip"):
+                row["width_dip"] = prefs["width_dip"]
             selected = prefs.get('metrics', [row['metric']])
             candidates = group_channels(row['metric'])
             if candidates not in group_options:
@@ -958,7 +1188,8 @@ class Controller(WorkspaceTools):
 
     def _sync_process_requests(self):
         targets = {key: value for key, value in self._process_requests.items()
-                   if self._process_sampling_enabled and value['kind'] in process_usage.KINDS}
+                   if self._process_sampling_enabled and not self._memory_pressure.is_set()
+                   and value['kind'] in process_usage.KINDS}
         if targets and self._process_monitor is None:
             self._process_monitor = process_usage.ProcessUsageMonitor(self._processUsageReady.emit)
         if self._process_monitor is not None:
@@ -1013,7 +1244,9 @@ class Controller(WorkspaceTools):
         state, rows = raw['state'], raw.get('rows', [])
         reason_code, reason = raw.get('reason_code', ''), ''
         captions = {'cpu': 'CPU 使用率', 'memory': '内存工作集', 'gpu': 'GPU 使用率', 'vram': '专用显存'}
-        if not kind:
+        if self._memory_pressure.is_set():
+            state, reason_code, rows = 'closed', 'low_memory', []
+        elif not kind:
             state, reason_code, rows = 'unavailable', 'not_attributable', []
             reason = ('当前未启用按软件统计网速的网络事件跟踪。' if metric.startswith('net_') else
                       '进程 I/O 包含网络等设备，不能可靠归因到所选物理磁盘。' if metric.startswith(('disk_', 'storage_')) else
@@ -2925,6 +3158,7 @@ class Controller(WorkspaceTools):
         self._data = expired
         self._refresh_external_values()
         self._history.clear()
+        self._minute_history.clear()
         self._reading_notify_timer.stop()
         self._reading_notify_at = float("-inf")
         self._sensor_revision += 1
@@ -2934,8 +3168,12 @@ class Controller(WorkspaceTools):
         self.sensorsChanged.emit()
         return True
 
-    @Slot(dict)
+    @Slot(object)
     def receive(self, data):
+        reduced = data.get("runtime_status", {}).get("state") == "low_memory"
+        if reduced != self._memory_pressure.is_set():
+            # A queued Qt signal can outlive the operating mode it came from.
+            return
         inventory_changes = {}
         for scope in ("gpus", "networks", "disks", "volumes", "storages"):
             if scope in data:
@@ -2960,10 +3198,13 @@ class Controller(WorkspaceTools):
             }
         self._data = {key: value for key, value in data.items() if key != "external_catalog"}
         self._refresh_external_values()
-        self._history.append(self._data)
-        self._workspace_sample_received(data)
-        if self.thread is not None and not self.stop.is_set() and not getattr(self, "_headless", False):
-            self.insights.update(self._saved, self._data)
+        if not reduced:
+            frame = trend_frame(self._data)
+            self._history.append(frame)
+            self._remember_minute(frame)
+            self._workspace_sample_received(data)
+            if self.thread is not None and not self.stop.is_set() and not getattr(self, "_headless", False):
+                self.insights.update(self._saved, self._data)
         self._notify_reading()
         now = time.monotonic()
         revision = data.get("external_revision")
@@ -3073,28 +3314,54 @@ class Controller(WorkspaceTools):
         notify=sensorsChanged,
     )
 
+    def _commit_reading(self):
+        if self._guard_reading is None:
+            return sensors.read_memory()
+        now, memory = self._guard_reading
+        return memory if 0 <= time.monotonic() - now <= 3 else None
+
     def start(self):
         def collect():
-            sampler = None
+            sampler = retiring = None
+            policy = SamplingPolicy()
+            previous_plan = None
             export_retry_at = float("-inf")
             export_failed = False
             try:
-                sampler = sensors.Sampler()
-                sampler.config_provider = lambda: self._saved
-                sampler._continuous_swap = sensors.SwapReader()
-                sampler.export_interval = 2.9
                 due = time.monotonic()
                 while not self.stop.is_set():
+                    reduced = self._memory_pressure.is_set()
+                    data = None
                     try:
-                        data = sampler.sample()
-                        self.sampleReady.emit(data)
-                        self._record_history(data)
+                        if reduced and sampler is not None:
+                            retiring, sampler = sampler, None
+                        # A busy driver may defer cleanup. Do not start a second
+                        # hardware owner while the first still holds its handles.
+                        if retiring is not None and retiring.close() is not False:
+                            retiring = None
+                        if reduced:
+                            data = sensors.memory_only_sample()
+                            self.sampleReady.emit(data)
+                        elif retiring is None:
+                            if sampler is None:
+                                sampler = sensors.Sampler()
+                                sampler.config_provider = lambda: self._saved
+                                sampler.commit_provider = self._commit_reading
+                                sampler._continuous_swap = sensors.SwapReader()
+                                sampler.export_interval = 2.9
+                            sampler.alert_sources = (self._alert_sources | {"gpu"} if self._experiment_enabled
+                                                     else self._alert_sources)
+                            data = sampler.sample()
+                            if not self._memory_pressure.is_set():
+                                self.sampleReady.emit(data)
+                                self._record_history(data)
                     except Exception:
                         logging.exception("Sensor sampling failed")
                     else:
                         # Diagnostic files are optional. A locked/full profile
                         # must not discard healthy readings or their history.
-                        if time.monotonic() >= export_retry_at:
+                        if (sampler is not None and not self._memory_pressure.is_set()
+                                and time.monotonic() >= export_retry_at):
                             try:
                                 sampler.write(data)
                             except Exception:
@@ -3107,12 +3374,33 @@ class Controller(WorkspaceTools):
                                     logging.info("Sensor diagnostic export recovered")
                                 export_failed = False
                     now = time.monotonic()
-                    due = sensors.next_sample_at(due, self._saved["refresh"], now)
+                    if sampler is not None and self._memory_pressure.is_set():
+                        # Release the hardware owner immediately after an in-flight sample.
+                        due = now
+                        continue
+                    mode, interval = plan = policy.select(
+                        data, now, self._saved["refresh"],
+                        enabled=self.adaptiveEnabled,
+                        experiment=self._experiment_busy,
+                        interactive=self.sampling_interactive or now < sensors.INSPECT_UNTIL,
+                        reduced=sampler is None,
+                    )
+                    if plan != previous_plan:
+                        self.set_sampling_state(mode, interval)
+                        self._adaptiveMotionChanged.emit(mode in ("idle", "busy"))
+                        if sampler is not None:
+                            sampler.export_interval = 6.0 if mode in ("idle", "busy") else 2.9
+                        previous_plan = plan
+                    due = sensors.next_sample_at(due, interval, now)
                     self.stop.wait(max(0, due - now))
             finally:
-                if sampler:
-                    sampler.close()
-                self.close_history_backend()
+                try:
+                    if sampler is not None:
+                        sampler.close()
+                    if retiring is not None:
+                        retiring.close()
+                finally:
+                    self.close_history_backend()
 
         self.thread = threading.Thread(target=collect, name="hardware-readings", daemon=True)
         self.thread.start()
@@ -3121,6 +3409,10 @@ class Controller(WorkspaceTools):
 
     def close(self):
         self.insights.close()
+        if self._experiments is not None:
+            self._experiments.close()
+        if self._health is not None:
+            self._health.close()
         self._reading_notify_timer.stop()
         self._diagnostic_timer.stop()
         self.stop.set()

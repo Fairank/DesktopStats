@@ -13,7 +13,8 @@ Item {
     property bool allowSave:true
     property bool showHeading:true
     property string removeId:""
-    readonly property int columns:width>=620?2:1
+    readonly property int columns: width>=780 && scenarios.length>=3 ? 3 : width>=592 ? 2 : 1
+    readonly property bool compact: scenarios.length>=6
     signal previewRequested(string id)
     signal applyRequested(string id)
     signal saveRequested(string name)
@@ -48,25 +49,40 @@ Item {
                     readonly property var metrics:preview.metrics || []
                     readonly property var tiles:preview.tiles===undefined?metrics.map(metric=>({label:metric.label,icon:metric.icon,metrics:[metric]})):(preview.tiles || [])
                     readonly property color accent:modelData.accent || ui.accent
-                    Layout.fillWidth:true;Layout.minimumWidth:0;Layout.preferredWidth:root.columns===2?(root.width-12)/2:root.width
-                    implicitHeight:cardContent.implicitHeight+28
+                    Layout.fillWidth:true;Layout.minimumWidth:0;Layout.preferredWidth:(root.width-12*(root.columns-1))/root.columns
+                    implicitHeight:cardContent.implicitHeight+2*cardContent.anchors.margins
                     radius:12;color:selected?ui.cardSelected:ui.card
                     border.color:selected?ui.selectedLine:ui.line;border.width:1
                     Behavior on color {ColorAnimation {duration:ui.motionAllowed?120:0}}
                     ColumnLayout {
-                        id:cardContent;anchors.fill:parent;anchors.margins:14;spacing:12
+                        id:cardContent;anchors.fill:parent;anchors.margins:root.compact?12:14;spacing:root.compact?8:12
                         Item {
                             objectName:"scenarioPreview_"+card.modelData.id
-                            Layout.fillWidth:true;Layout.preferredHeight:100
+                            Layout.fillWidth:true;Layout.preferredHeight:root.compact?88:100
                             clip:true
-                            Rectangle {anchors.fill:parent;radius:8;gradient:Gradient {GradientStop {position:0;color:ui.dark?"#293b40":"#e1eded"}GradientStop {position:1;color:ui.dark?"#30364a":"#dbe3f3"}}}
+                            Rectangle {
+                                anchors.fill:parent;radius:9
+                                gradient:Gradient {
+                                    orientation:Gradient.Horizontal
+                                    GradientStop {position:0;color:Qt.tint(ui.soft,ui.wash(card.accent,.17))}
+                                    GradientStop {position:1;color:Qt.tint(ui.soft,ui.wash(card.accent,.06))}
+                                }
+                            }
                             Rectangle {
                                 visible:card.preview.kind==="bar"
                                 x:10;y:(parent.height-height)/2;width:parent.width-20;height:24;radius:4
                                 color:ui.dark?"#da2c323a":"#eaffffff"
-                                Row {
-                                    anchors.centerIn:parent;spacing:14
-                                    Repeater {model:card.metrics.slice(0,4);Row {required property var modelData;spacing:4;Icon {width:10;height:10;name:modelData.icon || "sensors";ink:card.accent}Text {text:ui.t(modelData.label);color:ui.ink;font.family:ui.fontFamily;font.pixelSize:9}}}
+                                RowLayout {
+                                    anchors.fill:parent;anchors.leftMargin:8;anchors.rightMargin:8;spacing:8
+                                    Repeater {
+                                        model:card.metrics.slice(0,card.width<322?3:4)
+                                        RowLayout {
+                                            required property var modelData
+                                            spacing:3;Layout.fillWidth:true;Layout.minimumWidth:0
+                                            Icon {Layout.preferredWidth:11;Layout.preferredHeight:11;name:modelData.icon || "sensors";ink:card.accent}
+                                            Text {Layout.fillWidth:true;Layout.minimumWidth:0;elide:Text.ElideRight;text:ui.t(modelData.label);color:ui.ink;font.family:ui.fontFamily;font.pixelSize:10}
+                                        }
+                                    }
                                 }
                             }
                             Row {
@@ -107,8 +123,8 @@ Item {
                         Text {Layout.fillWidth:true;text:ui.t(card.modelData.summary || "");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;elide:Text.ElideRight;visible:!!text}
                         RowLayout {
                             Layout.fillWidth:true;spacing:8;visible:root.removeId!==card.modelData.id
-                            ActionButton {objectName:"scenarioPreviewButton_"+card.modelData.id;Layout.fillWidth:true;text:card.selected?ui.t("正在预览"):ui.t("预览方案");checked:card.selected;enabled:!root.busy;onClicked:root.previewRequested(card.modelData.id)}
-                            ActionButton {objectName:"scenarioApplyButton_"+card.modelData.id;Layout.fillWidth:true;text:ui.t("使用方案");accent:card.selected;enabled:!root.busy;onClicked:root.applyRequested(card.modelData.id)}
+                            ActionButton {objectName:"scenarioPreviewButton_"+card.modelData.id;Layout.fillWidth:true;Layout.minimumWidth:0;text:card.selected?ui.t("正在预览"):ui.t("预览方案");checked:card.selected;flat:true;quiet:true;enabled:!root.busy;onClicked:root.previewRequested(card.modelData.id)}
+                            ActionButton {objectName:"scenarioApplyButton_"+card.modelData.id;Layout.fillWidth:true;Layout.minimumWidth:0;text:ui.t("使用方案");accent:card.selected;enabled:!root.busy;onClicked:root.applyRequested(card.modelData.id)}
                         }
                         RowLayout {
                             Layout.fillWidth:true;spacing:8;visible:root.removeId===card.modelData.id
@@ -126,7 +142,7 @@ Item {
         Text {Layout.fillWidth:true;visible:!root.scenarios.length;text:ui.t("暂无可用场景");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12}
         ColumnLayout {
             Layout.fillWidth:true;spacing:8;visible:root.allowSave
-            Text {text:ui.t("保存自己的工作方式");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:13;font.weight:Font.Medium}
+            Text {Layout.topMargin:6;text:ui.t("保存自己的工作方式");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:14;font.weight:Font.DemiBold}
             RowLayout {
                 Layout.fillWidth:true;spacing:8
                 TextField {id:scenarioName;objectName:"scenarioNameInput";Layout.fillWidth:true;Layout.minimumWidth:0;implicitHeight:34;maximumLength:20;placeholderText:ui.t("给当前布局命名");placeholderTextColor:ui.muted;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:12;selectByMouse:true;background:GlassSurface {tone:"field";focused:scenarioName.activeFocus}}

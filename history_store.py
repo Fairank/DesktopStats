@@ -24,7 +24,7 @@ RETENTION = 7 * 86400
 SECOND_RETENTION = 3600
 DEFAULT_METRICS = (
     "cpu_usage", "cpu_temp", "cpu_power", "cpu_frequency", "ram_percent",
-    "ram_used_gb", "battery_percent", "battery_watts", "battery_charge_watts",
+    "ram_used_gb", "ram_available_gb", "commit_free_gb", "battery_percent", "battery_watts", "battery_charge_watts",
     "battery_discharge_watts", "cpu_fan_rpm", "gpu_fan_rpm", "system_fan_rpm",
     "adapter_input_watts", "dc_input_watts", "adapter_output_watts", "system_power", "voltage",
 )

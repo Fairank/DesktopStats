@@ -11,6 +11,15 @@ from top_bar_layout import DISPLAY_STYLES
 from top_bar_profiles import ICON_EFFECTS, paired_channels, validate_group_metrics
 
 BAR_DESIGNS = ("classic", "capsule", "instrument")
+MIN_ITEM_WIDTH = 40
+MAX_ITEM_WIDTH = 1024
+
+
+def valid_width(width):
+    # Zero explicitly restores automatic sizing, even in a per-display override.
+    return type(width) is int and (width == 0 or MIN_ITEM_WIDTH <= width <= MAX_ITEM_WIDTH)
+
+
 APPEARANCE_DEFAULTS = dict(
     follow_global=True, skin="glass", glass_transparency=50.0, design="classic"
 )
@@ -212,6 +221,11 @@ def validate_top_bar(value):
                 raise ValueError("请先绑定外部传感器")
         elif prefs["sensor_bindings"]:
             raise ValueError("顶部栏指标与传感器绑定不一致")
+        if "width_dip" in source:
+            if not valid_width(source["width_dip"]):
+                raise ValueError("顶部栏指标宽度无效")
+            if source["width_dip"]:
+                prefs["width_dip"] = source["width_dip"]
         if "paused_icons" in source:
             paused = source["paused_icons"]
             choices = set(prefs.get("metrics", [metric])) | {key for key, _ in paired_channels(metric)}
@@ -220,7 +234,7 @@ def validate_top_bar(value):
                     or len(set(paused)) != len(paused)):
                 raise ValueError("不支持的图标动效开关")
             prefs["paused_icons"] = sorted(paused)
-        unknown = set(source) - set(prefs)
+        unknown = set(source) - set(prefs) - {"width_dip"}
         if unknown:
             raise ValueError("不支持的顶部栏指标设置")
         out["items"].append(dict(id=identifier, metric=metric, prefs=copy.deepcopy(prefs)))
@@ -253,7 +267,8 @@ def _with_layouts(bar, value):
             raise ValueError("显示器布局无效")
         seen, entries = set(), []
         for row in spec["entries"]:
-            if (not isinstance(row, dict) or set(row) != {"id", "visible", "placement"}
+            if (not isinstance(row, dict) or set(row) - {"width_dip"} != {"id", "visible", "placement"}
+                    or not valid_width(row.get("width_dip", 0))
                     or type(row["visible"]) is not bool or row["placement"] not in ("left", "right")
                     or not _target(row["id"]) or row["id"] in seen):
                 raise ValueError("显示器指标无效")
@@ -270,8 +285,14 @@ def screen_rows(rows, layout):
     if not layout:
         return rows
     by_id = {row["id"]: row for row in rows}
-    return [dict(by_id[item["id"]], placement=item["placement"]) for item in layout["entries"]
-            if item["visible"] and item["id"] in by_id]
+    result = []
+    for item in layout["entries"]:
+        if item["visible"] and item["id"] in by_id:
+            row = dict(by_id[item["id"]], placement=item["placement"])
+            if "width_dip" in item:
+                row["width_dip"] = item["width_dip"]
+            result.append(row)
+    return result
 
 
 def screen_style(style, layout):

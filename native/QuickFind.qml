@@ -52,8 +52,8 @@ Popup {
         input.forceActiveFocus()
     }
     onClosed: { readings = []; matches = [] }
-    background: Rectangle { color: ui.popupTop; radius: 16; border.color: ui.controlBorder }
-    Overlay.modal: Rectangle { color: ui.dark ? "#80030911" : "#45111c33" }
+    background: DialogSurface {}
+    Overlay.modal: Rectangle { color: ui.scrim }
     contentItem: ColumnLayout {
         spacing: 0
         RowLayout {
@@ -119,7 +119,14 @@ Popup {
                 }
                 contentItem: RowLayout {
                     spacing: 12
-                    Icon { name: result.modelData.glyph; ink: result.ListView.isCurrentItem ? ui.accent : ui.secondary }
+                    Rectangle {
+                        implicitWidth: 30; implicitHeight: 30; radius: 8
+                        color: result.ListView.isCurrentItem ? ui.wash(ui.accent,.11) : ui.soft
+                        Icon {
+                            anchors.centerIn: parent; width: 16; height: 16
+                            name: result.modelData.glyph; ink: result.ListView.isCurrentItem ? ui.accent : ui.secondary
+                        }
+                    }
                     Text {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
@@ -127,14 +134,15 @@ Popup {
                         textFormat: Text.PlainText
                         font.family: ui.fontFamily
                         font.pixelSize: 14
-                        color: ui.ink
+                        color: result.ListView.isCurrentItem ? ui.accent : ui.ink
+                        font.weight: result.ListView.isCurrentItem ? Font.DemiBold : Font.Normal
                         elide: Text.ElideRight
                     }
                     Text {
                         Layout.maximumWidth: result.width * .47
                         text: result.modelData.shortcut || result.modelData.note || ""
                         textFormat: Text.PlainText
-                        font.family: ui.fontFamily
+                        font.family: result.modelData.shortcut ? ui.numberFont : ui.fontFamily
                         font.pixelSize: 12
                         color: ui.muted
                         elide: Text.ElideMiddle

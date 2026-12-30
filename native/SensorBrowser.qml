@@ -302,7 +302,8 @@ ColumnLayout {
         id:diagnostics;objectName:"sourceDiagnosticsPopup";parent:Overlay.overlay
         width:Math.min(720,parent.width-32);height:Math.min(620,parent.height-32)
         x:(parent.width-width)/2;y:(parent.height-height)/2;padding:20;modal:true;focus:true
-        background:GlassSurface {tone:"popup"}
+        background: DialogSurface {}
+        Overlay.modal: Rectangle { color:ui.scrim }
         DiagnosticsPanel {anchors.fill:parent;closable:true;active:diagnostics.opened;onCloseRequested:diagnostics.close()}
     }
 }

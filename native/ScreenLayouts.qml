@@ -114,6 +114,12 @@ ColumnLayout {
                 onPicked:key=>root.edit("placement",key,row.modelData.id)
             }
             IconButton {
+                objectName:"screenWidthReset_"+row.modelData.id
+                visible:row.modelData.width_dip!==undefined
+                symbol:"undo";label:ui.t("恢复全局宽度")
+                onClicked:root.edit("width_dip","inherit",row.modelData.id)
+            }
+            IconButton {
                 symbol:"up";label:ui.t("上移");enabled:row.index>0
                 onClicked:root.edit("move",-1,row.modelData.id)
             }

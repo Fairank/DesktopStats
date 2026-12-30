@@ -8,9 +8,9 @@ from math import isfinite
 PROFILES = {
     'cpu': ('处理器', ('cpu_usage', 'cpu_temp', 'cpu_power', 'cpu_frequency', 'cpu_cores', 'cpu_threads')),
     'gpu': ('显卡', ('gpu_usage', 'gpu_temp', 'gpu_power', 'vram_gb', 'vram_total_gb',
-                          'vram_percent', 'gpu_clock', 'gpu_memory_clock', 'gpu_fan_percent')),
+                          'vram_free_gb', 'vram_percent', 'gpu_clock', 'gpu_memory_clock', 'gpu_fan_percent')),
     'memory': ('内存', ('ram_percent', 'ram_used_gb', 'ram_total_gb', 'ram_available_gb',
-                      'swap_percent', 'swap_used_gb')),
+                      'swap_percent', 'swap_used_gb', 'commit_free_gb')),
     'network': ('网络', ('net_download', 'net_upload', 'net_received_gb', 'net_sent_gb',
                        'net_rx_link', 'net_tx_link', 'net_discards')),
     'disk_io': ('磁盘读写', ('disk_read', 'disk_write', 'disk_latency_ms')),

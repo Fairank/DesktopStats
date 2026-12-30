@@ -175,7 +175,8 @@ Item {
             ctx.strokeStyle=ui.line; ctx.lineWidth=1
             for(let row=0;row<3;++row) { const y=p.y+p.height*row/2;ctx.beginPath();ctx.moveTo(p.x,y);ctx.lineTo(p.x+p.width,y);ctx.stroke() }
             for(let col=1;col<4;++col) { const x=p.x+p.width*col/4;ctx.beginPath();ctx.moveTo(x,p.y);ctx.lineTo(x,p.y+p.height);ctx.stroke() }
-            ctx.save();ctx.beginPath();ctx.rect(p.x-2,p.y-2,p.width+4,p.height+4);ctx.clip()
+            // Reserve the same breathing room on both sides for endpoint markers.
+            ctx.save();ctx.beginPath();ctx.rect(p.x-7,p.y-7,p.width+14,p.height+14);ctx.clip()
             // Paint the selected curve last so it stays visible at crossings.
             for(let row=root.series.length-1;row>=0;--row) {
                 const series=root.series[row], points=series.points || []
@@ -188,16 +189,35 @@ Item {
                     ctx.moveTo(x,root.pointY(point.minimum));ctx.lineTo(x,root.pointY(point.peak))
                 }
                 ctx.stroke();ctx.globalAlpha=1;ctx.lineWidth=row===0?2:1.5
-                let segments=[],segment=[],previous=null,last=null
+                let segments=[],segment=[],previous=null,last=null,validCount=0
                 for(const point of points) {
                     if(!root.validPoint(point) || previous && point.timestamp<previous.timestamp) {
                         if(segment.length)segments.push(segment)
                         segment=[];previous=null
                         if(!root.validPoint(point))continue
                     }
-                    segment.push(point);previous=point;last=point
+                    segment.push(point);previous=point;++validCount
+                    if(!last || point.timestamp>=last.timestamp)last=point
                 }
                 if(segment.length)segments.push(segment)
+                // Only bracket wide interior breaks on a single curve. A gap on
+                // one sensor must not look like a gap across all comparisons.
+                if(root.series.length===1 && segments.length>1) {
+                    ctx.save();ctx.strokeStyle=ui.secondary;ctx.lineWidth=1;ctx.globalAlpha=.33
+                    ctx.beginPath()
+                    for(let i=1;i<segments.length;++i) {
+                        const before=segments[i-1],after=segments[i]
+                        const left=root.pointX(before[before.length-1].timestamp),right=root.pointX(after[0].timestamp)
+                        if(right-left<18)continue
+                        for(const edge of [left,right]) {
+                            const x=Math.floor(edge)+.5
+                            for(let y=p.y+3;y<p.y+p.height-3;y+=7) {
+                                ctx.moveTo(x,y);ctx.lineTo(x,y+3)
+                            }
+                        }
+                    }
+                    ctx.stroke();ctx.restore()
+                }
                 for(const segment of segments) {
                     if(row===0 && segment.length>1) {
                         const wash=ctx.createLinearGradient(0,p.y,0,p.y+p.height)
@@ -215,11 +235,21 @@ Item {
                         if(at)ctx.lineTo(x,y);else ctx.moveTo(x,y)
                     }
                     ctx.stroke()
+                    if(validCount<=6 || segment.length===1) {
+                        for(const point of segment) {
+                            ctx.beginPath();ctx.arc(root.pointX(point.timestamp),root.pointY(point.value),2.5,0,Math.PI*2);ctx.fill()
+                        }
+                    }
                 }
-                // Sparse samples remain visibly sparse rather than implying a long history.
-                if(points.filter(point=>root.validPoint(point)).length<=6)
-                    for(const point of points)if(root.validPoint(point)) {ctx.beginPath();ctx.arc(root.pointX(point.timestamp),root.pointY(point.value),2.5,0,Math.PI*2);ctx.fill()}
-                if(last) {ctx.beginPath();ctx.arc(root.pointX(last.timestamp),root.pointY(last.value),3,0,Math.PI*2);ctx.fill()}
+                if(last) {
+                    const x=root.pointX(last.timestamp),y=root.pointY(last.value)
+                    if(row===0) {
+                        ctx.save();ctx.globalAlpha=ui.dark?.26:.16
+                        ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fill();ctx.restore()
+                    }
+                    ctx.beginPath();ctx.arc(x,y,row===0?4:3,0,Math.PI*2);ctx.fill()
+                    ctx.strokeStyle=ui.popupTop;ctx.lineWidth=1.4;ctx.stroke()
+                }
             }
             ctx.restore()
         }
@@ -268,7 +298,7 @@ Item {
         y:Math.max(0,Math.min(root.plotRect.y+6,root.height-height))
         width:Math.min(242,root.plotRect.width,Math.max(174,(alignLeft?cursor.x:root.width-cursor.x)-12))
         height:readingColumn.implicitHeight+2*readingColumn.anchors.margins
-        radius:8;color:ui.popupTop;border.color:ui.line
+        radius:ui.controlRadius;color:ui.popupTop;border.color:ui.controlBorder
         Column {
             id:readingColumn
             anchors.fill:parent;anchors.margins:reading.compact?6:9;spacing:reading.compact?2:7
@@ -282,7 +312,7 @@ Item {
                         width:parent.width;spacing:7
                         Rectangle {width:6;height:6;radius:3;color:modelData.color;anchors.verticalCenter:parent.verticalCenter}
                         Text {width:parent.width-valueLabel.width-20;text:modelData.label;color:ui.ink;font.family:ui.fontFamily;font.pixelSize:12;elide:Text.ElideRight}
-                        Text {id:valueLabel;text:modelData.value+(modelData.value!=="—" && modelData.unit?" "+modelData.unit:"");color:ui.ink;font.family:ui.fontFamily;font.pixelSize:12;font.weight:Font.Medium}
+                        Text {id:valueLabel;text:modelData.value+(modelData.value!=="—" && modelData.unit?" "+modelData.unit:"");color:ui.ink;font.family:ui.numberFont;font.features:({"tnum":1});font.pixelSize:12;font.weight:Font.DemiBold}
                     }
                     Text {visible:!!modelData.range;width:parent.width;text:ui.t("区间范围")+" "+modelData.range;color:ui.muted;font.family:ui.fontFamily;font.pixelSize:11;elide:Text.ElideRight}
                 }

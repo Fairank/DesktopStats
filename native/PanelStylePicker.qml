@@ -21,12 +21,12 @@ Rectangle {
         id: choices
         x: picker.inset; y: x
         width: parent.width - 2*x
-        height: picker.compact ? 34 : 60
+        height: picker.compact ? 34 : 88
         spacing: picker.compact ? 4 : 12
         uniformCellSizes: true
         Repeater {
             model: [
-                {key:"glass", label:ui.t("磨砂玻璃"), top:"#bed7fa", bottom:"#cac6ea", paper:"#bdffffff", ink:"#526fa3"},
+                {key:"glass", label:ui.t("磨砂玻璃"), top:"#a9cffd", bottom:"#c8c3fa", paper:"#d4ffffff", ink:"#405fd4"},
                 {key:"minimal", label:ui.t("清新极简"), top:"#e1eae6", bottom:"#d5e4dd", paper:"#ffffff", ink:"#46766a"},
                 {key:"studio", label:ui.t("专业深色"), top:"#304353", bottom:"#263545", paper:"#182430", ink:"#6ad8c7"}
             ]
@@ -60,20 +60,40 @@ Rectangle {
                         anchors.fill: parent
                         anchors.leftMargin: picker.compact ? 6 : 12
                         anchors.rightMargin: picker.compact ? 6 : 16
-                        spacing: picker.compact ? 4 : 14
-                        Rectangle {
+                        spacing: picker.compact ? 4 : 12
+                        Loader {
                             visible: !picker.compact
-                            Layout.preferredWidth: 58; Layout.preferredHeight: 38; radius: 7
-                            gradient: Gradient {
-                                orientation: Gradient.Horizontal
-                                GradientStop { position: 0; color: option.modelData.top }
-                                GradientStop { position: 1; color: option.modelData.bottom }
-                            }
-                            Rectangle {
-                                x: 7; y: 6; width: 44; height: 26; radius: 4; color: option.modelData.paper
-                                Rectangle { x: 6; y: 6; width: 12; height: 3; radius: 1.5; color: option.modelData.ink }
-                                Rectangle { x: 6; y: 13; width: 31; height: 2; radius: 1; color: option.modelData.ink; opacity: .52 }
-                                Rectangle { x: 6; y: 18; width: 21; height: 2; radius: 1; color: option.modelData.ink; opacity: .32 }
+                            active: visible
+                            Layout.preferredWidth: option.width < 252 ? 76 : 94
+                            Layout.preferredHeight: 64
+                            sourceComponent: Rectangle {
+                                radius:8
+                                gradient: Gradient {
+                                    orientation: Gradient.Horizontal
+                                    GradientStop { position: 0; color: option.modelData.top }
+                                    GradientStop { position: 1; color: option.modelData.bottom }
+                                }
+                                Rectangle {
+                                    anchors.fill:parent;anchors.margins:7;radius:5
+                                    color:option.modelData.paper
+                                    Rectangle {
+                                        x:4;y:5;width:13;height:parent.height-10;radius:3
+                                        color:ui.wash(option.modelData.ink,.1)
+                                        Column {
+                                            x:3;y:5;spacing:4
+                                            Repeater {
+                                                model:4
+                                                Rectangle {required property int index; width:7;height:3;radius:1.5;color:option.modelData.ink;opacity:index===0?1:.34}
+                                            }
+                                        }
+                                    }
+                                    Rectangle {x:22;y:7;width:16;height:3;radius:1.5;color:option.modelData.ink}
+                                    Rectangle {x:22;y:14;width:parent.width-28;height:2;radius:1;color:option.modelData.ink;opacity:.25}
+                                    ReadingSpark {
+                                        x:19;y:18;width:parent.width-22;height:28
+                                        samples:[6,8,4,10,8,15,12,14];spanFloor:14;filled:false;tone:option.modelData.ink
+                                    }
+                                }
                             }
                         }
                         Text {
@@ -85,6 +105,7 @@ Rectangle {
                             color: option.chosen ? ui.accent : ui.ink
                             horizontalAlignment: picker.compact ? Text.AlignHCenter : Text.AlignLeft
                             elide: Text.ElideRight
+                            ToolTip.visible:truncated && option.hovered;ToolTip.text:text
                         }
                         Icon { visible: !picker.compact; opacity: option.chosen ? 1 : 0; name:"check"; width:16; height:16; ink:ui.accent }
                     }

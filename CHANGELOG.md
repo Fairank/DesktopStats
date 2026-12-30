@@ -1,5 +1,36 @@
 # Changes
 
+## 0.26.0-preview.45
+
+- In **Experiments → Monitor**, keep **Auto** or choose a refresh interval of 1, 2, 5, 10, 30 or 60 seconds. Results appear as they arrive. Slow sources skip overlapping checks, and failed checks back off. At 1, 2 or 5 seconds, Desktop Stats tries to reuse a trusted SSH connection.
+- In **Sources**, rename this PC, an SSH host, a device snapshot or a progress file. Display names stay in the local profile. Clear a name and save to restore its default.
+
+## 0.26.0-preview.44
+
+Install preview.44 once for the changes from both preview.43 and preview.44.
+
+- Open **Experiments** from the sidebar, tray menu, Quick find or Ctrl+7. Check GPU load and free VRAM alongside detected training, inference and evaluation jobs. Follow progress and estimated time remaining from supported local logs.
+- Add a shared Desktop Stats snapshot or a trusted OpenSSH host with NVIDIA tools. Sharing is off by default. A stale snapshot or a disconnected host never triggers a task completion notification.
+- Reduce background sampling while a job is running. Pause monitoring during low memory protection and check the app’s own resource usage, supervisor and recovery status in **Protection & replay**.
+- Drag top bar readings to rearrange them. Drag the inner edge to resize a reading and double-click that edge to restore automatic width. Hover for up to 60 seconds of trend data. Load colors flag high readings and confirmed alerts get priority when space runs out.
+- Preview six workspace scenes, including Everyday, Office, Gaming and AI experiments. The AI layout places GPU readings alongside available RAM and Windows commit headroom.
+
+## 0.26.0-preview.42
+
+This cumulative update includes the preview.41 and preview.42 changes in one installation.
+
+- Open **Protection & replay** from Overview, Preferences, the tray menu or Ctrl+K. Configure sustained alerts for available RAM, Windows commit headroom, VRAM use and CPU and GPU temperatures. Each rule has a separate clear threshold and a five-minute cooldown.
+- Updated the overview, navigation, controls and dialog layouts. Keep the current settings page open when reviewing protection options.
+- Review up to 64 local incidents with available readings from 30 seconds before and after each event. Process logging is on by default and can be turned off. It stores up to three names and private memory amounts per snapshot.
+- Adapt background sampling during idle periods and sustained high load. Pause decorative motion, reduce diagnostic writes and keep the saved refresh interval. Memory protection still checks RAM and commit headroom every second.
+- Check for a stalled desktop heartbeat and confirm the window remains unresponsive before replacing a background worker. Skip forced recovery while editing or under memory pressure. Share the existing crash retry limit.
+
+## 0.26.0-preview.40
+
+- Check physical memory and system commit headroom before starting the desktop. Under pressure, release the hardware readers and update RAM alone every five seconds.
+- Temporarily close the desktop during sustained critical pressure when no edits are pending. Resume after 30 seconds of healthy readings.
+- Recover from unexpected desktop exits in the background with bounded retries. Respect quit, sign-out, upgrades and uninstall. Added an install-only option for busy machines.
+
 ## 0.26.0-preview.39
 
 - Choose Row for a 24 px strip or drag an automatic widget down to 16 px. Resizing keeps the current display assignment and docking preference.

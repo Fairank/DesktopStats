@@ -23,7 +23,7 @@ MAX_CUSTOM = 8
 # device bindings contain UTF-8 names. Keep reads and writes under one budget.
 MAX_FILE_BYTES = 8 * 1024 * 1024
 BUILTINS = (
-    dict(id="office", label="日常办公", description="轻巧的状态栏，让注意力留给工作。",
+    dict(id="office", label="办公", description="轻巧的状态栏，让注意力留给工作。",
          icon="grid", accent="#3678c9", summary="1 个桌面条 · CPU · 内存 · 网络 · 电池", kind="bar",
          metrics=["cpu_usage", "ram_percent", "net_download", "battery_percent"]),
     dict(id="performance", label="性能观察", description="温度、负载与功率，放在一起看。",
@@ -32,6 +32,16 @@ BUILTINS = (
     dict(id="endurance", label="电池续航", description="保留必要读数，不主动唤醒独显。",
          icon="battery", accent="#3e8770", summary="1 个桌面条 · 电池 · 内存", kind="compact",
          metrics=["battery_percent", "battery_discharge_watts", "ram_percent"]),
+    dict(id="daily", label="日常", description="随时查看内存和网速。",
+         icon="network", accent="#25868b", summary="1 个桌面条 · 内存 · 网络", kind="compact",
+         metrics=["ram_percent", "net_download"]),
+    dict(id="game", label="游戏", description="全屏时暂停图标动效，读数照常更新。",
+         icon="gpu", accent="#9864bc", summary="1 个桌面条 · GPU · 显存 · CPU", kind="bar",
+         metrics=["gpu_usage", "gpu_temp", "vram_percent", "cpu_usage"]),
+    dict(id="ai", label="AI 实验", description="同时关注显存、内存和系统提交余量。",
+         icon="memory", accent="#4e65c5", summary="2 个小组件 · GPU · 内存 · 提交余量", kind="cards",
+         metrics=["vram_free_gb", "gpu_usage", "gpu_temp", "gpu_power",
+                  "ram_available_gb", "commit_free_gb", "ram_percent"]),
 )
 
 
@@ -54,22 +64,29 @@ def builtin(identifier, base):
     # Display selection and material choices belong to the user. Scenes replace
     # content/layout only, not their preferred monitor or glass appearance.
     value.update(mode="separate", visible=True, widget_order=[], widgets={})
-    if identifier == "performance":
-        for key, template in (("w_scene_cpu", "cpu"), ("w_scene_gpu", "gpu")):
+    if identifier in ("performance", "ai"):
+        cards = (
+            ("w_scene_cpu", "cpu", ["cpu_temp", "cpu_usage", "cpu_power"]),
+            ("w_scene_gpu", "gpu", ["gpu_temp", "gpu_usage", "gpu_power"]),
+        ) if identifier == "performance" else (
+            ("w_scene_ai_gpu", "gpu", spec["metrics"][:4]),
+            ("w_scene_ai_memory", "memory", spec["metrics"][4:]),
+        )
+        for key, template, content in cards:
             prefs = from_template(template)
-            prefs.update(form="free", width=250, height=146, show_title=True,
-                         content=["cpu_temp", "cpu_usage", "cpu_power"] if template == "cpu"
-                         else ["gpu_temp", "gpu_usage", "gpu_power"])
+            prefs.update(form="free", width=280 if identifier == "ai" else 250,
+                         height=176 if identifier == "ai" else 146, show_title=True, content=content)
             value["widgets"][key] = prefs
             value["widget_order"].append(key)
     else:
         prefs = from_template("status_bar")
-        prefs.update(content=list(spec["metrics"]), width=680 if identifier == "office" else 460,
+        prefs.update(content=list(spec["metrics"]), width=680 if spec["kind"] == "bar" else 460,
                      height=40, show_title=False)
         value["widgets"]["w_scene_status"] = prefs
         value["widget_order"] = ["w_scene_status"]
     # Keep the user's enable/monitor/appearance choices. A disabled menu bar
     # stays disabled; when enabled it adopts the same selected scene's content.
+    value["top_bar"]["game_mode"] = identifier == "game"
     value["top_bar"]["items"] = [
         dict(id="b_scene_" + metric, metric=metric,
              prefs=dict(style="duplex_inline" if metric == "net_download" else "icon_value",

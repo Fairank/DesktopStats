@@ -101,7 +101,8 @@ Item {
         height:Math.min(parent?parent.height-32:640,actualContent.implicitHeight+48)
         modal:true; focus:true; padding:24
         closePolicy:Popup.CloseOnEscape|Popup.CloseOnPressOutside
-        background:GlassSurface { radius:18; tone:"popup" }
+        background: DialogSurface {}
+        Overlay.modal: Rectangle { color:ui.scrim }
         ScrollView {
             id:actualScroll
             anchors.fill:parent; contentWidth:Math.max(availableWidth,root.actualWidth+16); clip:true

@@ -6,8 +6,8 @@ QtObject {
     readonly property bool studio:presentation==="studio"
     // A single native backdrop for the whole window. Reserve contrast at full transmission.
     readonly property real transmission: glass && typeof panelTransmission === "number" ? panelTransmission / 100 : 0
-    readonly property color frostBase: dark ? "#20232a" : "#f5f7fa"
-    readonly property color frostRail: dark ? "#191c23" : "#edf0f5"
+    readonly property color frostBase: dark ? "#171d29" : "#f7f9ff"
+    readonly property color frostRail: dark ? "#111724" : "#f0f4fc"
     function coating(tint, amount) {
         return Qt.rgba(tint.r, tint.g, tint.b, translucentBackdrop ? 1 - amount * transmission : 1)
     }
@@ -43,7 +43,12 @@ QtObject {
     readonly property int captionSize: 12
     readonly property int metaSize: 11
     readonly property int controlHeight: 34
-    readonly property int controlRadius: glass ? 10 : 8
+    readonly property int controlRadius: glass ? 9 : 8
+    readonly property int dialogRadius: studio ? 14 : 18
+    readonly property color scrim: dark ? "#85030713" : "#53162242"
+    function wash(ink, strength) {
+        return Qt.rgba(ink.r, ink.g, ink.b, strength * (dark ? 1.55 : 1))
+    }
     readonly property color ink: translucentBackdrop ? (dark ? "#f5f6f8" : "#1f242b") :
         minimal ? (dark ? "#f3f3f1" : "#202323") : studio ? "#edf5f7" : (dark ? "#f5f6f8" : "#172132")
     readonly property color muted: translucentBackdrop ? (dark ? "#b8bdc7" : "#303945") :
@@ -52,10 +57,10 @@ QtObject {
     readonly property color secondary: minimal || studio ? muted : dark ? "#b6c2d2" : "#58677c"
     readonly property color panelLine: minimal ? (dark?"#3b3c3c":"#e5e7e6") : studio?"#2b3844":
         glass?(dark?"#20ffffff":"#12516a89"):dark ? "#374352" : "#dfe5ed"
-    readonly property color soft: minimal ? (dark?"#292a2a":"#f6f7f6"):studio?"#141e27":glass?(dark?"#18212b":"#eef2f7"):dark ? "#1c2531" : "#f2f5f9"
-    readonly property color activeRail: minimal ? (dark?"#383938":"#e8eae9"):studio?"#22343c":glass?(dark?"#444e668e":"#e6ffffff"):dark ? "#2a3d56" : "#ffffff"
+    readonly property color soft: minimal ? (dark?"#292a2a":"#f6f7f6"):studio?"#141e27":glass?(dark?"#191f2d":"#f1f4fb"):dark ? "#1c2531" : "#f2f5f9"
+    readonly property color activeRail: minimal ? (dark?"#383938":"#e8eae9"):studio?"#22343c":glass?(dark?"#303f63":"#dfe7ff"):dark ? "#2a3d56" : "#ffffff"
     readonly property color positive: dark ? "#61d8b6" : "#08765e"
-    readonly property color chartBlue: minimal ? (dark?"#60cfb8":"#078574"):studio?"#50dbc3":dark ? "#82b2ff" : "#2b66db"
+    readonly property color chartBlue: minimal ? (dark?"#60cfb8":"#078574"):studio?"#50dbc3":dark ? "#92b6ff" : "#395fd5"
     readonly property color chartViolet: minimal ? (dark?"#98bcf6":"#507ac3"):studio?"#82acff":dark ? "#b4a2ff" : "#7955c9"
     readonly property color chartMint: minimal ? (dark?"#bca3ec":"#8767bb"):studio?"#f0b774":dark ? "#55cbb7" : "#008879"
     readonly property color danger: dark ? "#ffa6a6" : "#b63740"
@@ -68,12 +73,12 @@ QtObject {
     readonly property color hover: dark ? "#17ffffff" : "#0c000000"
     readonly property color pressed: dark ? "#24ffffff" : "#14000000"
     readonly property color disabledText: dark ? "#7e8998" : "#88929f"
-    readonly property color accent: studio?"#73dfce":minimal?(dark?"#81dbc6":"#006f60"):glass?(dark?"#98c2ff":"#165bc5"):dark ? "#86b7ff" : "#285cd1"
-    readonly property color accentFill: studio?"#087d71":minimal?(dark?"#127865":"#202625"):glass?"#1964d5":"#285cd1"
-    readonly property color accentHover: studio||minimal&&dark?"#087164":minimal?"#363c3b":"#214ebd"
-    readonly property color accentPressed: studio||minimal&&dark?"#086458":minimal?"#101716":"#1d42a1"
-    readonly property color selection: minimal?(dark?"#293d38":"#e7f4ef"):studio?"#1a393a":glass?(dark?"#2a405d":"#e6effc"):dark ? "#293e5d" : "#e5edfd"
-    readonly property color selectedLine: minimal?(dark?"#4a8679":"#96c6b9"):studio?"#439e95":dark ? "#6a9ee8" : "#7fa4e9"
+    readonly property color accent: studio?"#73dfce":minimal?(dark?"#81dbc6":"#006f60"):glass?(dark?"#acc4ff":"#304fc0"):dark ? "#86b7ff" : "#285cd1"
+    readonly property color accentFill: studio?"#087d71":minimal?(dark?"#127865":"#202625"):glass?"#405fd4":"#285cd1"
+    readonly property color accentHover: studio||minimal&&dark?"#087164":minimal?"#363c3b":"#344fc2"
+    readonly property color accentPressed: studio||minimal&&dark?"#086458":minimal?"#101716":"#2d43a9"
+    readonly property color selection: minimal?(dark?"#293d38":"#e7f4ef"):studio?"#1a393a":glass?(dark?"#2c3c5c":"#eaf0ff"):dark ? "#293e5d" : "#e5edfd"
+    readonly property color selectedLine: minimal?(dark?"#4a8679":"#96c6b9"):studio?"#439e95":dark ? "#7499e6" : "#96acee"
     readonly property color field: minimal?(dark?"#292b2a":"#ffffff"):studio?"#1d2833":glass?(dark?"#cf2f3641":"#cfffffff"):dark ? "#26303d" : "#ffffff"
     readonly property color group: minimal||studio||glass?card:dark ? "#222b37" : "#ffffff"
     readonly property color well: dark ? "#1f2329" : "#e9eef4"
@@ -81,14 +86,14 @@ QtObject {
     readonly property color segmentSelected: minimal&&dark?"#393b3a":studio?"#29404c":dark ? "#424954" : "#ffffff"
     readonly property color tile: studio||minimal?field:dark ? "#26303d" : "#ffffff"
     readonly property color card: minimal?(dark?"#252726":"#ffffff"):studio?"#16212b":
-        glass?(dark?Qt.rgba(.166,.185,.22,.97-.21*transmission):Qt.rgba(1,1,1,.96-.28*transmission)):dark ? "#222b37" : "#ffffff"
+        glass?(dark?Qt.rgba(.137,.167,.222,.97-.19*transmission):Qt.rgba(1,1,1,.98-.19*transmission)):dark ? "#222b37" : "#ffffff"
     readonly property color cardHover: minimal?(dark?"#303231":"#f6f8f7"):studio?"#1e2e39":dark ? "#293645" : "#f8fbff"
     readonly property color cardSelected: selection
     readonly property color cardTop: card
     readonly property color cardBottom: card
     readonly property color previewCanvas: dark ? "#232931" : "#e9eef4"
     readonly property color fallback: minimal?(dark?"#1e201f":"#ffffff"):studio?"#0e151e":
-        glass?(dark?"#1b2028":"#e8edf4"):dark ? "#171e28" : "#f4f6f9"
+        glass?(dark?"#171d29":"#f1f4fa"):dark ? "#171e28" : "#f4f6f9"
     // The window is the one material plane; controls keep a stable reading fill.
     readonly property color windowTop: glass ? (translucentBackdrop ? coating(frostBase,dark?.26:.38) : fallback) : translucentBackdrop ? (dark ? "#d6242426" : "#a3ffffff") : fallback
     readonly property color windowBottom: windowTop
@@ -103,7 +108,7 @@ QtObject {
     readonly property color panelBottom: group
     readonly property color fieldTop: field
     readonly property color fieldBottom: field
-    readonly property color popupTop: studio?"#19232e":minimal&&dark?"#2b2d2c":dark ? "#2b3038" : "#ffffff"
+    readonly property color popupTop: studio?"#19232e":minimal&&dark?"#2b2d2c":dark ? "#222a3a" : "#ffffff"
     readonly property color popupBottom: popupTop
     readonly property color frostedPopupTop: translucentBackdrop ? (dark ? "#d12b3038" : "#e8ffffff") : popupTop
     readonly property color frostedPopupBottom: frostedPopupTop

@@ -56,7 +56,7 @@ Item {
                     }
                     Text {
                         id:caption;anchors.fill:parent;anchors.leftMargin:parent.decorated?24:0
-                        text:tab.modelData.label;color:tab.checked?(root.underline?ui.accent:ui.ink):ui.muted
+                        text:tab.modelData.label;color:tab.checked?ui.accent:ui.muted
                         font.family:ui.fontFamily;font.pixelSize:root.underline?14:ui.captionSize
                         font.weight:tab.checked?Font.DemiBold:Font.Normal
                         horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter;elide:Text.ElideRight
@@ -68,7 +68,7 @@ Item {
                     Behavior on color { enabled: root.visible && ui.motionAllowed; ColorAnimation {duration:125} }
                     radius:ui.controlRadius-3;color:!root.underline && root.value===tab.modelData.id?ui.segmentSelected:tab.hovered?ui.hover:"transparent"
                     border.width:1
-                    border.color:tab.visualFocus?ui.accent:"transparent"
+                    border.color:tab.visualFocus?ui.accent:tab.checked && !root.underline?ui.panelLine:"transparent"
                     Rectangle {
                         visible:root.underline && root.value===tab.modelData.id
                         anchors.bottom:parent.bottom;width:parent.width;height:2;radius:1;color:ui.accent

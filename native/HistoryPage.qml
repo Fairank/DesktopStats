@@ -311,9 +311,14 @@ Item {
                     id:historyPlot;anchors.centerIn:parent;width:parent.width-2*root.inset;spacing:root.narrow?10:12
                     RowLayout {
                         Layout.fillWidth:true;spacing:root.narrow?10:14
-                        Icon {
-                            visible:root.width>=444;Layout.preferredWidth:22;Layout.preferredHeight:22
-                            name:root.selectedMetadata.icon || "sensors";ink:root.lineColors[root.colorOrder[0]]
+                        Rectangle {
+                            readonly property color tint:root.lineColors[root.colorOrder[0]]
+                            visible:root.width>=444;Layout.preferredWidth:36;Layout.preferredHeight:36
+                            radius:ui.controlRadius;color:ui.wash(tint,.09)
+                            Icon {
+                                anchors.centerIn:parent;width:20;height:20
+                                name:root.selectedMetadata.icon || "sensors";ink:parent.tint
+                            }
                         }
                         ColumnLayout {
                             Layout.fillWidth:true;Layout.minimumWidth:0;spacing:4
@@ -324,7 +329,7 @@ Item {
                         RowLayout {
                             spacing:5
                             Text {objectName:"historyLatestValue";Layout.alignment:Qt.AlignBaseline;text:root.readable?root.number(root.result.latest):"—";color:ui.ink;font.family:ui.numberFont;font.features:({"tnum":1});font.pixelSize:root.narrow?28:36;font.weight:Font.DemiBold}
-                            Text {objectName:"historyLatestUnit";text:root.result.unit || root.selectedMetadata.unit || "";color:ui.muted;font.family:ui.fontFamily;font.pixelSize:14;Layout.alignment:Qt.AlignBaseline}
+                            Text {objectName:"historyLatestUnit";visible:root.readable;text:root.result.unit || root.selectedMetadata.unit || "";color:ui.muted;font.family:ui.fontFamily;font.pixelSize:14;Layout.alignment:Qt.AlignBaseline}
                         }
                         Rectangle {Layout.preferredWidth:1;Layout.preferredHeight:28;color:ui.line}
                         ColumnLayout {
@@ -392,17 +397,30 @@ Item {
                                         Layout.fillWidth:true
                                         spacing:7
                                         Text {Layout.fillWidth:true;Layout.minimumWidth:0;text:ui.t(summaryCell.modelData.label);color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;elide:Text.ElideRight}
-                                        Icon {visible:summaryCell.enabled;width:13;height:13;name:"time";ink:summaryCell.hovered?ui.accent:ui.secondary}
+                                        Icon {visible:summaryCell.enabled;Layout.preferredWidth:13;Layout.preferredHeight:13;name:"time";ink:summaryCell.hovered?ui.accent:ui.secondary}
                                         Text {
                                             visible:summaryCell.enabled && summaryCell.width>=178
                                             text:summaryCell.enabled?Qt.formatTime(new Date(summaryCell.stamp*1000),"HH:mm:ss"):""
-                                            font.family:ui.numberFont;font.pixelSize:12;color:summaryCell.hovered?ui.accent:ui.secondary
+                                            font.family:ui.numberFont;font.features:({"tnum":1});font.pixelSize:12;color:summaryCell.hovered?ui.accent:ui.secondary
                                         }
                                     }
-                                    Text {
-                                        Layout.fillWidth:true;elide:Text.ElideRight;text:summaryCell.valueText
-                                        color:ui.ink;font.family:ui.numberFont;font.features:({"tnum":1})
-                                        font.pixelSize:root.narrow?17:20;font.weight:Font.DemiBold
+                                    RowLayout {
+                                        Layout.fillWidth:true;spacing:4
+                                        Text {
+                                            Layout.alignment:Qt.AlignBaseline;Layout.minimumWidth:0
+                                            text:root.number(summaryCell.reading);elide:Text.ElideRight
+                                            color:summaryCell.enabled && summaryCell.hovered?ui.accent:ui.ink
+                                            font.family:ui.numberFont;font.features:({"tnum":1})
+                                            font.pixelSize:root.narrow?17:22;font.weight:Font.DemiBold
+                                            fontSizeMode:Text.HorizontalFit;minimumPixelSize:12
+                                        }
+                                        Text {
+                                            Layout.alignment:Qt.AlignBaseline
+                                            visible:Number.isFinite(summaryCell.reading) && !!text
+                                            text:root.result.unit || "";color:ui.secondary
+                                            font.family:ui.fontFamily;font.pixelSize:root.narrow?11:12
+                                        }
+                                        Item {Layout.fillWidth:true;Layout.minimumWidth:0}
                                     }
                                     Item {Layout.fillHeight:true}
                                 }
@@ -412,7 +430,20 @@ Item {
                     RowLayout {
                         Layout.fillWidth:true;spacing:8;visible:!root.failed && !root.loading
                         Text {objectName:"historySampleCount";Layout.fillWidth:true;text:(Number.isInteger(root.result.count)?root.result.count:0)+" "+ui.t("个采样点")+(root.result.missing_count?" · "+root.result.missing_count+" "+ui.t("次缺失"):"");color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12;wrapMode:Text.WordWrap}
-                        Text {visible:typeof root.result.coverage==="number" && Number.isFinite(root.result.coverage);text:ui.t("覆盖率")+" "+Math.round(Math.max(0,Math.min(1,root.result.coverage || 0))*100)+"%";color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12}
+                        RowLayout {
+                            id:coverageMeter
+                            readonly property real coverage:Number.isFinite(root.result.coverage)?Math.max(0,Math.min(1,root.result.coverage)):0
+                            visible:Number.isFinite(root.result.coverage);spacing:8
+                            Rectangle {
+                                visible:root.width>=530;Layout.preferredWidth:68;Layout.preferredHeight:4
+                                color:ui.line;radius:2
+                                Rectangle {
+                                    width:parent.width*coverageMeter.coverage;height:parent.height;radius:2
+                                    color:root.lineColors[root.colorOrder[0]]
+                                }
+                            }
+                            Text {text:ui.t("覆盖率")+" "+Math.round(coverageMeter.coverage*100)+"%";color:ui.muted;font.family:ui.fontFamily;font.pixelSize:12}
+                        }
                     }
                     Text {
                         objectName:"historyAggregationNote";Layout.fillWidth:true

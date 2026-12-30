@@ -33,7 +33,8 @@ class SnapshotError(OSError):
 class WindowsProcessSnapshot:
     """Lazy native binding and reusable buffer, owned by one sampler worker."""
 
-    def __init__(self, *, query=None):
+    def __init__(self, *, query=None, private=False):
+        self.private = private
         self.query = query
         self.buffer = None
 
@@ -112,6 +113,9 @@ class WindowsProcessSnapshot:
                             memory_bytes=working_set,
                         )
                     )
+                    if self.private:
+                        # PrivatePageCount (in bytes) in the Windows x64 SPI prefix.
+                        rows[-1]["private_bytes"] = struct.unpack_from("<Q", buffer, offset + 200)[0]
                 else:
                     skipped += 1
             if not next_offset:

@@ -9,7 +9,10 @@ Button {
     readonly property bool disclosure: sectionIcon.length > 0
     hoverEnabled: true
     Theme { id: ui }
-    PressFeedback { id: press; targetButton: control }
+    readonly property PressFeedback press: PressFeedback {
+        targetButton: control
+        down: control.down
+    }
     font.family: ui.fontFamily
     font.pixelSize: ui.bodySize
     font.weight: Font.Medium
@@ -58,12 +61,12 @@ Button {
         }
         Rectangle {
             id: primary
-            anchors.fill: parent; radius: ui.glass ? height/2 : ui.controlRadius; visible: control.accent
+            anchors.fill: parent; radius: ui.controlRadius; visible: control.accent
             color: control.down ? ui.accentPressed : control.hovered ? ui.accentHover : ui.accentFill
             Behavior on color { enabled: primary.visible && ui.motionAllowed; ColorAnimation { duration: 105 } }
         }
         Rectangle {
-            anchors.fill: parent; anchors.margins: -2; radius: control.accent && ui.glass ? height/2 : ui.controlRadius + 2; color: "transparent"
+            anchors.fill: parent; anchors.margins: -2; radius: ui.controlRadius + 2; color: "transparent"
             border.color: ui.accent; border.width: 1; visible: control.visualFocus
         }
     }

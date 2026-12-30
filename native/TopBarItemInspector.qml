@@ -358,6 +358,25 @@ Item {
         GridLayout {Layout.fillWidth:true;columns:2;columnSpacing:12;rowSpacing:8
             RowLabel {text:ui.t("位置")}
             Choice {objectName:"topBarPlacement";Layout.fillWidth:true;Layout.minimumWidth:128;model:[{id:"left",label:ui.t("左侧")},{id:"right",label:ui.t("右侧")}];value:root.item?root.item.prefs.placement || "right":"right";onPicked:selected=>stats.placeTopBarMetric(root.item.id,"",selected)}
+            RowLabel {text:ui.t("宽度")}
+            Choice {
+                objectName:"topBarWidth"
+                Layout.fillWidth:true;Layout.minimumWidth:128
+                Accessible.name:ui.t("宽度")
+                Accessible.description:ui.t("在顶部栏拖动指标靠近屏幕中央的一侧可调宽，双击恢复自动。宽度会为读数留足空间。")
+                hoverEnabled:true
+                ToolTip.visible:hovered && !popup.opened
+                ToolTip.text:Accessible.description
+                ToolTip.delay:450
+                value:root.item ? root.item.prefs.width_dip || 0 : 0
+                model:{
+                    const widths = [64,96,128,160,224,320]
+                    if (value && !widths.includes(value)) widths.push(value)
+                    widths.sort((a,b)=>a-b)
+                    return [{id:0,label:ui.t("自动")}].concat(widths.map(w=>({id:w,label:w+" px"})))
+                }
+                onPicked:selected=>stats.setTopBarWidth(root.item.id,selected)
+            }
             RowLabel {visible:root.hasDevice;text:ui.t("设备")}
             Choice {objectName:"topBarDevice";Layout.fillWidth:true;Layout.minimumWidth:128;visible:root.hasDevice;model:root.deviceOptions();value:root.item?root.item.prefs[root.deviceField] || root.deviceDefault:root.deviceDefault;onPicked:selected=>stats.changeTopBarItem(root.item.id,root.deviceField,selected)}
         }
@@ -386,7 +405,8 @@ Item {
         height:Math.min(groupBody.implicitHeight+32,parent?parent.height-32:480)
         x:parent?(parent.width-width)/2:0;y:parent?(parent.height-height)/2:0
         padding:16;modal:true;focus:true;closePolicy:Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        background:GlassSurface {tone:"popup";radius:13}
+        background: DialogSurface {}
+        Overlay.modal: Rectangle { color:ui.scrim }
         onClosed:{root.groupOpeningId="";root.groupBaseline=[];root.groupDraftMetrics=[];root.groupError="";Qt.callLater(()=>{if(root.visible)groupButton.forceActiveFocus()})}
         contentItem:ScrollView {
             id:groupScroll;contentWidth:availableWidth;clip:true

@@ -444,6 +444,21 @@ class InstallerTransactionAuditTests(unittest.TestCase):
         path.write_text(json.dumps(dict(schema=1, profile_id=identity, directory=str(profile))))
         return path, profile
 
+    def test_no_launch_upgrade_preserves_profile_registration_and_backup(self):
+        self.bundle()
+        self.old_install()
+        pointer, profile = self.pointer()
+        before = pointer.read_bytes()
+        with patch.dict(installer.os.environ, {"USERPROFILE": str(self.base)}):
+            installer.os.environ.pop("DESKTOP_STATS_DATA", None)
+            installer.install(launch=False)
+        self.spawn.assert_not_called()
+        self.assertEqual(pointer.read_bytes(), before)
+        self.assertIn("--background", self.registry.values[installer.RUN_KEY]["DesktopStats"][0])
+        backups = list(self.target.parent.glob(".DesktopStats.backup-*"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual((backups[0] / "DesktopStats.exe").read_bytes(), b"old executable")
+
     def test_explicit_profile_survives_upgrade_and_controls_its_own_autostart(self):
         self.bundle()
         self.old_install()
@@ -909,6 +924,31 @@ class ApplicationLifecycleAuditTests(unittest.TestCase):
         self.enterContext(patch.object(app, "RotatingFileHandler", return_value=Mock()))
         self.enterContext(patch.object(app.logging, "basicConfig"))
         self.enterContext(patch.object(app.c, "windll", Mock(side_effect=AssertionError("No native"))))
+
+    def test_supervisor_disarmed_before_normal_teardown_but_not_hibernation(self):
+        for hibernating in (True, False):
+            order = []
+            self.runtime.hibernating = hibernating
+            self.application.aboutToQuit.connect.side_effect = order.append
+
+            def construct(*_, **kwargs):
+                self.assertTrue(kwargs["supervised"])
+                order.append("shutdown")
+                return self.runtime
+
+            def execute():
+                self.assertEqual(order[1], "shutdown")
+                order[0]()
+                return 73 if hibernating else 0
+
+            self.application.exec.side_effect = execute
+            self.modules["native_runtime"].Runtime.side_effect = construct
+            with (patch.object(app.sys, "argv", ["app.py", "--supervised"]),
+                  patch("recovery.dispatch", return_value=None),
+                  patch("recovery.supervisor_stopped", return_value=False),
+                  patch("recovery.stop_recovery") as stop):
+                self.assertEqual(app.main(), 73 if hibernating else 0)
+                self.assertEqual(stop.call_count, 0 if hibernating else 1)
 
     def test_startup_limits_background_pool_without_raising_a_lower_limit(self):
         for available, expected in ((8, 4), (2, 2)):

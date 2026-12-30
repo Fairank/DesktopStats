@@ -39,7 +39,8 @@ Item {
     readonly property real unitGap: unitText ? 3 : 0
     readonly property bool gaugeAvailable: row.available === true && row.gauge_available === true && row.gauge_supported !== false
         && Number.isFinite(row.gauge_fraction) && row.gauge_fraction >= 0 && row.gauge_fraction <= 1
-    readonly property real prefixWidth: hasLabel ? Math.min(110, labelMeasure.advanceWidth)
+    readonly property real prefixWidth: hasLabel ? Math.min(110, labelMeasure.advanceWidth,
+            row.width_dip ? Math.max(18, row.width_dip - valueWidth - 18) : 110)
         : hasIcon ? 18 : hasRing ? 14 : hasTrend ? 36 : hasBar ? 22 : 0
     readonly property real contentGap: hasIcon ? 5 : prefixWidth > 0 ? 6 : 0
     readonly property real actualValueWidth: valueMeasure.advanceWidth + unitGap + unitMeasure.advanceWidth
@@ -306,7 +307,10 @@ Item {
         y: root.twoRows ? parent.height - height : (parent.height - height) / 2
         text: valueMeasure.text
         textFormat: Text.PlainText
-        color: root.row.available === true && root.row.display_stale !== true ? root.ink : root.muted
+        color: root.row.available !== true || root.row.display_stale === true ? root.muted
+             : root.row.load_level === 2 ? (root.ink.hslLightness>.6 ? "#ff9da1" : "#ba2435")
+             : root.row.load_level === 1 ? (root.ink.hslLightness>.6 ? "#ffca80" : "#965100")
+             : root.ink
         font: valueMeasure.font
     }
     Text {

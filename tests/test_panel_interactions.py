@@ -3,6 +3,7 @@
 import unittest
 
 from PySide6.QtCore import Qt
+from PySide6.QtQml import QQmlExpression
 from PySide6.QtTest import QTest
 
 from tests import test_workspace_ui as fixture
@@ -15,6 +16,29 @@ class PanelInteractionTests(unittest.TestCase):
     click = fixture.IntegratedWorkspaceTests.click
     item = fixture.IntegratedWorkspaceTests.item
     resize = fixture.IntegratedWorkspaceTests.resize
+
+    def test_sidebar_brand_keeps_black_ink_on_a_readable_surface(self):
+        brand = self.item("sidebarBrandIcon")
+
+        def read(field):
+            expression = QQmlExpression(self.engine.rootContext(), brand, field)
+            value, undefined = expression.evaluate()
+            self.assertFalse(undefined, field)
+            return value
+
+        self.assertTrue(read("icon.source.toString()").endswith("/assets/niangao-source.svg"))
+        for style, theme, dark in (("glass", "light", False), ("glass", "dark", True),
+                                   ("minimal", "light", False), ("studio", "light", True)):
+            self.ui.change("theme", theme)
+            self.ui.change("panel_style", style)
+            QTest.qWait(30)
+            self.assertEqual(read("icon.color").getRgb(), (0, 0, 0, 255))
+            surface = read("background.color")
+            if dark:
+                self.assertEqual(surface.getRgb(), (255, 255, 255, 255))
+            else:
+                self.assertEqual(surface.alpha(), 0)
+        self.save.assert_not_called()
 
     def test_preview_across_pages_save_and_restore(self):
         self.ui.changeTopBar("game_mode", True)
@@ -53,13 +77,14 @@ class PanelInteractionTests(unittest.TestCase):
     def test_resize_immediately_after_discarding_the_last_draft(self):
         self.click("nav_1")
         self.resize(720, 600)
+        self.assertEqual(self.item("panelStyle_studio").height(), 34)
         self.ui.change("refresh", .5)
         QTest.qWait(240)
         self.assertTrue(self.ui.dirty)
         self.ui.revertPreferencesDraft()
         self.resize(1280, 760)
         self.assertFalse(self.ui.dirty)
-        self.assertEqual(self.item("panelStyle_studio").height(), 60)
+        self.assertEqual(self.item("panelStyle_studio").height(), 88)
 
     def test_press_animates_only_paint_and_respects_reduced_motion(self):
         self.click("nav_1")

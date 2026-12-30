@@ -401,6 +401,13 @@ class Insights(QObject):
             self._value = value
             self.changed.emit()
 
+    def suspend(self):
+        """Stop background work and clear displayed values, retaining panel demand."""
+        self.close()
+        self._power = {}
+        self._checking = False
+        self._publish()
+
     def close(self):
         self._clock.stop()
         if self._stop is not None:

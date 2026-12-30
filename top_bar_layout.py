@@ -55,7 +55,7 @@ def metric_icon(metric: str, preferences=None) -> str:
         if "write" in words:
             return "disk_write"
         return "disk"
-    if family in ("ram", "swap", "vram", "memory"):
+    if family in ("ram", "swap", "vram", "memory", "commit"):
         return "memory"
     if family in ("cpu", "gpu", "battery"):
         return family
@@ -74,7 +74,7 @@ def scalar_feedback_mode(metric, preferences):
     }.get(binding['sensor_type'] if binding else '', 'off')
 
 
-def present_metric(row: Mapping, prefs: Mapping | None = None) -> dict:
+def present_metric(row: Mapping, prefs: Mapping | None = None, *, detail=False) -> dict:
     """Return a display row and bounded, gap-preserving qualitative trend.
 
     History is already projected into this item's display units by the shared
@@ -92,7 +92,8 @@ def present_metric(row: Mapping, prefs: Mapping | None = None) -> dict:
     if not isinstance(history, (list, tuple)) or row.get("available") is not True:
         history = []
     values: list[float | None] = []
-    for sample in history[-40:]:
+    limit = 61 if detail else 40
+    for sample in history[-limit:]:
         number = None
         if type(sample) in (int, float):
             try:
@@ -108,7 +109,7 @@ def present_metric(row: Mapping, prefs: Mapping | None = None) -> dict:
     low = (0.0 if bounded_percent else min(finite)) if finite else None
     high = (100.0 if bounded_percent else max(finite)) if finite else None
     times = row.get('history_times', ())
-    times = list(times[-40:]) if isinstance(times, (list, tuple)) else []
+    times = list(times[-limit:]) if isinstance(times, (list, tuple)) else []
     time_axis = (len(times) == len(values) and len(times) >= 2
                  and all(type(t) in (int, float) and isfinite(t) for t in times)
                  and all(b >= a for a, b in zip(times, times[1:]))
@@ -204,6 +205,75 @@ class PixelRect:
         return self.bottom - self.top
 
 
+_ALERT_RULE = {
+    "cpu_temp": "cpu", "gpu_temp": "gpu", "vram_percent": "vram", "vram_gb": "vram",
+    "ram_available_gb": "ram", "ram_percent": "ram", "ram_used_gb": "ram",
+    "commit_free_gb": "commit", "vram_free_gb": "vram",
+}
+
+
+def load_level(row, health, primary_gpu=True, previous=0):
+    """2 follows confirmed alarms, 1 indicates load. Only alarms affect placement."""
+    if not row.get("current_available", row.get("available")) or row.get("display_stale"):
+        return 0
+    metric, value = row["metric"], row.get("numeric_value")
+    if type(value) not in (float, int) or not isfinite(value):
+        return 0
+    rule = _ALERT_RULE.get(metric)
+    primary = primary_gpu or rule not in ("gpu", "vram")
+    enabled = health.get("enabled", True) and health.get("enabledRules", {}).get(rule, True)
+    if rule and primary and enabled and rule in health.get("active", ()):
+        return 2
+    # Protection is independent of notification preferences. Only highlight the
+    # resource under pressure, using the same low/clear limits as memory_pressure.
+    reading = health.get("readings", {}).get(rule)
+    if (rule in ("ram", "commit") and health.get("protected")
+            and type(reading) in (float, int)):
+        low, clear = (1.5, 2) if rule == "ram" else (2, 3)
+        if reading < (clear if previous == 2 else low):
+            return 2
+    if metric in ("cpu_usage", "gpu_usage", "ram_percent", "swap_percent"):
+        return int(value >= (75 if previous else 85))
+    if not enabled or not rule:
+        return 0
+    limit = health.get("limits", {}).get(rule)
+    if metric in ("ram_used_gb", "vram_gb", "vram_free_gb"):
+        value = reading if primary else None
+    elif row.get("unit") == "°F":
+        value = (value - 32) * 5 / 9
+    if type(limit) not in (float, int) or type(value) not in (float, int):
+        return 0
+    if rule in ("ram", "commit"):
+        return int(value <= limit + (1 if previous else .5))
+    return int(value >= limit - (8 if previous else 5))
+
+
+def highlight_rows(rows, prefs, health, previous):
+    """Apply per-member hysteresis without retaining samples or mutating controller rows."""
+    prior = {row["id"]: row for row in previous}
+    result = []
+    for row in rows:
+        item_prefs = prefs.get(row["id"], {})
+        primary = item_prefs.get("gpu_target", "0") == "0"
+        old = prior.get(row["id"], {})
+        members = row.get("group_rows") if row.get("grouped") else None
+        if members:
+            levels = {m["metric"]: m.get("load_level", 0) for m in old.get("group_rows", ())}
+            children = []
+            for member in members:
+                level = load_level(member, health, primary, levels.get(member["metric"], 0))
+                children.append(dict(member, load_level=level) if level else member)
+            level = max(child.get("load_level", 0) for child in children)
+            if level:
+                row = dict(row, group_rows=children, load_level=level)
+        else:
+            level = load_level(row, health, primary, old.get("load_level", 0))
+            if level:
+                row = dict(row, load_level=level)
+        result.append(row)
+    return result
+
+
 @dataclass(frozen=True)
 class MetricItem:
     """A stable metric ID and the caller's measured text ink width in DIPs."""
@@ -211,6 +281,7 @@ class MetricItem:
     id: str
     measured_width_dip: float
     placement: str = "right"
+    priority: bool = False
 
 
 @dataclass(frozen=True)
@@ -281,7 +352,8 @@ def plan_top_bar(
     The menu stays at the left padding. Left metrics follow the menu; right
     metrics and the single overflow control align with the right padding.
     Each side retains its original relative order, and the output items retain
-    the original array order. No metric is skipped to fit a later one. An
+    the original array order. Only confirmed alarms can displace a normal
+    metric when space is insufficient. An
     error is raised if the menu and required overflow label cannot both fit;
     text is never compressed, clipped, or moved to another row.
     """
@@ -377,7 +449,28 @@ def plan_top_bar(
         else:
             raise LayoutError("monitor is too narrow for the menu and required overflow label")
 
-    visible = tuple(zip(metrics[:visible_count], widths[:visible_count]))
+    selected = set(range(visible_count))
+    if overflow_px is not None:
+        # Promote hidden alarms only as necessary. Keep the order of each side,
+        # never displace another alarm, and leave oversized alarms in overflow.
+        for index in range(visible_count, len(metrics)):
+            if not metrics[index].priority:
+                continue
+            trial = selected | {index}
+            removable = [i for i in sorted(selected) if not metrics[i].priority]
+            cost = sum(widths[i] + gap_px for i in trial)
+            while True:
+                hidden = len(metrics) - len(trial)
+                marker = overflow_widths.get(hidden, default_overflow)
+                if hidden and cost + marker <= available:
+                    selected, overflow_px = trial, marker
+                    break
+                if not removable:
+                    break
+                removed = removable.pop()
+                trial.remove(removed)
+                cost -= widths[removed] + gap_px
+    visible = tuple((metrics[i], widths[i]) for i in sorted(selected))
     left = [(item, width) for item, width in visible if item.placement == "left"]
     right = [(item, width) for item, width in visible if item.placement == "right"]
     right_count = len(right) + int(overflow_px is not None)
@@ -406,7 +499,7 @@ def plan_top_bar(
         menu,
         placed,
         overflow_hit,
-        tuple(item.id for item in metrics[visible_count:]),
+        tuple(item.id for i, item in enumerate(metrics) if i not in selected),
         dpi,
         height,
     )

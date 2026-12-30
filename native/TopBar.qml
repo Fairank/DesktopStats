@@ -17,11 +17,13 @@ Window {
     Timer { id: rest; interval: 6000; running: root.visible && !barHover.hovered; onTriggered: root.quietBar = true }
     property bool dragHeld: false
     property bool dragging: false
+    property bool resizing: false
     property string draggedId: ""
     property string dropBeforeId: ""
     property string dropPlacement: ""
     property real insertionX: 0
     property var dragSlots: []
+    property var initialSlots: []
     property var draggedRow: ({})
     property real dragGrabOffset: 0
     property real dragPointerX: 0
@@ -53,7 +55,10 @@ Window {
         dragGrabOffset=source?dragPointerX-source.x:0
         barState.leaveBar()
     }
-    function cancelDrag() {dragHeld=false;dragging=false;draggedId="";dropBeforeId="";dropPlacement="";dragSlots=[];draggedRow=({})}
+    function cancelDrag() {
+        dragHeld=false;dragging=false;resizing=false
+        draggedId="";dropBeforeId="";dropPlacement="";dragSlots=[];initialSlots=[];draggedRow=({})
+    }
     function updateDrop(point) {
         dragPointerX=point.x
         dropPlacement="";dropBeforeId=""
@@ -216,13 +221,18 @@ Window {
     Repeater {
         id:metrics
         model: root.barState.rows
+        onItemRemoved:if(root.dragHeld)root.cancelDrag()
         delegate: Item {
             id: metric
             required property var modelData
             required property int index
             readonly property var frozenSlot:root.dragHeld?root.dragSlots.find(slot=>slot.id===modelData.id):null
+            readonly property bool adjusting:root.resizing && root.draggedId===modelData.id
+            readonly property string loadHint:modelData.load_level===2?root.barState.tr("资源预警中"):
+                                              modelData.load_level===1?root.barState.tr("负载较高"):""
             objectName: "topBarMetric_" + modelData.id
             Accessible.role:Accessible.Button
+            Accessible.description:loadHint
             Accessible.name:(((modelData.grouped?modelData.group_label:modelData.label) || "")+" "+((modelData.grouped?modelData.group_value:modelData.value) || "—")+" "+(modelData.reason || "")).trim()
             Accessible.onPressAction:root.barState.clickMetric(modelData.id)
             x: frozenSlot?frozenSlot.x:modelData.x
@@ -236,7 +246,7 @@ Window {
                 opacity:root.dragging && root.draggedId===metric.modelData.id?.35:1
                 design:root.barDesign;ink:root.foreground;accent:root.barAccent
                 motionEnabled:root.barState.motionEnabled
-                hovered:metricMouse.containsMouse;pressed:metricMouse.pressed
+                hovered:metricMouse.containsMouse || grip.containsMouse;pressed:metricMouse.pressed
                 selected:root.barState.detail.id===metric.modelData.id
                 pinned:root.barState.pinned && root.barState.detail.id===metric.modelData.id
                 dragged:root.dragging && root.draggedId===metric.modelData.id
@@ -249,10 +259,10 @@ Window {
                 opacity:root.dragging && root.draggedId===metric.modelData.id?0:1
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                anchors.leftMargin: 6
+                anchors.leftMargin: metric.adjusting || metric.modelData.width_dip ? Math.max(6,(metric.width-implicitWidth)/2) : 6
                 width: implicitWidth
                 height: implicitHeight
-                row: metric.modelData
+                row: metric.adjusting ? Object.assign({},metric.modelData,{width_dip:metric.width}) : metric.modelData
                 reserveValueWidth: true
                 ink: root.foreground
                 muted: root.secondary
@@ -281,10 +291,95 @@ Window {
                 onReleased:function(mouse){if(mouse.button===Qt.LeftButton){if(!root.dragHeld)return;if(root.dragging)root.finishDrag();else{root.cancelDrag();root.barState.clickMetric(metric.modelData.id)}}else{root.cancelDrag();if(!canceledByRight)root.barState.menu();canceledByRight=false}}
                 onCanceled:root.cancelDrag()
             }
+            MouseArea {
+                id: grip
+                objectName: "topBarResize_" + metric.modelData.id
+                readonly property bool leading: metric.modelData.placement !== "left"
+                property real origin: 0
+                property real maximum: 0
+                property bool moved: false
+                property bool canceledByRight: false
+                x: leading ? 0 : parent.width-width
+                width: 6
+                height: parent.height
+                hoverEnabled: true
+                preventStealing: true
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                cursorShape: Qt.SizeHorCursor
+                onPressed: function(mouse) {
+                    if (mouse.button === Qt.RightButton) {
+                        canceledByRight = root.dragHeld
+                        root.cancelDrag()
+                        return
+                    }
+                    const point = mapToItem(root.contentItem, mouse.x, mouse.y)
+                    root.beginDrag(metric.modelData.id, point)
+                    root.initialSlots = root.dragSlots
+                    origin = point.x
+                    maximum = Math.min(metric.modelData.maximum_width_dip || 1024,
+                                       Math.floor(metric.width + (root.barState.menuRect.freeWidth || 0)))
+                    moved = false
+                    root.resizing = true
+                }
+                onPositionChanged: function(mouse) {
+                    if (!pressed || !metric.adjusting) return
+                    const delta = mapToItem(root.contentItem,mouse.x,mouse.y).x - origin
+                    if (!moved && Math.abs(delta) < 3) return
+                    const source = root.initialSlots.find(slot=>slot.id===root.draggedId)
+                    const minimum = metric.modelData.minimum_width_dip || 40
+                    if (!source || minimum > maximum) return
+                    const width = Math.round(source.width + (leading ? -delta : delta))
+                    const change = Math.min(maximum,Math.max(minimum,width)) - source.width
+                    moved = Math.abs(change) >= 1
+                    // Expand toward the free space, keeping the outer edge and
+                    // the opposite group fixed. No config writes while moving.
+                    root.dragSlots = root.initialSlots.map(slot=>{
+                        if (slot.placement !== source.placement) return slot
+                        if (slot.id === source.id)
+                            return Object.assign({},slot,{x:slot.x-(leading?change:0),width:slot.width+change})
+                        if (leading ? slot.x < source.x : slot.x > source.x)
+                            return Object.assign({},slot,{x:slot.x+(leading?-change:change)})
+                        return slot
+                    })
+                }
+                onReleased: function(mouse) {
+                    if (mouse.button === Qt.RightButton) {
+                        if (!canceledByRight) root.barState.menu()
+                        canceledByRight = false
+                    } else if (metric.adjusting) {
+                        const key = metric.modelData.id
+                        const width = Math.round(metric.width)
+                        root.operationAnchorX = metric.x
+                        root.cancelDrag()
+                        if (moved) root.barState.resizeMetric(key, width)
+                    }
+                }
+                onDoubleClicked: function(mouse) {
+                    if (mouse.button !== Qt.LeftButton) return
+                    root.operationAnchorX = metric.x
+                    root.cancelDrag()
+                    root.barState.resizeMetric(metric.modelData.id, 0)
+                }
+                onCanceled: root.cancelDrag()
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 2; radius: 1; height: Math.min(16, parent.height-8)
+                    visible: metric.adjusting || (!root.dragHeld && (grip.containsMouse || metricMouse.containsMouse))
+                    color: grip.containsMouse || metric.adjusting ? root.barAccent : root.tint(.28)
+                }
+                PlainTip {
+                    visible: root.visible && !root.barState.operationMessage &&
+                             (metric.adjusting || (grip.containsMouse && !root.dragHeld))
+                    text: metric.adjusting ? Math.round(metric.width) + " px" :
+                          root.barState.tr("拖动调整宽度，双击恢复自动。")
+                    delay: metric.adjusting ? 0 : 350
+                }
+            }
             PlainTip {
                 visible: root.visible && metricMouse.containsMouse && !root.dragHeld && !root.barState.detail.id && !root.barState.operationMessage
                 text: [
                     ((metric.modelData.grouped?metric.modelData.group_label:metric.modelData.label) || "") + "  " + ((metric.modelData.grouped?metric.modelData.group_value:metric.modelData.value) || "—"),
+                    metric.loadHint,
                     metric.modelData.hardware_name,
                     metric.modelData.source,
                     metric.modelData.reason
@@ -327,7 +422,7 @@ Window {
             anchors.centerIn: parent
             text: "＋" + root.barState.overflowCount
             textFormat: Text.PlainText
-            color: root.foreground
+            color: overflow.rect.alert ? (root.foreground.hslLightness>.6 ? "#ff9da1" : "#ba2435") : root.foreground
             font.family: root.barState.fontFamily
             font.pixelSize: 12
             font.weight: Font.Medium
@@ -370,7 +465,7 @@ Window {
             border.color:root.barAccent;border.width:1
         }
         TopBarGroupContent {
-            anchors.left:parent.left;anchors.leftMargin:6;anchors.verticalCenter:parent.verticalCenter
+            anchors.left:parent.left;anchors.leftMargin:root.draggedRow.width_dip?Math.max(6,(parent.width-implicitWidth)/2):6;anchors.verticalCenter:parent.verticalCenter
             width:implicitWidth;height:implicitHeight
             row:root.draggedRow;design:root.barDesign;ink:root.foreground;muted:root.secondary
             reserveValueWidth:true;fontFamily:root.barState.fontFamily;motionEnabled:false

@@ -1,1 +1,1 @@
-VERSION = "0.26.0-preview.39"
+VERSION = "0.26.0-preview.45"
