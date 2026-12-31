@@ -1,8 +1,8 @@
 {
   "format": 1,
   "kind": "reviewed-current-source",
-  "version": "0.26.0-preview.45",
-  "archive_root": "DesktopStats-0.26.0-preview.45-source/",
+  "version": "0.26.0-preview.46",
+  "archive_root": "DesktopStats-0.26.0-preview.46-source/",
   "binaries_included": false,
   "binary_policy": "No executable/object/install binaries; reviewed image assets retained.",
   "dependency_preparation_required": true,
@@ -14,8 +14,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 42771,
-      "sha256": "5d226d3687d939876ac15aeab3945a3b9f04e0234ca6a86ed1d23c2b44b94253"
+      "bytes": 43161,
+      "sha256": "21735c3c903869ab5d7c9b93b1dd7ac4dc547f94a9e37ff2b4d190221ebcd66a"
     },
     {
       "path": "Install.cmd",
@@ -39,8 +39,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 29108,
-      "sha256": "7188e51cd91a15bdd612bd35e142d68b5ed502f2852387c9ffa22941771aca5a"
+      "bytes": 29280,
+      "sha256": "db483e91c7ac3a52c9b006b224aaf26f7297321b8570cbb34900030c930cca39"
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
@@ -614,8 +614,8 @@
     },
     {
       "path": "docs/USER_GUIDE.md",
-      "bytes": 75469,
-      "sha256": "0cfcb03eda1e172f59e29f3664a5951b4e574d9146e7174c3299edfa6b100e1f"
+      "bytes": 75778,
+      "sha256": "c16d5fa5a794e18af662430d03ac275c9ea49501c4706ad96fd87e6aa8d24222"
     },
     {
       "path": "energy_sensor.py",
@@ -1419,8 +1419,8 @@
     },
     {
       "path": "native_runtime.py",
-      "bytes": 78389,
-      "sha256": "21af09b2618dffe94a5005b40ff5c8e278ff06623976c50e02fd3b2d69a49473"
+      "bytes": 78554,
+      "sha256": "972c3f15ecd17fd0eaf059fbf60c12cbd206506994d7a1399823bc98f1c6835b"
     },
     {
       "path": "native_selfcheck.py",
@@ -1465,7 +1465,7 @@
     {
       "path": "product_version.py",
       "bytes": 30,
-      "sha256": "b48d0c3990b7a4fc77c823c94f305679e46eeeef93f1a95fb9e4f6c530edf45a"
+      "sha256": "32dc2ecdcac41fccc7a7f1dfab08add3f39b9e6b8ac97d17b711f390e168b471"
     },
     {
       "path": "profile_paths.py",
@@ -2274,8 +2274,8 @@
     },
     {
       "path": "tests/test_top_bar_runtime.py",
-      "bytes": 117204,
-      "sha256": "b0dc388e8ac573179cfdd91943cceb2c0c7350f0e7dd434125ac8e1f5053f04a"
+      "bytes": 123302,
+      "sha256": "7e4d924a1148e388de949fdac75559fb345bbc31d09c44b0496936a3ce2f9216"
     },
     {
       "path": "tests/test_top_bar_shell_recovery.py",
@@ -2524,8 +2524,8 @@
     },
     {
       "path": "top_bar_runtime.py",
-      "bytes": 123263,
-      "sha256": "9db608efaf3d62f99b84eef11f79e3cb1c06944014aa4b38a0b5d8a6fd1277d8"
+      "bytes": 126369,
+      "sha256": "52870fef92b7f078f536297f9b5f956f8c03d782e9fc454241034f8d2199b1fc"
     },
     {
       "path": "watchdog.py",

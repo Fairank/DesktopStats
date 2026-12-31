@@ -242,6 +242,8 @@ class Runtime(QObject):
         critical = guard.update(memory, now)
         if previous != guard.active:
             self.controller.set_memory_pressure(guard.active)
+            if not guard.active and getattr(self, "top_bar", None) is not None:
+                self.top_bar.retry_missing_hosts()
             logging.warning("Low memory protection %s", "enabled" if guard.active else "cleared")
             if self.tray:
                 label = "Desktop Stats"
@@ -378,6 +380,7 @@ class Runtime(QObject):
         widgets = tuple((key, self.widgets.get(key), material)
                         for key, material in self.widget_materials.items())
         bar._invalidate_foreground_visibility()
+        bar.retry_missing_hosts()
         bar.refresh_materials("composition_changed")
         if not self.shutting_down and settings is not None and self.settings_material is settings:
             settings.request("composition_changed")

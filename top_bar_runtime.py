@@ -690,6 +690,10 @@ class NativeBarEvents(QAbstractNativeEventFilter):
 class TopBarManager(QObject):
     """One reserved host per selected screen, one optional shared details window."""
 
+    # Explorer can announce TaskbarCreated before it accepts ABM_NEW again.
+    # The last lost host cannot receive another native notification.
+    _RECOVERY_DELAYS_MS = (750, 2000, 5000, 15000, 30000, 60000)
+
     def __init__(self, runtime, *, adapter=None, window_factory=None,
                  fullscreen_guard_factory=None):
         super().__init__(runtime if isinstance(runtime, QObject) else None)
@@ -732,6 +736,11 @@ class TopBarManager(QObject):
         self._refresh_timer.setSingleShot(True)
         self._refresh_timer.setInterval(50)
         self._refresh_timer.timeout.connect(self._refresh)
+        self._target_ids = set()
+        self._recovery_attempt = 0
+        self._recovery_timer = QTimer(self)
+        self._recovery_timer.setSingleShot(True)
+        self._recovery_timer.timeout.connect(self._recover_top_bar)
         self._rows_timer = QTimer(self)
         self._rows_timer.setSingleShot(True)
         self._rows_timer.setInterval(100)
@@ -933,6 +942,52 @@ class TopBarManager(QObject):
             ),
         )
         self.controller.set_top_bar_status(report)
+        if not self._applying:
+            self._update_recovery()
+
+    def _needs_recovery(self):
+        state = self._reported_status[0]
+        if (self.closed or self.paused or self._closing
+                or not self._config.get("top_bar", {}).get("enabled")):
+            return False
+        # A disconnected monitor, intentional fullscreen hiding or a broken
+        # details popup must never trigger rebuilding a functioning bar.
+        return ((state == "failed" and not self.hosts)
+                or (state in ("failed", "partial") and bool(self._target_ids.difference(self.hosts))))
+
+    def _update_recovery(self, *, restart=False):
+        if not self._needs_recovery():
+            self._recovery_timer.stop()
+            self._recovery_attempt = 0
+            return
+        if getattr(getattr(self.runtime, "memory_guard", None), "active", False):
+            self._recovery_timer.stop()
+            return
+        if self._recovery_timer.isActive():
+            return
+        if restart:
+            self._recovery_attempt = 0
+        if self._recovery_attempt < len(self._RECOVERY_DELAYS_MS):
+            self._recovery_timer.start(self._RECOVERY_DELAYS_MS[self._recovery_attempt])
+
+    def retry_missing_hosts(self):
+        """An unlock or the end of memory protection permits a fresh attempt."""
+        if not self._applying:
+            self._update_recovery(restart=True)
+
+    def _recover_top_bar(self):
+        if self._applying or not self._needs_recovery():
+            return
+        if getattr(getattr(self.runtime, "memory_guard", None), "active", False):
+            return
+        if self._recovery_attempt >= len(self._RECOVERY_DELAYS_MS):
+            return
+        self._recovery_attempt += 1
+        if not self.hosts:
+            self._shell_identity_observed = False
+        # Reconcile the latest committed layout. apply() reuses healthy hosts
+        # and finishes any outstanding release before claiming another band.
+        self.apply(self._config, recover_missing=True)
 
     def _available(self):
         return self._injected or (
@@ -971,7 +1026,7 @@ class TopBarManager(QObject):
             if mode != "selected" or identifier in names
         ], missing
 
-    def apply(self, config):
+    def apply(self, config, *, recover_missing=False):
         if self.closed or self._applying:
             return
         self._applying = True
@@ -983,6 +1038,8 @@ class TopBarManager(QObject):
             if previous != bar:
                 self.paused = False
                 self._widths.clear()
+                self._recovery_timer.stop()
+                self._recovery_attempt = 0
             self._errors = []
             if not bar.get("enabled") or self.paused:
                 self._close_hosts()
@@ -1000,22 +1057,26 @@ class TopBarManager(QObject):
                 self._status("unavailable", "顶部状态栏仅可在 Windows 桌面模式使用。")
                 return
             targets, missing = self._targets(bar)
-            if targets:
+            self._target_ids = {identifier for identifier, screen in targets}
+            if targets or (recover_missing and self.hosts):
                 self._ensure_fullscreen_guard()
             else:
                 self._stop_fullscreen_guard()
             self._coating = self.adapter.coating_allowed()
             self._style = copy.deepcopy(self._preview_style) if self._preview_style is not None else top_bar_style(config)
-            names = {identifier for identifier, screen in targets}
-            for name in list(self.hosts):
-                if name not in names:
-                    self._drop(name)
+            # A retry is not a display-change notification. Explorer may also
+            # temporarily fail to identify or query an otherwise working band.
+            if not recover_missing:
+                for name in list(self.hosts):
+                    if name not in self._target_ids:
+                        self._drop(name)
             if self.retired:
                 self._status(
                     "partial" if self.hosts else "failed", "顶部状态栏清理未完成。", missing
                 )
                 return
-            self.update_rows()
+            if not recover_missing or not self.hosts:
+                self.update_rows()
             for name, screen in targets:
                 if self.closed or self.paused:
                     return
@@ -1025,6 +1086,8 @@ class TopBarManager(QObject):
                     )
                     return
                 host = self.hosts.get(name)
+                if recover_missing and host is not None:
+                    continue
                 try:
                     if host is not None and host.screen is not screen:
                         self._drop(name)
@@ -1070,10 +1133,12 @@ class TopBarManager(QObject):
             )
         except Exception as error:
             self._errors.append(str(error))
-            self._close_hosts()
-            self._status("failed", "无法创建顶部状态栏。")
+            if not recover_missing or not self.hosts:
+                self._close_hosts()
+            self._status("partial" if self.hosts else "failed", "无法创建顶部状态栏。")
         finally:
             self._applying = False
+            self._update_recovery()
             pending = self._pending_appearance
             if pending is not None and not self.closed and not self.paused:
                 self._pending_appearance = None

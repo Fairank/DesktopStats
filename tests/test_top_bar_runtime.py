@@ -253,7 +253,8 @@ class Session:
     def register(self, monitor, *, dpi=96, height_dip=32):
         self.adapter.events.append(("register", self.binding.screen_name, dpi, height_dip))
         if self.adapter.fail_register == self.binding.screen_name:
-            return AppBarResult(False, "FAILED", False, None, True, ("fixture failure",))
+            return AppBarResult(False, "FAILED", False, None, True,
+                                ("SHAppBarMessage rejected operation 0",))
         self.active, self._dpi = True, dpi
         rect = self.adapter.proposed_band(self.binding, height_dip)
         self.binding.window._width, self.binding.window._height = (
@@ -266,8 +267,10 @@ class Session:
         self.adapter.events.append(("relayout", self.binding.screen_name))
         return self.register(monitor, dpi=dpi, height_dip=height_dip)
 
-    def shell_recreated(self, epoch):
+    def shell_recreated(self, epoch, *, invalidate_fullscreen=False):
         self.adapter.events.append(("shell", self.binding.screen_name, epoch))
+        if invalidate_fullscreen:
+            self._fullscreen = False
         return self.register(self.binding.monitor, dpi=self.binding.dpi)
 
     def fullscreen(self, opened):
@@ -495,10 +498,12 @@ class TopBarRuntimeTests(unittest.TestCase):
         self.manager.apply(config(mode="selected", screens=["DISPLAY2", "DISCONNECTED"]))
         self.assertEqual(list(self.manager.hosts), ["DISPLAY2"])
         self.assertEqual(self.controller.status["missing_screens"], ["DISCONNECTED"])
+        self.assertFalse(self.manager._recovery_timer.isActive())
         self.app._screens = [self.a]
         self.manager.apply(config(mode="selected", screens=["DISPLAY2", "DISCONNECTED"]))
         self.assertFalse(self.manager.hosts)
         self.assertNotIn("DISPLAY1", self.controller.status["active_screens"])
+        self.assertFalse(self.manager._recovery_timer.isActive())
 
     def test_duplicate_friendly_names_keep_two_native_targets_and_selected_intent(self):
         self.a._name = self.b._name = "Same friendly panel"
@@ -579,6 +584,124 @@ class TopBarRuntimeTests(unittest.TestCase):
         self.assertTrue(failed.deleted)
         self.assertEqual(self.controller.status["state"], "partial")
         self.assertEqual(self.controller.status["detail"], self.controller.status["reason"])
+        healthy = self.manager.hosts["DISPLAY1"]
+        self.adapter.events.clear()
+        self.adapter.fail_register = None
+        with patch.object(self.manager, "_sync_host", wraps=self.manager._sync_host) as sync:
+            self.fire_recovery()
+        sync.assert_called_once_with(self.manager.hosts["DISPLAY2"])
+        self.assertIs(self.manager.hosts["DISPLAY1"], healthy)
+        self.assertEqual(set(self.manager.hosts), {"DISPLAY1", "DISPLAY2"})
+        self.assertEqual([e[1] for e in self.adapter.events if e[0] == "register"], ["DISPLAY2"])
+        self.assertEqual(self.controller.status["state"], "ready")
+        self.assertFalse(self.manager._recovery_timer.isActive())
+
+    def test_retry_does_not_drop_a_working_screen_if_explorer_cannot_identify_it(self):
+        self.adapter.fail_register = "DISPLAY2"
+        self.manager.apply(config(mode="all"))
+        healthy = self.manager.hosts["DISPLAY1"]
+        identify = self.adapter.screen_identity
+
+        def unreadable(screen):
+            if screen is self.a:
+                raise AppBarError("temporary monitor lookup failure")
+            return identify(screen)
+
+        self.adapter.fail_register = None
+        with patch.object(self.adapter, "screen_identity", side_effect=unreadable):
+            self.fire_recovery()
+        self.assertIs(self.manager.hosts["DISPLAY1"], healthy)
+        self.assertTrue(healthy.window.visible)
+        self.assertIn("DISPLAY2", self.manager.hosts)
+
+    def fire_recovery(self):
+        # Fire the real signal as a single-shot timer would, without a wall-clock wait.
+        timer = self.manager._recovery_timer
+        self.assertTrue(timer.isSingleShot())
+        self.assertTrue(timer.isActive())
+        self.assertGreater(timer.interval(), 0)
+        timer.stop()
+        timer.timeout.emit()
+
+    def test_explorer_replacement_rejected_registration_recovers_without_another_hwnd_event(self):
+        self.adapter.shell_identity = Mock(return_value=(10, 100))
+        self.manager.apply(config())
+        old = self.manager.hosts["DISPLAY1"]
+        self.adapter.shell_identity.return_value = (20, 200)
+        self.adapter.fail_register = "DISPLAY1"
+        self.manager.native_message(old.binding.hwnd, self.adapter.taskbar_message)
+        self.manager._refresh()
+        self.assertFalse(self.manager.hosts)
+        self.assertTrue(old.window.deleted)
+        self.assertIn("SHAppBarMessage rejected operation 0", " ".join(self.controller.status["errors"]))
+        self.assertEqual(self.controller.status["state"], "failed")
+        self.adapter.fail_register = None
+        self.fire_recovery()
+        restored = self.manager.hosts["DISPLAY1"]
+        self.assertIsNot(restored, old)
+        self.assertTrue(restored.window.visible)
+        self.assertEqual(restored.window.activated, 0)
+        self.assertEqual(self.controller.status["state"], "ready")
+        self.assertFalse(self.controller.status["errors"])
+        self.assertFalse(self.manager._recovery_timer.isActive())
+
+    def test_persistent_startup_rejection_has_a_finite_retry_budget(self):
+        self.adapter.fail_register = "DISPLAY1"
+        self.manager.apply(config())
+        delays = []
+        while self.manager._recovery_timer.isActive():
+            self.assertLess(len(delays), 6)
+            delays.append(self.manager._recovery_timer.interval())
+            self.fire_recovery()
+        self.assertGreater(len(delays), 1)
+        self.assertGreater(delays[-1], delays[0])
+        self.assertEqual(len(self.adapter.created), 1 + len(delays))
+        self.assertFalse(self.adapter.shows)
+        self.assertEqual(self.controller.status["state"], "failed")
+        self.adapter.fail_register = None
+        self.manager.retry_missing_hosts()  # A later unlock can start a fresh attempt.
+        self.fire_recovery()
+        self.assertEqual(self.controller.status["state"], "ready")
+        self.manager.retry_missing_hosts()
+        self.assertFalse(self.manager._recovery_timer.isActive())
+
+    def test_pending_registration_retry_waits_for_memory_protection_to_clear(self):
+        self.runtime.memory_guard = SimpleNamespace(active=False)
+        self.adapter.fail_register = "DISPLAY1"
+        self.manager.apply(config())
+        self.runtime.memory_guard.active = True
+        self.adapter.fail_register = None
+        self.fire_recovery()
+        self.manager.retry_missing_hosts()
+        self.assertFalse(self.manager._recovery_timer.isActive())
+        self.assertFalse(self.manager.hosts)
+        self.assertEqual(len(self.adapter.created), 1)
+        self.runtime.memory_guard.active = False
+        self.manager.retry_missing_hosts()
+        self.fire_recovery()
+        self.assertEqual(self.controller.status["state"], "ready")
+        self.assertTrue(self.manager.hosts["DISPLAY1"].window.visible)
+        self.assertFalse(self.manager._recovery_timer.isActive())
+
+    def test_pending_registration_retry_cannot_undo_pause_disable_or_shutdown(self):
+        self.adapter.fail_register = "DISPLAY1"
+
+        def assert_cancels(action):
+            self.assertTrue(self.manager._recovery_timer.isActive())
+            action()
+            self.assertFalse(self.manager._recovery_timer.isActive())
+            attempts = len(self.adapter.created)
+            self.manager._recovery_timer.timeout.emit()  # Already queued before cancellation.
+            self.assertFalse(self.manager.hosts)
+            self.assertEqual(len(self.adapter.created), attempts)
+            self.assertFalse(self.manager._recovery_timer.isActive())
+
+        self.manager.apply(config())
+        assert_cancels(self.manager.pause)
+        self.manager.resume()
+        assert_cancels(lambda: self.manager.apply(config(False)))
+        self.manager.apply(config())
+        assert_cancels(self.manager.close)
 
     def test_notifications_query_without_repeating_reservation_and_shell_rebuild_is_once(self):
         self.manager.apply(config())

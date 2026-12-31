@@ -1,5 +1,9 @@
 # Desktop Stats for Windows
 
+## 0.26.0-preview.46
+
+When Windows temporarily rejects a top bar after wake or an Explorer restart, Desktop Stats retries up to six times over about two minutes. Unlocking the desktop or leaving memory protection gives missing bars another chance to reconnect. Manually paused or disabled bars stay off.
+
 ## 0.26.0-preview.45
 
 Preview.45 includes the changes from preview.43 and preview.44.

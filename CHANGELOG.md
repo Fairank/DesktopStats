@@ -1,5 +1,10 @@
 # Changes
 
+## 0.26.0-preview.46
+
+- Recover missing top bars when Explorer briefly rejects AppBar registration after a restart or wake. Retry up to six times over about two minutes, keeping working displays and the current layout intact.
+- Pause recovery under memory pressure. Allow a fresh attempt after unlocking Windows or leaving memory protection. Respect manually hidden or disabled bars.
+
 ## 0.26.0-preview.45
 
 - In **Experiments → Monitor**, keep **Auto** or choose a refresh interval of 1, 2, 5, 10, 30 or 60 seconds. Results appear as they arrive. Slow sources skip overlapping checks, and failed checks back off. At 1, 2 or 5 seconds, Desktop Stats tries to reuse a trusted SSH connection.
